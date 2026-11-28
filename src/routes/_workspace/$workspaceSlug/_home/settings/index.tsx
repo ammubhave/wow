@@ -2,6 +2,7 @@ import {Alert, Button, Card, InputGroup, Separator} from "@heroui/react";
 import {useMutation} from "@tanstack/react-query";
 import {createFileRoute} from "@tanstack/react-router";
 import {PlusIcon, TrashIcon} from "lucide-react";
+import {useRef} from "react";
 import {toast} from "sonner";
 import {z} from "zod";
 
@@ -14,6 +15,7 @@ import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
 import {fromLocalInput, toLocalInput} from "@/lib/datetime-local";
+import {tagChangesFrom} from "@/lib/tag-changes";
 import {workspaceMutations} from "@/lib/workspace-mutations";
 
 /** A hunt website: empty, or a web address (https:// is added for you). */
@@ -367,20 +369,29 @@ function DetailsCard() {
   );
 }
 
+// Each row remembers the tag it started as, so editing one renames it on the puzzles that have it
+// and removing one takes it off them (src/lib/tag-changes.ts).
+const toRows = (tags: string[]) => tags.map(tag => ({name: tag, from: tag as string | null}));
+
 function UpdateTagsCard() {
   const {workspaceSlug} = Route.useParams();
   const workspace = useWorkspace();
   // Archived: the tags are shown as they are, with nothing to add, remove or save.
   const isReadOnly = useIsReadOnly();
   const mutation = useWorkspaceUpdate();
+  // The tags of the rows removed since the last save.
+  const removed = useRef<(string | null)[]>([]);
   const form = useAppForm({
-    defaultValues: {tags: workspace.tags},
+    defaultValues: {tags: toRows(workspace.tags)},
     onSubmit: async ({value}) => {
+      const rows = value.tags.map(row => ({...row, name: row.name.trim()}));
       // Blank rows (an "Add tag" left empty) aren't tags.
-      const tags = value.tags.map(tag => tag.trim()).filter(tag => tag !== "");
-      if (!(await save(mutation, {workspaceSlug, tags}))) return;
+      const tags = rows.map(row => row.name).filter(tag => tag !== "");
+      const tagChanges = tagChangesFrom(rows, removed.current);
+      if (!(await save(mutation, {workspaceSlug, tags, tagChanges}))) return;
+      removed.current = [];
       // Untouched again, the form follows the workspace (now showing this change) from here on.
-      form.reset({tags});
+      form.reset({tags: toRows(tags)});
     },
   });
 
@@ -402,7 +413,7 @@ function UpdateTagsCard() {
                     // oxlint-disable-next-line react/no-array-index-key -- TanStack Form array fields are bound by index (`tags[${i}]`), so the index is the row's identity; the values are free-text and may be empty or duplicated, so there is no stable data key.
                     <InputGroup key={i} variant="secondary">
                       <form.AppField
-                        name={`tags[${i}]`}
+                        name={`tags[${i}].name`}
                         children={tagField => (
                           <InputGroup.Input
                             value={tagField.state.value}
@@ -419,7 +430,10 @@ function UpdateTagsCard() {
                             variant="secondary"
                             size="sm"
                             label="Remove tag"
-                            onPress={() => field.removeValue(i)}>
+                            onPress={() => {
+                              removed.current.push(field.state.value[i]?.from ?? null);
+                              field.removeValue(i);
+                            }}>
                             <TrashIcon />
                           </IconButton>
                         </InputGroup.Suffix>
@@ -433,7 +447,7 @@ function UpdateTagsCard() {
                       className="w-fit"
                       type="button"
                       variant="ghost"
-                      onPress={() => field.pushValue("")}>
+                      onPress={() => field.pushValue({name: "", from: null})}>
                       <PlusIcon />
                       Add tag
                     </Button>

@@ -130,10 +130,13 @@ export class NotificationRoom extends DurableObject<Env> {
     const current = this.readState(attachment.userId);
     let next: ReadState;
     if (update.type === "readAll") {
-      // Up to the newest notification (by the room's clock, not the browser's).
-      const newest = this.sql
-        .exec<{at: number}>("SELECT at FROM notification ORDER BY id DESC LIMIT 1")
-        .toArray()[0];
+      // Up to the newest notification they saw (by the room's clock, not the browser's), or
+      // the newest of all.
+      const newest = (
+        update.upTo === undefined
+          ? this.sql.exec<{at: number}>("SELECT at FROM notification ORDER BY id DESC LIMIT 1")
+          : this.sql.exec<{at: number}>("SELECT at FROM notification WHERE id = ?", update.upTo)
+      ).toArray()[0];
       next = {seenAt: Math.max(current.seenAt, newest?.at ?? current.seenAt), readIds: []};
     } else {
       const readIds = [...new Set([...current.readIds, ...update.ids])].slice(-READ_IDS);

@@ -9,7 +9,7 @@ import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {getHeadersSession} from "@/server/request-session";
 
-import {base, procedure, type Session} from "./base";
+import {ANSWER_MAX, base, NAME_MAX, procedure, RICH_TEXT_MAX, type Session} from "./base";
 
 /**
  * Exchange admins: a verified account with an address in ADMIN_EMAILS. Verified, because sign-up
@@ -83,7 +83,7 @@ export const exchangeRouter = {
     }),
     create: procedure
       .use(preauthorize)
-      .input(z.object({name: z.string().min(1)}))
+      .input(z.object({name: z.string().min(1).max(NAME_MAX)}))
       .handler(async ({input}) => {
         const [hunt] = await db.insert(schema.hunts).values({name: input.name}).returning();
         if (!hunt) throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -94,7 +94,7 @@ export const exchangeRouter = {
       .input(
         z.object({
           huntId: z.string().min(1),
-          name: z.string().min(1).optional(),
+          name: z.string().min(1).max(NAME_MAX).optional(),
           draft: z.boolean().optional(),
         })
       )
@@ -158,7 +158,7 @@ export const exchangeRouter = {
       }),
     create: procedure
       .use(preauthorize)
-      .input(z.object({huntId: z.string().min(1), title: z.string().min(1)}))
+      .input(z.object({huntId: z.string().min(1), title: z.string().min(1).max(NAME_MAX)}))
       .handler(async ({input}) => {
         const [puzzle] = await db
           .insert(schema.huntPuzzles)
@@ -175,7 +175,7 @@ export const exchangeRouter = {
         return;
       }),
     submitAnswer: base
-      .input(z.object({huntPuzzleId: z.string().min(1), answer: z.string().min(1)}))
+      .input(z.object({huntPuzzleId: z.string().min(1), answer: z.string().min(1).max(ANSWER_MAX)}))
       .handler(async ({context, input}): Promise<SubmitAnswerResult> => {
         const [row] = await db
           .select({
@@ -206,14 +206,26 @@ export const exchangeRouter = {
       .input(
         z.object({
           huntPuzzleId: z.string().min(1),
-          title: z.string().min(1).optional(),
+          title: z.string().min(1).max(NAME_MAX).optional(),
           contents: z.any().optional(),
-          answer: z.string().min(1).toUpperCase().optional(),
+          answer: z.string().min(1).max(ANSWER_MAX).toUpperCase().optional(),
           partials: z
-            .array(z.object({answer: z.string().min(1).toUpperCase(), message: z.string().min(1)}))
+            .array(
+              z.object({
+                answer: z.string().min(1).max(ANSWER_MAX).toUpperCase(),
+                message: z.string().min(1).max(5000),
+              })
+            )
+            .max(100)
             .optional(),
           hints: z
-            .array(z.object({title: z.string().min(1), message: z.string().min(1)}))
+            .array(
+              z.object({
+                title: z.string().min(1).max(NAME_MAX),
+                message: z.string().min(1).max(RICH_TEXT_MAX),
+              })
+            )
+            .max(100)
             .optional(),
           solution: z.any().optional(),
           draft: z.boolean().optional(),

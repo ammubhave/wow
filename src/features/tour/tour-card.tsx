@@ -1,7 +1,7 @@
 import {autoUpdate, flip, offset, shift, useFloating} from "@floating-ui/react";
 import {Button, ProgressBar} from "@heroui/react";
 import {ArrowLeftIcon, ArrowRightIcon, CheckIcon, SparklesIcon, XIcon} from "lucide-react";
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {cn} from "tailwind-variants";
 
@@ -123,6 +123,28 @@ export function TourCard({
   // Not shown until it's somewhere: next to its target, or (no target) in the middle.
   const isReady = anchored ? isPositioned : isMissing;
 
+  // Keyboard users land on the card when it shows (each step is a new card), unless they're busy
+  // somewhere else (typing a message for a step's task, say): focus is then left where it is.
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isReady) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) cardRef.current?.focus({preventScroll: true});
+  }, [isReady]);
+  // Escape ends the tour, from the card or with nothing else focused; while something is in front
+  // of it (a dialog, a menu), Escape closes that instead.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(OVERLAY)) return;
+      const target = e.target instanceof Node ? e.target : null;
+      if (target && target !== document.body && !cardRef.current?.contains(target)) return;
+      e.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return createPortal(
     <div className={cn("transition-opacity", isCovered && "pointer-events-none opacity-0")}>
       {/* The spotlight: everything else dimmed, the target ringed. Clicks go through to the page,
@@ -145,7 +167,11 @@ export function TourCard({
         )
       )}
       <div
-        ref={refs.setFloating}
+        ref={node => {
+          refs.setFloating(node);
+          cardRef.current = node;
+        }}
+        tabIndex={-1}
         data-tour-card
         role="dialog"
         aria-modal={false}
@@ -156,7 +182,7 @@ export function TourCard({
             : {position: "fixed", top: "50%", left: "50%", transform: "translate(-50%, -50%)"}
         }
         className={cn(
-          "bg-overlay shadow-overlay border-separator z-61 flex w-[min(22rem,calc(100vw-24px))] flex-col gap-3 border p-4 text-sm",
+          "bg-overlay shadow-overlay border-separator z-61 flex w-[min(22rem,calc(100vw-24px))] flex-col gap-3 border p-4 text-sm outline-none",
           !isReady && "invisible"
         )}>
         <div className="flex items-center gap-2">

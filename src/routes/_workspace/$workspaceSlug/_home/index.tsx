@@ -23,7 +23,7 @@ import {
 } from "@heroui/react";
 import NumberFlow from "@number-flow/react";
 import {useIsMutating, useMutation, useQueryClient, useSuspenseQuery} from "@tanstack/react-query";
-import {createFileRoute, Link} from "@tanstack/react-router";
+import {createFileRoute, Link, useLocation} from "@tanstack/react-router";
 import {sha256} from "js-sha256";
 import {
   CheckIcon,
@@ -940,6 +940,23 @@ function BlackboardPage() {
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   }, [boardLayout]);
+  // Arriving with "#id" (a puzzle's round link) has the same problem, and the row isn't laid out
+  // until the board has rendered: try each frame for a moment until it is.
+  const hash = useLocation({select: location => location.hash});
+  useEffect(() => {
+    let frame = 0;
+    let tries = 0;
+    const scroll = () => {
+      const rect = boardLayout.getLayoutInfo(hash)?.rect;
+      if (rect && boardScrollRef.current) {
+        boardScrollRef.current.scrollTo({top: rect.y - HEADING_HEIGHT});
+      } else if (++tries < 60) {
+        frame = requestAnimationFrame(scroll);
+      }
+    };
+    if (hash) frame = requestAnimationFrame(scroll);
+    return () => cancelAnimationFrame(frame);
+  }, [hash, boardLayout]);
   const [isArrangeOn, setIsArranging] = useState(false);
   // Arranging moves rows, so a read-only workspace can't be arranged (even if it was archived while
   // you were arranging).
@@ -1208,11 +1225,20 @@ function BlackboardPage() {
     {value: null, label: "None", icon: <SignalIcon className="text-muted" />, color: ""},
   ];
 
+  // Every tag to filter by: the workspace's, then any a puzzle still has that the workspace doesn't
+  // (say, left from before a rename that missed it), so it can still be found and fixed.
+  const filterTags = [
+    ...new Set([
+      ...workspace.tags,
+      ...workspace.rounds.flatMap(r => r.puzzles.flatMap(p => p.tags)),
+    ]),
+  ];
+
   // Tags selection for the filter submenu (multiple-select keeps the menu open).
   const tagSelectionKeys = new Set<Key>(tags.map(tag => (tag === null ? NONE_KEY : tag)));
   const onTagSelectionChange = (keys: Selection) => {
     if (keys === "all") {
-      setTags([...workspace.tags, null]);
+      setTags([...filterTags, null]);
       return;
     }
     setTags([...keys].map(fromKey));
@@ -1309,14 +1335,14 @@ function BlackboardPage() {
                   <Dropdown.Popover className="w-fit">
                     <Dropdown.Menu
                       onAction={key => {
-                        if (key === "tags-select-all") setTags([...workspace.tags, null]);
+                        if (key === "tags-select-all") setTags([...filterTags, null]);
                         else if (key === "tags-reset") setTags([]);
                       }}>
                       <Dropdown.Section
                         selectionMode="multiple"
                         selectedKeys={tagSelectionKeys}
                         onSelectionChange={onTagSelectionChange}>
-                        {workspace.tags.map(tag => (
+                        {filterTags.map(tag => (
                           <Dropdown.Item key={tag} id={tag} textValue={tag}>
                             <Dropdown.ItemIndicator />
                             <Label>{tag}</Label>
@@ -1839,6 +1865,7 @@ const BlackboardRound = memo(function BlackboardRound({
                   <Dropdown.Item
                     id="delete-round"
                     textValue="Delete round"
+                    variant="danger"
                     onAction={() =>
                       openDialog({
                         kind: "delete-round",
@@ -2205,6 +2232,7 @@ const BlackboardMetaPuzzle = memo(function BlackboardMetaPuzzle({
                     <Dropdown.Item
                       id="delete-meta"
                       textValue="Delete meta"
+                      variant="danger"
                       onAction={() => openDialog({kind: "delete-puzzle", puzzle: metaPuzzle})}>
                       <Label>Delete meta</Label>
                     </Dropdown.Item>
@@ -2434,6 +2462,7 @@ const BlackboardPuzzle = memo(function BlackboardPuzzle({
                     <Dropdown.Item
                       id="delete-puzzle"
                       textValue="Delete puzzle"
+                      variant="danger"
                       onAction={() => openDialog({kind: "delete-puzzle", puzzle})}>
                       <Label>Delete puzzle</Label>
                     </Dropdown.Item>

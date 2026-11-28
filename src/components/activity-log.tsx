@@ -12,6 +12,8 @@ import {cn} from "tailwind-variants";
 import {useFormatter, useNow} from "use-intl";
 
 import {formatAnswers} from "@/lib/answers";
+import {getPuzzleImportance} from "@/lib/puzzleImportances";
+import {getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
 import type {WorkspaceRoomState} from "@/server/do/workspace";
 
 import {UserHoverCard} from "./user-hover-card";
@@ -153,6 +155,13 @@ export function ActivityLogItem({
                   <span className="font-mono">
                     {formatAnswers(activityItem.puzzle_activity_log_entry.field)}
                   </span>
+                ) : activityItem.puzzle_activity_log_entry.subType === "updateStatus" ? (
+                  (getPuzzleStatusOptions().find(
+                    option => option.value === activityItem.puzzle_activity_log_entry?.field
+                  )?.label ?? activityItem.puzzle_activity_log_entry.field)
+                ) : activityItem.puzzle_activity_log_entry.subType === "updateImportance" ? (
+                  (getPuzzleImportance(activityItem.puzzle_activity_log_entry.field)?.label ??
+                  activityItem.puzzle_activity_log_entry.field)
                 ) : (
                   activityItem.puzzle_activity_log_entry.field
                 )}

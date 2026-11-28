@@ -15,7 +15,9 @@ import type {
   ExcalidrawImperativeAPI,
   SocketId,
 } from "@excalidraw/excalidraw/types";
+import {Button} from "@heroui/react";
 import {useEffect, useRef, useState} from "react";
+import {toast} from "sonner";
 
 import {useResolvedTheme} from "@/components/theme-provider";
 import {useWorkspace} from "@/hooks/use-workspace";
@@ -25,6 +27,8 @@ import type {WhiteboardReceivedMessage, WhiteboardSentMessage} from "@/server/do
 // Cost: every message to the room is billed, so strokes are batched and cursors throttled.
 const ELEMENTS_FLUSH_MS = 200;
 const POINTER_THROTTLE_MS = 100;
+/** How long the first load may take before saying it's taking a while. */
+const SLOW_LOAD_MS = 8000;
 
 type Element = ReturnType<ExcalidrawImperativeAPI["getSceneElementsIncludingDeleted"]>[number];
 type WireElement = {id: string; version: number; versionNonce: number};
@@ -188,11 +192,34 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
       if (!file || uploadedFiles.current.has(file.id)) continue;
       uploadedFiles.current.add(file.id);
       void (async () => {
-        const blob = await dataUrlToBlob(file.dataURL);
-        await fetch(`/api/whiteboard/${puzzleId}/files/${file.id}`, {
-          method: "PUT",
-          headers: {"Content-Type": file.mimeType},
-          body: blob,
+        let status: number | null = null;
+        try {
+          const blob = await dataUrlToBlob(file.dataURL);
+          status = (
+            await fetch(`/api/whiteboard/${puzzleId}/files/${file.id}`, {
+              method: "PUT",
+              headers: {"Content-Type": file.mimeType},
+              body: blob,
+            })
+          ).status;
+        } catch {
+          // Offline, or the request failed: tried again below.
+        }
+        if (status !== null && status < 300) return;
+        // Until it's uploaded, teammates see an empty frame where the image goes.
+        if (status === 413 || status === 415) {
+          toast.error(
+            status === 413
+              ? "That image is too large to share with your teammates (5 MB at most)."
+              : "Teammates can't see that image: that kind of image can't be shared.",
+            {id: `whiteboard-upload-${file.id}`}
+          );
+          return;
+        }
+        // Tried again with the next change to the board.
+        uploadedFiles.current.delete(file.id);
+        toast.error("Couldn't share an image with your teammates. It'll be retried as you draw.", {
+          id: `whiteboard-upload-${file.id}`,
         });
       })();
     }
@@ -222,10 +249,28 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
     []
   );
 
+  // The socket keeps retrying on its own; if the first load is slow, say so (and offer a reload).
+  const [isSlow, setIsSlow] = useState(false);
+  const isLoaded = initialElements !== null;
+  useEffect(() => {
+    if (isLoaded) return undefined;
+    const timer = setTimeout(() => setIsSlow(true), SLOW_LOAD_MS);
+    return () => clearTimeout(timer);
+  }, [isLoaded]);
+
   if (initialElements === null) {
     return (
-      <div className="text-muted flex flex-1 items-center justify-center text-sm">
-        Sharpening the markers…
+      <div className="text-muted flex flex-1 flex-col items-center justify-center gap-3 text-sm">
+        {isSlow ? (
+          <>
+            <p>Still connecting to the whiteboard… check your connection.</p>
+            <Button size="sm" variant="secondary" onPress={() => window.location.reload()}>
+              Reload
+            </Button>
+          </>
+        ) : (
+          "Sharpening the markers…"
+        )}
       </div>
     );
   }

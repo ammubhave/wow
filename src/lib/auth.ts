@@ -35,6 +35,16 @@ const givenLinks = (links: unknown) =>
 /** How long an emailed invitation works. */
 export const INVITATION_DAYS = 7;
 
+/**
+ * The longest team or event name. Both go into invitation emails sent from our address, so they
+ * can't be used to carry a letter's worth of someone else's text.
+ */
+export const WORKSPACE_NAME_MAX = 100;
+
+/** `text`, cut to `max` characters (ending in "…" when cut). */
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
 export const auth = betterAuth({
   database: drizzleAdapter(db, {provider: "sqlite", schema}),
   advanced: {
@@ -176,12 +186,16 @@ export const auth = betterAuth({
         const fields: Record<string, unknown> = org;
         const teamName = typeof fields.teamName === "string" ? fields.teamName : "";
         const eventName = typeof fields.eventName === "string" ? fields.eventName : "";
-        const team = teamName || org.name;
+        // Cut short too, for names from before the limits (and the inviter's own name, which has
+        // none of ours).
+        const team = clip(teamName || org.name, WORKSPACE_NAME_MAX);
+        const event = clip(eventName, WORKSPACE_NAME_MAX);
+        const inviterName = clip(inviter.user.name, WORKSPACE_NAME_MAX);
         sendActionEmail({
           to: email,
-          subject: `${inviter.user.name} invited you to ${team} on WOW`,
+          subject: `${inviterName} invited you to ${team} on WOW`,
           intro: [
-            `${inviter.user.name} invited you to join ${team}${eventName ? ` for ${eventName}` : ""} on WOW, the team's workspace for the hunt: the puzzles, sheets, chat and calls.`,
+            `${inviterName} invited you to join ${team}${event ? ` for ${event}` : ""} on WOW, the team's workspace for the hunt: the puzzles, sheets, chat and calls.`,
           ],
           action: {
             label: "Join the team",
@@ -228,7 +242,15 @@ export const auth = betterAuth({
           if (sameAddress) {
             throw new APIError("BAD_REQUEST", {message: "That ID is taken. Choose another one."});
           }
-          // The same rule as changing it later (workspaces.update).
+          // The same limits as changing them later (workspaces.update).
+          const fields: Record<string, unknown> = org;
+          for (const name of [org.name, fields.teamName, fields.eventName]) {
+            if (typeof name === "string" && name.length > WORKSPACE_NAME_MAX) {
+              throw new APIError("BAD_REQUEST", {
+                message: `Keep the team and event names under ${WORKSPACE_NAME_MAX} characters.`,
+              });
+            }
+          }
           if (typeof org.password !== "string" || org.password.length < 8) {
             throw new APIError("BAD_REQUEST", {
               message: "The workspace password needs at least 8 characters.",

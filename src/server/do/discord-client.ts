@@ -62,6 +62,28 @@ export async function fetchDiscord(
   }
 }
 
+/** Discord's limit on a message's length. */
+export const DISCORD_MESSAGE_MAX = 2000;
+
+/**
+ * Posts a plain message to a channel. The text often comes from people outside the team (an email
+ * to the contact address) or from any member (an announcement), so it never pings anyone: without
+ * `allowed_mentions`, an "@everyone" in an email's subject would ping the whole server. Text past
+ * Discord's limit is cut off rather than having the whole post refused.
+ */
+export function postDiscordMessage(channelId: string, content: string) {
+  return fetchDiscord(`/channels/${channelId}/messages`, {
+    method: "POST",
+    body: {
+      content:
+        content.length > DISCORD_MESSAGE_MAX
+          ? `${content.slice(0, DISCORD_MESSAGE_MAX - 1)}…`
+          : content,
+      allowed_mentions: {parse: []},
+    },
+  });
+}
+
 export class DiscordApiError extends Error {
   constructor(
     readonly status: number,

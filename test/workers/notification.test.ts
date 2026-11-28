@@ -111,6 +111,25 @@ describe("notifications", () => {
     for (const socket of [tab1, tab2, laptop, bob]) socket.close();
   });
 
+  it("marks read only up to what was seen, when that's given", async () => {
+    const {workspaceId, stub, connect} = room();
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => (now += 1000));
+    await stub.broadcast(workspaceId, mention(["ada"], "seen"));
+    const tab = await connect("ada");
+    const history = await tab.next<History>(m => m.type === "history");
+    await tab.next<ReadState>(m => m.type === "readState");
+    // Arrives while "mark all as read" is on its way (sent from offline, say).
+    await stub.broadcast(workspaceId, mention(["ada"], "not seen yet"));
+    await tab.next<WorkspaceNotification>(m => m.type === "mention");
+
+    const seen = history.notifications[0]!;
+    tab.send({type: "readAll", upTo: seen.id});
+    const state = await tab.next<ReadState>(m => m.type === "readState");
+    expect(state.seenAt).toBe(seen.timestamp);
+    tab.close();
+  });
+
   it("refuses a connection that doesn't say whose it is", async () => {
     const {stub} = room();
     const response = await stub.fetch("https://wow.test/", {headers: {Upgrade: "websocket"}});

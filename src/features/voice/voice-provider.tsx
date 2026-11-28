@@ -36,7 +36,8 @@ type VoiceContextValue = {
   /** You're talking while muted (for a nudge). Detected locally; nothing is sent. */
   talkingWhileMuted: boolean;
   /** Listens in `room` (muted): moves you there from any other room. */
-  join: (room: string) => Promise<VoiceEngine>;
+  /** Resolves to null if the call couldn't be joined (which it says). */
+  join: (room: string) => Promise<VoiceEngine | null>;
   leave: () => void;
   /** Unmutes, joining `room` first if you're not in it (which mutes you anywhere else). */
   unmute: (room: string) => Promise<void>;
@@ -183,7 +184,7 @@ export function VoiceProvider({
     setMuted(true);
   }, [engine]);
 
-  const join = useCallback(
+  const joinOrThrow = useCallback(
     async (next: string): Promise<VoiceEngine> => {
       // The ref, not state: a second click right after the engine was created must reuse it.
       const existing = engineRef.current;
@@ -220,11 +221,28 @@ export function VoiceProvider({
     // oxlint-disable-next-line react/memo-dependencies -- false positive: used in createEngine().
     [workspaceSlug]
   );
+  // Joining is a click away from everywhere (`void`ed): a failure (the call service unreachable,
+  // say) is said here rather than lost.
+  const join = useCallback(
+    async (next: string) => {
+      try {
+        return await joinOrThrow(next);
+      } catch (error) {
+        console.error("Couldn't join the call", error);
+        toast.error("Couldn't join the call. Check your connection and try again.", {
+          id: "voice-join",
+        });
+        return null;
+      }
+    },
+    [joinOrThrow]
+  );
 
   // Joining another room first mutes you in the old one, so you're only ever unmuted in one.
   const unmute = useCallback(
     async (target: string) => {
       const joined = await join(target);
+      if (!joined) return;
       joined.mic.startBroadcasting();
       trackEvent("voice_unmuted", {room: target === VOICE_LOBBY ? "lobby" : "puzzle"});
     },

@@ -42,6 +42,7 @@ import {useWorkspace} from "@/hooks/use-workspace";
 import {formatAnswers} from "@/lib/answers";
 import {ARRIVE_FROM_TOP, useMountedAt} from "@/lib/arrivals";
 import {orpc} from "@/lib/orpc";
+import {getPuzzleImportance} from "@/lib/puzzleImportances";
 import {getPuzzleStatusGroups, getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
 import type {ActivityLogCursor, WorkspaceRoomState} from "@/server/do/workspace";
 
@@ -173,7 +174,7 @@ function EventText({workspaceSlug, entry}: {workspaceSlug: string; entry: Entry}
           marked {name} {/* Back to normal is the quiet default: words, not a chip. */}
           {puzzle.field && puzzle.field !== "normal" ? (
             <Chip size="sm" variant="secondary">
-              {puzzle.field}
+              {getPuzzleImportance(puzzle.field)?.label ?? puzzle.field}
             </Chip>
           ) : (
             "normal"

@@ -112,7 +112,8 @@ export type NotificationMessage =
  */
 export const notificationClientMessageSchema = z.discriminatedUnion("type", [
   z.object({type: z.literal("read"), ids: z.string().max(64).array().min(1).max(50)}),
-  z.object({type: z.literal("readAll")}),
+  // `upTo`: the newest notification the person saw (others after it stay unread).
+  z.object({type: z.literal("readAll"), upTo: z.string().max(64).optional()}),
   z.object({type: z.literal("older"), before: z.string().max(64)}),
 ]);
 export type NotificationClientMessage = z.infer<typeof notificationClientMessageSchema>;

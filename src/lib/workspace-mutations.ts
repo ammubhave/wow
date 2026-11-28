@@ -28,6 +28,7 @@ import {v7 as uuid7} from "uuid";
 
 import {isWithin, placeAmong} from "@/lib/board-order";
 import {client as rpcClient, orpc} from "@/lib/orpc";
+import {applyTagChanges} from "@/lib/tag-changes";
 import {socketStates} from "@/lib/workspace-socket";
 import type {WorkspaceRoomWireState} from "@/server/do/workspace";
 import type {RouterInputs} from "@/server/router";
@@ -376,10 +377,16 @@ function updateWorkspace(wire: Wire, input: RouterInputs["workspaces"]["update"]
     huntLocation,
     accent,
     emoji,
+    tagChanges,
     ...fields
   } = input;
+  // Renames can chain (a → b, b → c), so mapping puzzles twice isn't a no-op: only map them while
+  // the workspace's list isn't yet the saved one (once it is, the server has mapped them too).
+  const retag = tagChanges && !(input.tags && input.tags.join("\n") === wire.tags.join("\n"));
   return {
-    ...wire,
+    ...(retag
+      ? mapPuzzles(wire, puzzle => ({...puzzle, tags: applyTagChanges(puzzle.tags, tagChanges)}))
+      : wire),
     ...defined({
       ...fields,
       comment: comment === undefined ? undefined : comment || null,

@@ -277,6 +277,9 @@ function ComboboxMultipleField({
   const {contains} = useFilter({sensitivity: "base"});
   const onRemoveTags = (keys: Set<Key>) =>
     field.handleChange(field.state.value.filter(value => !keys.has(value)));
+  // Tags it has that aren't among `items` (say, left from before a rename that missed it) still
+  // need to be listed: Autocomplete only shows, and lets you remove, the selected keys it knows.
+  const options = [...items, ...field.state.value.filter(value => !items.includes(value))];
   return (
     <Autocomplete
       variant={variant}
@@ -320,7 +323,7 @@ function ComboboxMultipleField({
             </SearchField.Group>
           </SearchField>
           <ListBox renderEmptyState={() => <EmptyState>No tags found</EmptyState>}>
-            {items.map(item => (
+            {options.map(item => (
               <ListBox.Item key={item} id={item} textValue={item}>
                 {item}
                 <ListBox.ItemIndicator />

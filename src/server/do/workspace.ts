@@ -79,6 +79,35 @@ const VOICE_SESSION_TTL_MS = 1000 * 60 * 60 * 48;
 /// per-app limit, so one misbehaving client can't exhaust it for the team.
 const VOICE_SESSIONS_PER_MINUTE = 10;
 type VoiceSessionRecord = {userId: string; createdAt: number};
+
+// Invitation emails go out from our own address, to anyone an owner names, so they're capped: per
+// workspace, and per address (sends and resends both count). Plenty for a team inviting everyone
+// before a hunt; not enough to use WOW to mail-bomb someone.
+/// When each invitation email went out, and to whom.
+const INVITATION_EMAIL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS invitation_email (
+  email TEXT NOT NULL,
+  sent_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS invitation_email_sent_at ON invitation_email (sent_at);
+`;
+const INVITATION_EMAIL_WINDOW_MS = 1000 * 60 * 60 * 24;
+export const INVITATION_EMAILS_PER_DAY = 200;
+export const INVITATION_EMAILS_PER_ADDRESS_PER_DAY = 3;
+/// Why an invitation email can't go out now (see `takeInvitationEmails`).
+export type InvitationEmailRefusal = "workspace" | "address";
+
+/// Drive: every address the workspace's folder was shared with for each member (see
+/// drive-access.ts). Someone can change their email after joining, so taking their access away by
+/// their current address alone would leave the old one in the folder.
+const DRIVE_SHARE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS drive_share (
+  folder_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  PRIMARY KEY (folder_id, user_id, email)
+);
+`;
 /// Counts per call room in a voice state.
 const roomCounts = ({rooms}: VoiceState): Record<string, VoiceRoomCounts> =>
   Object.fromEntries(
@@ -299,6 +328,8 @@ export class WorkspaceRoom extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, workerEnv: Env) {
     super(ctx, workerEnv);
     ctx.storage.sql.exec(VOICE_SESSION_SCHEMA);
+    ctx.storage.sql.exec(INVITATION_EMAIL_SCHEMA);
+    ctx.storage.sql.exec(DRIVE_SHARE_SCHEMA);
     void ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get<VoiceUsageSample>(VOICE_USAGE_KEY);
       if (!saved) return;
@@ -506,6 +537,74 @@ export class WorkspaceRoom extends DurableObject<Env> {
       this.ctx.storage.sql.exec(
         "DELETE FROM voice_session WHERE created_at < ?",
         now - VOICE_SESSION_TTL_MS
+      );
+    }
+  }
+
+  /// Invitations: counts an email to each address that may get one now, and says why for those
+  /// that may not (see INVITATION_EMAILS_PER_DAY). Only what's allowed is counted. One room per
+  /// workspace runs one call at a time, so two owners sending at once can't both slip under the cap.
+  async takeInvitationEmails(emails: string[]) {
+    const now = Date.now();
+    const since = now - INVITATION_EMAIL_WINDOW_MS;
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM invitation_email WHERE sent_at < ?", since);
+    let sent = sql.exec<{n: number}>("SELECT count(*) AS n FROM invitation_email").one().n;
+    const refused: Record<string, InvitationEmailRefusal> = {};
+    for (const email of emails) {
+      const toAddress = sql
+        .exec<{n: number}>("SELECT count(*) AS n FROM invitation_email WHERE email = ?", email)
+        .one().n;
+      if (sent >= INVITATION_EMAILS_PER_DAY) refused[email] = "workspace";
+      else if (toAddress >= INVITATION_EMAILS_PER_ADDRESS_PER_DAY) refused[email] = "address";
+      else {
+        sql.exec("INSERT INTO invitation_email (email, sent_at) VALUES (?, ?)", email, now);
+        sent++;
+      }
+    }
+    return refused;
+  }
+
+  /// Invitations: uncounts an email `takeInvitationEmails` counted that didn't go out after all
+  /// (the address was already invited, say).
+  async returnInvitationEmail(email: string) {
+    this.ctx.storage.sql.exec(
+      `DELETE FROM invitation_email WHERE rowid =
+        (SELECT rowid FROM invitation_email WHERE email = ? ORDER BY sent_at DESC LIMIT 1)`,
+      email
+    );
+  }
+
+  /// Drive: notes that the folder was shared with `email` for `userId`.
+  async recordDriveShare(folderId: string, userId: string, email: string) {
+    this.ctx.storage.sql.exec(
+      "INSERT OR IGNORE INTO drive_share (folder_id, user_id, email) VALUES (?, ?, ?)",
+      folderId,
+      userId,
+      email.toLowerCase()
+    );
+  }
+
+  /// Drive: the addresses the folder was shared with for `userId`.
+  async driveShareEmails(folderId: string, userId: string) {
+    return this.ctx.storage.sql
+      .exec<{email: string}>(
+        "SELECT email FROM drive_share WHERE folder_id = ? AND user_id = ?",
+        folderId,
+        userId
+      )
+      .toArray()
+      .map(row => row.email);
+  }
+
+  /// Drive: forgets addresses whose access to the folder was taken away.
+  async forgetDriveShares(folderId: string, userId: string, emails: string[]) {
+    for (const email of emails) {
+      this.ctx.storage.sql.exec(
+        "DELETE FROM drive_share WHERE folder_id = ? AND user_id = ? AND email = ?",
+        folderId,
+        userId,
+        email.toLowerCase()
       );
     }
   }

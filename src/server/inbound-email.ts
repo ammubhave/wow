@@ -7,7 +7,7 @@ import {z} from "zod";
 import {htmlToText, previewOf, slugOfAddress} from "@/lib/contact-email";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import {fetchDiscord} from "@/server/do/discord-client";
+import {fetchDiscord, postDiscordMessage} from "@/server/do/discord-client";
 import {NotificationService} from "@/server/router/services/notification";
 
 /**
@@ -30,8 +30,6 @@ export type InboundEmailParams = {
 const MAX_RAW_BYTES = 10 * 1024 * 1024;
 const MAX_TEXT = 100_000;
 const MAX_HTML = 500_000;
-/** Discord's limit on a message's length. */
-const DISCORD_MAX = 2000;
 const DISCORD_CHANNEL = "email-updates";
 
 /**
@@ -138,6 +136,10 @@ async function save({
   };
 }
 
+/** `text`, cut to `max` characters (ending in "…" when cut). */
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
 const channelsSchema = z.array(z.object({id: z.string(), type: z.number(), name: z.string()}));
 
 /**
@@ -160,14 +162,10 @@ async function postToDiscord(workspaceId: string, email: Saved) {
     .parse(await channels.json())
     .find(c => c.type === 0 && c.name === DISCORD_CHANNEL);
   if (!channel) return;
-  const heading = `**${email.subject ?? "(no subject)"}**\nFrom ${email.from}\n\n`;
-  const body = email.text.slice(0, DISCORD_MAX - heading.length);
-  const form = new FormData();
-  form.append("content", heading + body);
-  const posted = await fetchDiscord(`/channels/${channel.id}/messages`, {
-    method: "POST",
-    body: form,
-  });
+  // Long subjects and sender names are cut short, so the email's text still shows; the whole post is
+  // cut to Discord's limit (and pings nobody) in postDiscordMessage.
+  const heading = `**${clip(email.subject ?? "(no subject)", 256)}**\nFrom ${clip(email.from, 256)}\n\n`;
+  const posted = await postDiscordMessage(channel.id, heading + email.text);
   if (posted.status === 403 || posted.status === 404) return;
   if (!posted.ok) throw new Error(`Discord didn't take the message (${posted.status})`);
 }

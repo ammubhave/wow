@@ -98,8 +98,9 @@ export function SidebarDrawerButton({
   workspaceSlug: string;
   rounds: WorkspaceRoomState["rounds"];
 }) {
+  const [isOpen, setIsOpen] = React.useState(false);
   return (
-    <Drawer>
+    <Drawer isOpen={isOpen} onOpenChange={setIsOpen}>
       <IconButton
         data-tour="sidebar-button"
         variant="outline"
@@ -116,7 +117,15 @@ export function SidebarDrawerButton({
             <Drawer.Header>
               <Drawer.Heading>Notes and progress</Drawer.Heading>
             </Drawer.Header>
-            <Drawer.Body className="flex flex-col p-0">
+            <Drawer.Body
+              className="flex flex-col p-0"
+              // A round or puzzle link scrolls the board to it (see BlackboardPage), which the
+              // drawer covers: get out of the way.
+              onClick={e => {
+                if (e.target instanceof Element && e.target.closest("a[href^='#']")) {
+                  setIsOpen(false);
+                }
+              }}>
               <SidebarContents workspaceSlug={workspaceSlug} rounds={rounds} />
             </Drawer.Body>
           </Drawer.Dialog>

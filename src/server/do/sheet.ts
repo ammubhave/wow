@@ -551,6 +551,16 @@ export class SheetRoom extends DurableObject {
     }
   }
 
+  /**
+   * Makes the open connections read-only, or writable again, when the workspace is archived or
+   * unarchived (see setRoomsReadOnly). New ones learn it from the route as they connect.
+   */
+  async setReadOnly(readOnly: boolean) {
+    for (const ws of this.ctx.getWebSockets()) {
+      ws.serializeAttachment({...this.attachment(ws), readOnly} satisfies Attachment);
+    }
+  }
+
   /** Deletes the spreadsheet and its images (when the puzzle is deleted). */
   async clear(puzzleId: string) {
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, "Puzzle deleted");

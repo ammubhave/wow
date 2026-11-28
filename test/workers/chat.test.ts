@@ -115,6 +115,32 @@ describe("chat messages", () => {
     again.close();
   });
 
+  it("posts a message sent again (same nonce) only once, and confirms it to the sender", async () => {
+    const {stub, url} = await roomWith(0);
+    const socket = await openSocket(stub, url);
+    await socket.next<Snapshot>(m => m.type === "snapshot");
+    socket.send({type: "send", text: "once", nonce: "n1"});
+    const first = await socket.next<{message: ChatMessage}>(m => m.type === "message" && m.isNew);
+    expect(first.message.nonce).toBe("n1");
+    socket.close();
+
+    // Reconnected, not knowing whether it arrived: sent again.
+    const again = await openSocket(stub, url);
+    await again.next<Snapshot>(m => m.type === "snapshot");
+    again.send({type: "send", text: "once", nonce: "n1"});
+    const confirmed = await again.next<{message: ChatMessage; isNew?: boolean}>(
+      m => m.type === "message"
+    );
+    expect(confirmed.isNew).toBeUndefined();
+    expect(confirmed.message.id).toBe(first.message.id);
+    again.close();
+
+    const later = await openSocket(stub, url);
+    const snapshot = await later.next<Snapshot>(m => m.type === "snapshot");
+    expect(texts(snapshot.messages)).toEqual(["once"]);
+    later.close();
+  });
+
   it("answers an Eggö command with Eggö's message", async () => {
     const {stub, url} = await roomWith(0);
     const socket = await openSocket(stub, url);

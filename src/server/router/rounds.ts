@@ -9,7 +9,7 @@ import * as schema from "@/lib/db/schema";
 
 import {invalidateWorkspace} from "../do/workspace";
 import {recordDeletedRoundPuzzles, startPuzzleCleanup} from "../puzzle-cleanup";
-import {preauthorize, procedure} from "./base";
+import {NAME_MAX, preauthorize, procedure, STATUS_MAX} from "./base";
 
 export const roundsRouter = {
   list: procedure
@@ -33,7 +33,9 @@ export const roundsRouter = {
 
   create: procedure
     // `id` is client-generated so the optimistic round and the real one share an id.
-    .input(z.object({workspaceSlug: z.string(), id: z.uuid().optional(), name: z.string()}))
+    .input(
+      z.object({workspaceSlug: z.string(), id: z.uuid().optional(), name: z.string().max(NAME_MAX)})
+    )
     .use(preauthorize)
     .handler(async ({context, input}) => {
       // Create round in database
@@ -80,8 +82,8 @@ export const roundsRouter = {
       z.object({
         workspaceSlug: z.string(),
         id: z.string(),
-        name: z.string().min(1).optional(),
-        status: z.string().nullable().optional(),
+        name: z.string().min(1).max(NAME_MAX).optional(),
+        status: z.string().max(STATUS_MAX).nullable().optional(),
       })
     )
     .use(preauthorize)

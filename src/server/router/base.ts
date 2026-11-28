@@ -19,6 +19,22 @@ export type Session = typeof auth.$Infer.Session;
 
 export const base = os.$context<Context>();
 
+// Limits on free text in procedure inputs: far past anything a team really types, but short of
+// letting one request store megabytes that every teammate's board then downloads.
+/** A puzzle's or round's name. */
+export const NAME_MAX = 500;
+/** One tag, and how many a puzzle or workspace can have. */
+export const TAG_MAX = 100;
+export const TAGS_MAX = 200;
+/** An answer (a puzzle's can hold several, comma-separated). */
+export const ANSWER_MAX = 1000;
+/** A status or importance (one of a short list, kept as text). */
+export const STATUS_MAX = 100;
+/** A comment or other rich text, as HTML. */
+export const RICH_TEXT_MAX = 100_000;
+/** A link. */
+export const URL_MAX = 2048;
+
 /** What a signed-in procedure's handler gets (see `procedure`). */
 export type AuthedContext = {
   session: Session;

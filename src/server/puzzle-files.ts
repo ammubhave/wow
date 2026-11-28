@@ -1,8 +1,9 @@
 import {env} from "cloudflare:workers";
 
+import {ARCHIVED_MESSAGE_START} from "@/lib/archived";
 import {getHeadersSession} from "@/server/request-session";
 import {meter} from "@/server/usage";
-import {isPuzzleMember, trackWorkspaceRequest} from "@/server/workspace-access";
+import {puzzleRoomAccess, trackWorkspaceRequest} from "@/server/workspace-access";
 
 // Images shared on a puzzle (chat, whiteboard), stored in R2 under `<area>/<puzzleId>/<id>`. Ids
 // are content hashes, so a file never changes once uploaded.
@@ -13,10 +14,11 @@ export const puzzleFilesPrefix = (area: string, puzzleId: string) => `${area}/${
 async function authorize(request: Request, puzzleId: string) {
   const session = await getHeadersSession(request.headers);
   if (!session) return {denied: new Response(null, {status: 401})} as const;
-  const workspaceId = await isPuzzleMember(puzzleId, session.user.id);
-  if (!workspaceId) return {denied: new Response(null, {status: 404})} as const;
+  const access = await puzzleRoomAccess(puzzleId, session.user.id);
+  if (!access) return {denied: new Response(null, {status: 404})} as const;
+  const {workspaceId, archived} = access;
   trackWorkspaceRequest(request, {workspaceId, userId: session.user.id});
-  return {workspaceId, userId: session.user.id} as const;
+  return {workspaceId, archived, userId: session.user.id} as const;
 }
 
 async function sha256Hex(body: ArrayBuffer) {
@@ -72,7 +74,9 @@ const r2Op = (op: "r2_class_a_ops" | "r2_class_b_ops", {workspaceId, userId, are
 /**
  * Stores an uploaded image under `key`. With `verifySha256`, `fileId` must be the SHA-256 of the
  * bytes, so nobody can put different content under an id someone else will send. A new file is
- * metered for its workspace (a re-upload of the same content isn't).
+ * metered for its workspace (a re-upload of the same content isn't). Nothing is stored for an
+ * `archived` (read-only) workspace, like every other change to one; it's required so that no
+ * upload route can forget to say.
  */
 export async function storeImage(
   request: Request,
@@ -80,10 +84,20 @@ export async function storeImage(
   {
     fileId,
     usage,
+    archived,
     verifySha256 = false,
     maxBytes = MAX_IMAGE_BYTES,
-  }: {fileId: string; usage: StorageUsage; verifySha256?: boolean; maxBytes?: number}
+  }: {
+    fileId: string;
+    usage: StorageUsage;
+    archived: boolean;
+    verifySha256?: boolean;
+    maxBytes?: number;
+  }
 ) {
+  if (archived) {
+    return new Response(`${ARCHIVED_MESSAGE_START}, so it's read-only.`, {status: 403});
+  }
   const contentType = (request.headers.get("content-type") ?? "")
     .split(";")[0]!
     .trim()
@@ -133,6 +147,7 @@ export function puzzleFileHandlers(
       return await storeImage(request, puzzleFilesPrefix(area, puzzleId) + fileId, {
         fileId,
         verifySha256,
+        archived: authz.archived,
         usage: {workspaceId: authz.workspaceId, userId: authz.userId, area: usageArea},
       });
     },

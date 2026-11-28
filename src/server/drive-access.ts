@@ -1,8 +1,9 @@
 import {env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep} from "cloudflare:workers";
-import {and, eq} from "drizzle-orm";
+import {and, eq, inArray, ne, sql} from "drizzle-orm";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {getWorkspaceRoom} from "@/server/do/workspace";
 import {
   DRIVE_DISCONNECTED_DETAIL,
   shareDriveFolder,
@@ -53,7 +54,7 @@ export class DriveAccessWorkflow extends WorkflowEntrypoint<Env, DriveAccessPara
         outcome = await step.do(
           `${access} ${pass}`,
           {retries: {limit: 6, delay: "30 seconds", backoff: "exponential"}, timeout: "2 minutes"},
-          () => applyAccess(workspaceId, folderId, email, access)
+          () => applyAccess(workspaceId, userId, folderId, email, access)
         );
       } catch (error) {
         // Google kept failing through every retry.
@@ -94,20 +95,71 @@ async function readState(workspaceId: string, userId: string) {
 /**
  * Shares the folder with them or takes their access away. Throws (so the step is retried) when
  * Google might succeed later; anything else is the outcome, to tell the owners about.
+ *
+ * Every address it was shared with is noted (in the workspace's room), and taking access away
+ * covers all of them: someone who changed their email after joining would otherwise keep the
+ * folder under the old one. For the same reason, sharing with a member's current address takes it
+ * from their old ones.
  */
 async function applyAccess(
   workspaceId: string,
+  userId: string,
   folderId: string,
   email: string,
   access: Access
 ): Promise<Outcome> {
   const token = await new GoogleService().getAccessToken(workspaceId).catch(() => null);
   if (!token) return {ok: false, detail: DRIVE_DISCONNECTED_DETAIL};
-  const result =
+  const room = getWorkspaceRoom(workspaceId);
+  const current = email.toLowerCase();
+  if (access === "share") {
+    const result = await shareDriveFolder(token, folderId, email);
+    if (!result.ok) return failure(result);
+    await room.recordDriveShare(folderId, userId, current);
+  }
+  const recorded = await room.driveShareEmails(folderId, userId);
+  const toRemove =
     access === "share"
-      ? await shareDriveFolder(token, folderId, email)
-      : await unshareDriveFolder(token, folderId, email);
-  if (result.ok) return {ok: true};
+      ? recorded.filter(address => address !== current)
+      : [...new Set([current, ...recorded])];
+  // An old address can since have become a teammate's (they changed theirs away, someone signed up
+  // with it): that teammate keeps their access.
+  const teammates = new Set(
+    toRemove.length === 0
+      ? []
+      : (
+          await db
+            .select({email: schema.user.email})
+            .from(schema.member)
+            .innerJoin(schema.user, eq(schema.user.id, schema.member.userId))
+            .where(
+              and(
+                eq(schema.member.organizationId, workspaceId),
+                ne(schema.member.userId, userId),
+                inArray(sql`lower(${schema.user.email})`, toRemove)
+              )
+            )
+        ).map(row => row.email.toLowerCase())
+  );
+  for (const address of toRemove.filter(other => !teammates.has(other))) {
+    // oxlint-disable-next-line no-await-in-loop -- usually one address, rarely two.
+    const result = await unshareDriveFolder(token, folderId, address);
+    if (!result.ok) return failure(result);
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await room.forgetDriveShares(folderId, userId, [address]);
+  }
+  // Those are the teammate's now, not this person's.
+  if (teammates.size > 0) await room.forgetDriveShares(folderId, userId, [...teammates]);
+  return {ok: true};
+}
+
+/** A failed share or unshare: thrown when worth retrying, else the outcome to report. */
+function failure(
+  result: Extract<
+    Awaited<ReturnType<typeof shareDriveFolder>> | Awaited<ReturnType<typeof unshareDriveFolder>>,
+    {ok: false}
+  >
+): Outcome {
   if (result.retryable) throw new Error(result.detail);
   return {
     ok: false,

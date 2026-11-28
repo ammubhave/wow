@@ -21,6 +21,8 @@ const chatRoomSentMessageSchema = z.union([
       type: z.literal("send"),
       text: z.string().max(4000),
       images: imageIdSchema.array().max(10).optional(),
+      // The sender's own id for this message (see ChatMessage.nonce).
+      nonce: z.string().max(64).optional(),
     })
     .refine(m => m.text.trim() !== "" || (m.images?.length ?? 0) > 0),
   z.object({
@@ -59,6 +61,11 @@ export type ChatMessage = {
   /** Deleted by its sender: kept as a placeholder so the conversation still reads in order. */
   deleted?: boolean;
   pinned?: {by: string; at: number};
+  /**
+   * The id the sender's browser gave it: tells that browser its message arrived, and keeps a
+   * message it sends again (not knowing whether the first try got here) from posting twice.
+   */
+  nonce?: string;
 };
 export type ChatRoomReceivedMessage =
   // `pinned`: every pinned message, including ones older than the snapshot's window. `hasMore`:
@@ -140,6 +147,23 @@ export class ChatRoom extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
+  }
+
+  /** This person's recent message with this nonce, if it's here already. */
+  sentWithNonce(attachment: Attachment, nonce: string): ChatMessage | undefined {
+    // Resends follow a reconnect within moments: only the newest messages need checking.
+    return (
+      this.sql
+        .exec<{data: string}>(
+          `SELECT data FROM (SELECT data FROM message ORDER BY id DESC LIMIT 200)
+         WHERE json_extract(data, '$.nonce') = ? AND json_extract(data, '$.userId') = ?`,
+          nonce,
+          attachment.userId
+        )
+        .toArray()
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- written by save().
+        .map(row => JSON.parse(row.data) as ChatMessage)[0]
+    );
   }
 
   message(id: string): ChatMessage | undefined {
@@ -253,6 +277,12 @@ export class ChatRoom extends DurableObject<Env> {
     }
 
     if (m.type === "send") {
+      // Sent again after a reconnect, but the first try made it: tell the sender it's here.
+      const already = m.nonce === undefined ? undefined : this.sentWithNonce(attachment, m.nonce);
+      if (already) {
+        send(ws, {type: "message", message: already});
+        return;
+      }
       const key = uuidv7();
       // Eggö commands: the message gets the command's reaction and Eggö answers.
       const command = COMMANDS.find(cmd => m.text.startsWith(cmd.value));
@@ -266,6 +296,7 @@ export class ChatRoom extends DurableObject<Env> {
         // Given before it's saved: saving it again later (after the mentions are sent, while
         // other messages are handled) would overwrite a reaction someone added meanwhile.
         reactions: command ? {[command.reaction]: 1} : {},
+        ...(m.nonce === undefined ? {} : {nonce: m.nonce}),
       };
       // Saved before it's shared, so nobody sees a message that could still be lost.
       this.save(data);
@@ -372,6 +403,14 @@ export class ChatRoom extends DurableObject<Env> {
     this.ctx.getWebSockets().forEach(ws => {
       send(ws, data);
     });
+  }
+
+  /**
+   * Makes the open connections read-only, or writable again, when the workspace is archived or
+   * unarchived (see setRoomsReadOnly). New ones learn it from the route as they connect.
+   */
+  async setReadOnly(readOnly: boolean) {
+    for (const ws of this.ctx.getWebSockets()) putAttachment(ws, {...getAttachment(ws), readOnly});
   }
 
   /** Deletes the chat and its images (when the puzzle is deleted). */

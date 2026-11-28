@@ -434,7 +434,9 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
   const unread = notifications.filter(isUnread).length;
   const ofTab =
     tab === "mentions" ? notifications.filter(n => n.type === "mention") : notifications;
-  const shown = showAll ? ofTab : ofTab.filter(isUnread);
+  // An announcement opened to read in full: it stays listed (as read) while it's open.
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const shown = showAll ? ofTab : ofTab.filter(n => isUnread(n) || n.id === expandedId);
   // Older pages, while showing everything: the unread list is the recent ones.
   const oldestId = notifications.at(-1)?.id;
   const [requestedBefore, setRequestedBefore] = useState<string | null>(null);
@@ -467,10 +469,12 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
   };
   const markAllRead = () => {
     track("notifications_marked_all_read");
-    if (notifications[0]) {
-      setReadState({seenAt: Math.max(seenAt, notifications[0].timestamp), readIds: []});
-    }
-    sendRead({type: "readAll"});
+    const newest = notifications[0];
+    if (!newest) return;
+    setReadState({seenAt: Math.max(seenAt, newest.timestamp), readIds: []});
+    // Up to the newest one shown here: sent late (from offline), it mustn't also mark ones that
+    // arrived meanwhile, which you haven't seen.
+    sendRead({type: "readAll", upTo: newest.id});
   };
 
   useEffect(() => {
@@ -592,10 +596,19 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
                 <li key={notification.id}>
                   <button
                     type="button"
+                    aria-expanded={
+                      notification.type === "announcement"
+                        ? expandedId === notification.id
+                        : undefined
+                    }
                     onClick={() => {
                       if (unreadNow) markRead(notification.id);
                       track("notification_clicked", {type: notification.type, from: "bell"});
-                      if (notification.type === "announcement") return;
+                      // An announcement has nowhere to go: it opens here, to read in full.
+                      if (notification.type === "announcement") {
+                        setExpandedId(id => (id === notification.id ? null : notification.id));
+                        return;
+                      }
                       onOpenChange(false);
                       goTo(navigate, workspaceSlug, notification);
                     }}
@@ -607,7 +620,11 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-sm font-medium">{title}</span>
                       {body && (
-                        <span className="text-muted line-clamp-2 text-xs wrap-anywhere">
+                        <span
+                          className={cn(
+                            "text-muted text-xs wrap-anywhere",
+                            expandedId === notification.id ? "whitespace-pre-wrap" : "line-clamp-2"
+                          )}>
                           {body}
                         </span>
                       )}

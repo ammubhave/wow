@@ -14,7 +14,17 @@ import {trackServerEvent} from "../posthog";
 import {isDeletedPuzzleId, recordDeletedPuzzle, startPuzzleCleanup} from "../puzzle-cleanup";
 import {startPuzzleSheet} from "../puzzle-worksheet";
 import {isPuzzleInWorkspace} from "../workspace-access";
-import {preauthorize, procedure} from "./base";
+import {
+  ANSWER_MAX,
+  NAME_MAX,
+  preauthorize,
+  procedure,
+  RICH_TEXT_MAX,
+  STATUS_MAX,
+  TAG_MAX,
+  TAGS_MAX,
+  URL_MAX,
+} from "./base";
 
 /** The most time one `recordTime` call can add (the page saves about every minute). */
 export const MAX_TIME_BATCH_SECONDS = 120;
@@ -40,9 +50,12 @@ export const puzzlesRouter = {
           workspaceSlug: z.string(),
           // Client-generated so the optimistic row and the real one share an id.
           id: z.uuid().optional(),
-          name: z.string(),
-          tags: z.array(z.string()),
-          link: z.url({protocol: /^https?$/}).or(z.string().length(0)),
+          name: z.string().max(NAME_MAX),
+          tags: z.array(z.string().max(TAG_MAX)).max(TAGS_MAX),
+          link: z
+            .url({protocol: /^https?$/})
+            .max(URL_MAX)
+            .or(z.string().length(0)),
         })
       )
     )
@@ -187,27 +200,30 @@ export const puzzlesRouter = {
         workspaceSlug: z.string(),
         id: z.string(),
         parentPuzzleId: z.string().nullable().optional(),
-        name: z.string().min(1).optional(),
+        name: z.string().min(1).max(NAME_MAX).optional(),
         answer: z
           .string()
+          .max(ANSWER_MAX)
           .transform(v => v.toUpperCase())
           .nullable()
           .optional(),
-        status: z.string().nullable().optional(),
-        importance: z.string().nullable().optional(),
+        status: z.string().max(STATUS_MAX).nullable().optional(),
+        importance: z.string().max(STATUS_MAX).nullable().optional(),
         // Web links only (or empty), as in `create`.
         link: z
           .url({protocol: /^https?$/})
+          .max(URL_MAX)
           .or(z.string().length(0))
           .nullable()
           .optional(),
         comment: z
           .string()
+          .max(RICH_TEXT_MAX)
           .transform(val => (val.length === 0 ? null : val))
           .nullable()
           .optional(),
         isMetaPuzzle: z.boolean().optional(),
-        tags: z.array(z.string()).optional(),
+        tags: z.array(z.string().max(TAG_MAX)).max(TAGS_MAX).optional(),
         /** How many answers it has (most puzzles: 1). */
         answerCount: z.number().int().min(1).max(20).optional(),
       })

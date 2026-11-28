@@ -1,20 +1,35 @@
 import {ORPCError} from "@orpc/server";
 import {env, waitUntil} from "cloudflare:workers";
-import {and, count, eq, exists, inArray, isNotNull, max, ne, or, type SQL, sql} from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  max,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import {alias} from "drizzle-orm/sqlite-core";
 import {z} from "zod";
 
-import {auth} from "@/lib/auth";
+import {auth, WORKSPACE_NAME_MAX} from "@/lib/auth";
 import {chunks} from "@/lib/chunks";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {newTourState, tourStateSchema} from "@/lib/tour-state";
 import {parseTheme, workspaceThemeSchema} from "@/lib/workspace-theme";
 
-import {fetchDiscord} from "../do/discord-client";
+import {setRoomsReadOnly} from "../archived-rooms";
+import {fetchDiscord, postDiscordMessage} from "../do/discord-client";
 import {
   getActivityLogEntries,
   getWorkspaceRoom,
+  type InvitationEmailRefusal,
   invalidateWorkspace,
   type WorkspaceRoomWireState,
 } from "../do/workspace";
@@ -23,7 +38,16 @@ import {DRIVE_DISCONNECTED_DETAIL, shareDriveFolder} from "../drive-share";
 import {trackServerEvent} from "../posthog";
 import {getWorkspaceCost} from "../usage-cost";
 import {toWorkspaceRole} from "../workspace-access";
-import {type AuthedContext, preauthorize, procedure, requireOwner} from "./base";
+import {
+  type AuthedContext,
+  preauthorize,
+  procedure,
+  requireOwner,
+  RICH_TEXT_MAX,
+  TAG_MAX,
+  TAGS_MAX,
+  URL_MAX,
+} from "./base";
 
 const ACTIVITY_LOG_PAGE_SIZE = 50;
 const EMAILS_PAGE_SIZE = 30;
@@ -40,6 +64,16 @@ const themeJson = sql`(case when json_valid(${themeColumn}) then ${themeColumn} 
 
 /** Archived workspaces are read-only, and that includes who's in them. */
 const ARCHIVED_JOIN_MESSAGE = "This workspace is archived, so it isn't taking new members.";
+
+const DAY_MS = 1000 * 60 * 60 * 24;
+/** New invitations one person may send in a day, across all their workspaces. */
+const INVITATIONS_PER_USER_PER_DAY = 300;
+const TOO_MANY_INVITATIONS_MESSAGE =
+  "You've sent too many invitations today. Try again tomorrow, or share the join link instead.";
+const invitationRefusalMessage = (refusal: InvitationEmailRefusal) =>
+  refusal === "address"
+    ? "This address has had enough invitation emails today. Try again tomorrow."
+    : "The team has sent too many invitation emails today. Try again tomorrow, or share the join link instead.";
 
 /** Whether `userId` is a member of the workspace. */
 const isMember = async (workspaceId: string, userId: string) =>
@@ -102,7 +136,7 @@ export const workspacesRouter = {
     .use(preauthorize)
     .handler(({context}) => getWorkspaceCost(context.workspace.id)),
   join: procedure
-    .input(z.object({workspaceSlug: z.string(), password: z.string()}))
+    .input(z.object({workspaceSlug: z.string(), password: z.string().max(200)}))
     .handler(async ({context, input}) => {
       // Slows password guessing: a few tries a minute per account (binding in wrangler.jsonc).
       const {success} = await env.JOIN_RATE_LIMIT.limit({key: context.session.user.id});
@@ -169,17 +203,27 @@ export const workspacesRouter = {
     .input(
       z.object({
         workspaceSlug: z.string(),
-        teamName: z.string().min(1).optional(),
-        eventName: z.string().min(1).optional(),
-        password: z.string().min(8).optional(),
+        // Both go into invitation emails, so they're kept to a name's length (WORKSPACE_NAME_MAX).
+        teamName: z.string().min(1).max(WORKSPACE_NAME_MAX).optional(),
+        eventName: z.string().min(1).max(WORKSPACE_NAME_MAX).optional(),
+        password: z.string().min(8).max(200).optional(),
         comment: z
           .string()
+          .max(RICH_TEXT_MAX)
           .transform(val => (val.length === 0 ? null : val))
           .nullable()
           .optional(),
-        tags: z.array(z.string()).optional(),
+        tags: z.array(z.string().max(TAG_MAX)).max(TAGS_MAX).optional(),
+        // Tags renamed or deleted in this save, old name → new name (null: deleted), carried over to
+        // the puzzles that have them (src/lib/tag-changes.ts).
+        tagChanges: z.record(z.string(), z.string().nullable()).optional(),
         // Web links only: a javascript: or data: URL would run as whoever opens it.
-        links: z.array(z.object({name: z.string(), url: z.url({protocol: /^https?$/})})).optional(),
+        links: z
+          .array(
+            z.object({name: z.string().max(200), url: z.url({protocol: /^https?$/}).max(URL_MAX)})
+          )
+          .max(100)
+          .optional(),
         // Optional hunt clock (ms since epoch; null clears it).
         huntStartsAt: z.number().nullable().optional(),
         huntEndsAt: z.number().nullable().optional(),
@@ -232,7 +276,7 @@ export const workspacesRouter = {
         commentUpdatedBy = context.session.user.name;
       }
 
-      const [workspace] = await db
+      const updateWorkspace = db
         .update(schema.organization)
         .set({
           teamName: input.teamName,
@@ -249,7 +293,51 @@ export const workspacesRouter = {
           theme,
         })
         .where(eq(schema.organization.id, context.workspace.id))
-        .returning();
+        .returning({id: schema.organization.id});
+      let workspace;
+      if (input.tagChanges && Object.keys(input.tagChanges).length > 0) {
+        // In the same batch as the new list, so a puzzle never keeps a tag the workspace no longer
+        // has. Each puzzle's tags are mapped through the changes (a deleted one maps to null and is
+        // dropped), keeping the first of any that now share a name, in their order.
+        const changes = JSON.stringify(input.tagChanges);
+        const tags = schema.puzzle.tags;
+        const [rows] = await db.batch([
+          updateWorkspace,
+          db
+            .update(schema.puzzle)
+            .set({
+              tags: sql`(
+                select json_group_array(name) from (
+                  select name, min(position) as position from (
+                    select case when c.key is null then t.value else c.value end as name,
+                      t.key as position
+                    from json_each(${tags}) t left join json_each(${changes}) c on c.key = t.value
+                  )
+                  where name is not null
+                  group by name
+                  order by position
+                )
+              )`,
+            })
+            .where(
+              and(
+                inArray(
+                  schema.puzzle.roundId,
+                  db
+                    .select({id: schema.round.id})
+                    .from(schema.round)
+                    .where(eq(schema.round.workspaceId, context.workspace.id))
+                ),
+                sql`exists (
+                  select 1 from json_each(${tags}) t join json_each(${changes}) c on c.key = t.value
+                )`
+              )
+            ),
+        ]);
+        [workspace] = rows;
+      } else {
+        [workspace] = await updateWorkspace;
+      }
       if (!workspace) throw new ORPCError("NOT_FOUND");
       await invalidateWorkspace(workspace.id);
     }),
@@ -400,6 +488,8 @@ export const workspacesRouter = {
         .update(schema.organization)
         .set({archivedAt: input.archived ? new Date() : null})
         .where(eq(schema.organization.id, context.workspace.id));
+      // Connections already open to its rooms change too (not just new ones), after the response.
+      waitUntil(setRoomsReadOnly(context.workspace.id, input.archived));
       await invalidateWorkspace(context.workspace.id);
     }),
 
@@ -420,14 +510,15 @@ export const workspacesRouter = {
         throw new ORPCError("BAD_REQUEST", {message: DRIVE_DISCONNECTED_DETAIL});
       }
       const members = await db
-        .select({name: schema.user.name, email: schema.user.email})
+        .select({userId: schema.member.userId, name: schema.user.name, email: schema.user.email})
         .from(schema.member)
         .innerJoin(schema.user, eq(schema.user.id, schema.member.userId))
         .where(eq(schema.member.organizationId, workspace.id));
       let shared = 0;
       const failed: {name: string; email: string; detail: string}[] = [];
+      const room = getWorkspaceRoom(workspace.id);
       // One at a time: a blocked folder fails for everyone, so the first failure can end it.
-      for (const member of members) {
+      for (const {userId, ...member} of members) {
         // oxlint-disable-next-line no-await-in-loop -- see above.
         const result = await shareDriveFolder(
           googleAccessToken,
@@ -435,6 +526,9 @@ export const workspacesRouter = {
           member.email
         );
         if (result.ok) {
+          // Noted, so it's taken away again even if they change their email (drive-access.ts).
+          // oxlint-disable-next-line no-await-in-loop -- see above.
+          await room.recordDriveShare(workspace.googleFolderId, userId, member.email);
           shared++;
           continue;
         }
@@ -674,7 +768,7 @@ export const workspacesRouter = {
         await invalidateWorkspace(context.workspace.id);
       }),
     remove: procedure
-      .input(z.object({workspaceSlug: z.string(), name: z.string()}))
+      .input(z.object({workspaceSlug: z.string(), name: z.string().max(32)}))
       .use(preauthorize)
       .handler(async ({context, input}) => {
         await db
@@ -725,14 +819,39 @@ export const workspacesRouter = {
 
     /** Emails an invitation to each address; says, per address, whether it went. */
     send: procedure
-      .input(z.object({workspaceSlug: z.string(), emails: z.array(z.email()).min(1).max(50)}))
+      .input(
+        z.object({workspaceSlug: z.string(), emails: z.array(z.email().max(254)).min(1).max(50)})
+      )
       .use(preauthorize)
       .use(requireOwner)
       .handler(async ({context, input}) => {
         const emails = [...new Set(input.emails.map(email => email.trim().toLowerCase()))];
         const results: {email: string; ok: boolean; message?: string}[] = [];
+        // Workspaces are free to make, so the per-workspace caps (takeInvitationEmails) are backed
+        // by one per person, across all their workspaces.
+        const [{sentByMe} = {sentByMe: 0}] = await db
+          .select({sentByMe: count()})
+          .from(schema.invitation)
+          .where(
+            and(
+              eq(schema.invitation.inviterId, context.session.user.id),
+              gt(schema.invitation.createdAt, new Date(Date.now() - DAY_MS))
+            )
+          );
+        const allowed = emails.slice(0, Math.max(0, INVITATIONS_PER_USER_PER_DAY - sentByMe));
+        const room = getWorkspaceRoom(context.workspace.id);
+        const refused = await room.takeInvitationEmails(allowed);
         // One at a time: the plugin checks the pending-invitation limit as it goes.
-        for (const email of emails) {
+        for (const [index, email] of emails.entries()) {
+          if (index >= allowed.length) {
+            results.push({email, ok: false, message: TOO_MANY_INVITATIONS_MESSAGE});
+            continue;
+          }
+          const refusal = refused[email];
+          if (refusal) {
+            results.push({email, ok: false, message: invitationRefusalMessage(refusal)});
+            continue;
+          }
           try {
             // oxlint-disable-next-line no-await-in-loop -- sequential on purpose (see above).
             await auth.api.createInvitation({
@@ -741,6 +860,9 @@ export const workspacesRouter = {
             });
             results.push({email, ok: true});
           } catch (error) {
+            // No email went out, so it doesn't count.
+            // oxlint-disable-next-line no-await-in-loop -- sequential on purpose (see above).
+            await room.returnInvitationEmail(email);
             const message = authErrorMessage(error);
             results.push({
               email,
@@ -759,7 +881,7 @@ export const workspacesRouter = {
 
     /** Sends a pending invitation's email again (and gives it a fresh expiry). */
     resend: procedure
-      .input(z.object({workspaceSlug: z.string(), invitationId: z.string()}))
+      .input(z.object({workspaceSlug: z.string(), invitationId: z.string().max(64)}))
       .use(preauthorize)
       .use(requireOwner)
       .handler(async ({context, input}) => {
@@ -775,6 +897,11 @@ export const workspacesRouter = {
           )
           .get();
         if (!invitation) throw new ORPCError("NOT_FOUND");
+        const room = getWorkspaceRoom(context.workspace.id);
+        const refusal = (await room.takeInvitationEmails([invitation.email]))[invitation.email];
+        if (refusal) {
+          throw new ORPCError("TOO_MANY_REQUESTS", {message: invitationRefusalMessage(refusal)});
+        }
         try {
           await auth.api.createInvitation({
             headers: context.headers,
@@ -786,12 +913,13 @@ export const workspacesRouter = {
             },
           });
         } catch (error) {
+          await room.returnInvitationEmail(invitation.email);
           throw new ORPCError("BAD_REQUEST", {message: authErrorMessage(error)});
         }
       }),
 
     cancel: procedure
-      .input(z.object({workspaceSlug: z.string(), invitationId: z.string()}))
+      .input(z.object({workspaceSlug: z.string(), invitationId: z.string().max(64)}))
       .use(preauthorize)
       .use(requireOwner)
       .handler(async ({context, input}) => {
@@ -1033,7 +1161,10 @@ export const workspacesRouter = {
       }),
     set: procedure
       .input(
-        z.object({workspaceSlug: z.string(), favoritePuzzleIds: z.array(z.string()).max(1000)})
+        z.object({
+          workspaceSlug: z.string(),
+          favoritePuzzleIds: z.array(z.string().max(64)).max(1000),
+        })
       )
       .use(preauthorize)
       .handler(async ({context, input}) => {
@@ -1065,7 +1196,11 @@ export const workspacesRouter = {
   },
   announce: procedure
     .input(
-      z.object({workspaceSlug: z.string(), message: z.string(), channelId: z.string().nullable()})
+      z.object({
+        workspaceSlug: z.string(),
+        message: z.string().min(1).max(4000),
+        channelId: z.string().max(32).nullable(),
+      })
     )
     .use(preauthorize)
     .handler(async ({context, input}) => {
@@ -1084,15 +1219,10 @@ export const workspacesRouter = {
           await fetchDiscord(`/channels/${input.channelId}`)
         ).json();
         if (channel.guild_id !== context.workspace.discordGuildId) throw new ORPCError("NOT_FOUND");
-        const formData = new FormData();
-        formData.append(
-          "content",
+        await postDiscordMessage(
+          input.channelId,
           `**Announcement from ${context.session.user.name}**\n${input.message}`
         );
-        await fetchDiscord(`/channels/${input.channelId}/messages`, {
-          method: "POST",
-          body: formData,
-        });
       }
     }),
   discord: {

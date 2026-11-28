@@ -45,6 +45,33 @@ describe("edits kept through a resync", () => {
     );
     expect(result).toEqual({mutations: [set(3, "sent"), set(5, "x")], exact: true});
   });
+  test("the room says it has the batch in flight: its entry isn't taken for a teammate's", () => {
+    // A row inserted (in flight), then a value typed below it (buffered, on top of the insert).
+    const result = rebasePending(
+      {
+        inflight: {batchId: "mine", mutations: [insRow(2)]},
+        inflightApplied: true,
+        buffer: [set(3, "x")],
+        since: 5,
+      },
+      0,
+      [entry(6, "mine", [insRow(2)])]
+    );
+    expect(result).toEqual({mutations: [set(3, "x")], exact: true});
+  });
+  test("the batch in flight is in the room's snapshot: later edits move over the rest only", () => {
+    const result = rebasePending(
+      {
+        inflight: {batchId: "mine", mutations: [insRow(2)]},
+        inflightApplied: true,
+        buffer: [set(3, "x")],
+        since: 5,
+      },
+      6,
+      [entry(7, "t1", [insRow(0)])]
+    );
+    expect(result).toEqual({mutations: [set(4, "x")], exact: false});
+  });
   test("a teammate's write of the same cell ordered first gives way to ours", () => {
     const result = rebasePending({inflight: null, buffer: [set(0, "mine")], since: 1}, 0, [
       entry(2, "t1", [set(0, "theirs")]),

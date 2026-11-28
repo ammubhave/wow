@@ -1,4 +1,4 @@
-import {Button, InputGroup, Tooltip} from "@heroui/react";
+import {Alert, Button, InputGroup, Tooltip} from "@heroui/react";
 import {useMutation, useQuery} from "@tanstack/react-query";
 import {PencilIcon} from "lucide-react";
 import {useState} from "react";
@@ -9,6 +9,7 @@ import {orpc} from "@/lib/orpc";
 import {workspaceMutations} from "@/lib/workspace-mutations";
 
 import {RelativeTime} from "./activity-log";
+import {ConfirmDialog} from "./confirm-dialog";
 import {useAppForm} from "./form";
 import {LazyMarkdown} from "./lazy-markdown";
 import {UserHoverCard} from "./user-hover-card";
@@ -56,6 +57,11 @@ export function CommentBox({
   const comment = visibleComment(rawComment);
   const isReadOnly = useIsReadOnly();
   const [isEditing, setIsEditing] = useState(false);
+  // The notes as they were when editing started: if they change underneath (a teammate saved), the
+  // save must not silently overwrite theirs.
+  const [base, setBase] = useState<string | null>(null);
+  const changedUnderneath = isEditing && comment !== base;
+  const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false);
 
   const workspaceUpdateMutation = useMutation(workspaceMutations.workspaces.update());
   const puzzleUpdateMutation = useMutation(workspaceMutations.puzzles.update());
@@ -81,14 +87,36 @@ export function CommentBox({
 
   const form = useAppForm({
     defaultValues: {comment: comment ?? ""},
-    onSubmit: ({value}) => updateComment(value.comment),
+    // Changed underneath, saving waits for the choice in the warning (keep theirs, or overwrite).
+    onSubmit: ({value}) => {
+      if (!changedUnderneath) updateComment(value.comment);
+    },
   });
 
   const startEditing = () => {
     // Start from the latest comment: once edited, the form is touched and no longer follows
     // upstream changes on its own.
     form.reset({comment: comment ?? ""});
+    setBase(comment);
     setIsEditing(true);
+  };
+
+  // Theirs replaces your draft, and editing goes on from there.
+  const takeTheirs = () => {
+    form.reset({comment: comment ?? ""});
+    setBase(comment);
+  };
+
+  // Escape or Cancel: a draft with real work in it (more than a few characters changed from where
+  // it started) is only thrown away once you say so.
+  const cancelEditing = () => {
+    const draft = form.state.values.comment.trim();
+    const started = (base ?? "").trim();
+    if (countChanged(draft, started) > 10) {
+      setIsConfirmingDiscard(true);
+    } else {
+      setIsEditing(false);
+    }
   };
 
   // A read-only workspace can't change its notes, so there's nothing to show without any.
@@ -127,7 +155,11 @@ export function CommentBox({
                     autoFocus
                     className="max-h-90 min-h-30 w-full resize-none"
                     onKeyDown={e => {
-                      if (e.key === "Escape") setIsEditing(false);
+                      if (e.key === "Escape") {
+                        // Not also closing a drawer or dialog the notes are in.
+                        e.stopPropagation();
+                        cancelEditing();
+                      }
                       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                         e.preventDefault();
                         void form.handleSubmit();
@@ -137,24 +169,56 @@ export function CommentBox({
                 )}
               />
             </InputGroup>
+            {changedUnderneath && (
+              <Alert status="warning">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>
+                    {commentUpdatedBy ?? "A teammate"} changed these notes while you were editing
+                  </Alert.Title>
+                  <Alert.Description>
+                    Saving yours would replace theirs. Keep theirs (your draft is dropped), or
+                    overwrite them with yours.
+                  </Alert.Description>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button size="sm" variant="secondary" onPress={takeTheirs}>
+                      Keep theirs
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger-soft"
+                      onPress={() => updateComment(form.state.values.comment)}>
+                      Overwrite with mine
+                    </Button>
+                  </div>
+                </Alert.Content>
+              </Alert>
+            )}
             <div className="flex items-center gap-2">
               {comment && (
                 <Button variant="danger-soft" size="sm" onPress={() => updateComment(null)}>
                   Clear
                 </Button>
               )}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ms-auto"
-                onPress={() => setIsEditing(false)}>
+              <Button variant="ghost" size="sm" className="ms-auto" onPress={cancelEditing}>
                 Cancel
               </Button>
-              <Button size="sm" type="submit">
+              <Button size="sm" type="submit" isDisabled={changedUnderneath}>
                 Save
               </Button>
             </div>
           </form.Form>
+          <ConfirmDialog
+            isOpen={isConfirmingDiscard}
+            onOpenChange={setIsConfirmingDiscard}
+            heading="Discard your changes?"
+            confirmLabel="Discard"
+            onConfirm={() => {
+              setIsConfirmingDiscard(false);
+              setIsEditing(false);
+            }}>
+            Your edits to the {title.toLowerCase()} haven't been saved.
+          </ConfirmDialog>
         </form.AppForm>
       ) : comment ? (
         <>
@@ -186,4 +250,18 @@ export function CommentBox({
       )}
     </section>
   );
+}
+
+/** Roughly how many characters differ: those outside the longest common start and end. */
+function countChanged(a: string, b: string) {
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (
+    end < a.length - start &&
+    end < b.length - start &&
+    a[a.length - 1 - end] === b[b.length - 1 - end]
+  )
+    end++;
+  return Math.max(a.length, b.length) - start - end;
 }

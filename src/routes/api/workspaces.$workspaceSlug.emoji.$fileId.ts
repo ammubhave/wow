@@ -25,6 +25,7 @@ export const Route = createFileRoute("/api/workspaces/$workspaceSlug/emoji/$file
         return await storeImage(request, key(authz.workspace.id, fileId), {
           fileId,
           verifySha256: true,
+          archived: authz.workspace.archivedAt !== null,
           maxBytes: MAX_EMOJI_BYTES,
           usage: {workspaceId: authz.workspace.id, userId: authz.session.user.id, area: "emoji"},
         });

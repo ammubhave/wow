@@ -236,12 +236,7 @@ export class SheetSync {
       // What this person made that the room doesn't have yet is kept, moved over the entries
       // they hadn't seen, redone on the new workbook and sent.
       const {mutations: kept, exact} = rebasePending(
-        {
-          // Already in the room's copy (perhaps only in its snapshot): not redone.
-          inflight: inflightApplied ? null : this.inflight,
-          buffer: this.buffer,
-          since: this.confirmedSeq,
-        },
+        {inflight: this.inflight, inflightApplied, buffer: this.buffer, since: this.confirmedSeq},
         snapshot?.seq ?? 0,
         entries
       );
@@ -491,6 +486,8 @@ export class SheetSync {
 export function rebasePending(
   pending: {
     inflight: {batchId: string; mutations: SheetMutation[]} | null;
+    /** The room has the inflight batch already (perhaps only in its snapshot): not redone. */
+    inflightApplied?: boolean;
     buffer: SheetMutation[];
     since: number;
   },
@@ -498,6 +495,17 @@ export function rebasePending(
   entries: SheetEntry[]
 ): {mutations: SheetMutation[]; exact: boolean} {
   let inflight = pending.inflight;
+  // Applied, and its entry is among these: it's dropped when reached below. Until then it still
+  // counts, since the buffer was made on top of it: teammates' entries before it are moved over
+  // it first, and its own entry isn't mistaken for a teammate's (which moved the buffer twice, so
+  // a row inserted then typed below landed one row off). Applied before all of these (in the
+  // snapshot): it's already under every one of them.
+  if (
+    pending.inflightApplied &&
+    !entries.some(entry => entry.seq > pending.since && entry.batchId === inflight?.batchId)
+  ) {
+    inflight = null;
+  }
   let buffer = pending.buffer;
   for (const entry of entries) {
     // Already in the workbook these edits were made on.

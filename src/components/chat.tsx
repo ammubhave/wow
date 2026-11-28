@@ -16,6 +16,8 @@ import {MessagesSquareIcon, PinIcon} from "lucide-react";
 import {useEffect, useEffectEvent, useRef, useState} from "react";
 import {TokenFieldValue} from "react-aria-components/TokenField";
 import {flushSync} from "react-dom";
+// react-use-websocket is CommonJS-only; its named exports interop reliably (see use-websocket.ts).
+import {ReadyState} from "react-use-websocket/dist/lib/constants";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 
@@ -107,6 +109,57 @@ function startsGroup(messages: ChatMessageData[], idx: number) {
     previous.name !== message.name ||
     message.timestamp - previous.timestamp > GROUP_WINDOW_MS
   );
+}
+
+/**
+ * A message you sent that the room hasn't confirmed yet. It's sent again (with the same nonce, so
+ * it can't post twice) whenever the chat reconnects, and kept in the browser so closing the tab
+ * doesn't lose it.
+ */
+type Outgoing = {nonce: string; text: string; images?: string[]};
+
+const outboxKey = (chatPath: string) => `wow:chat-outbox:${chatPath}`;
+function loadOutbox(chatPath: string): Outgoing[] {
+  try {
+    const saved = localStorage.getItem(outboxKey(chatPath));
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- written by saveOutbox().
+    return saved ? (JSON.parse(saved) as Outgoing[]) : [];
+  } catch {
+    return [];
+  }
+}
+function saveOutbox(chatPath: string, outbox: Outgoing[]) {
+  try {
+    if (outbox.length === 0) localStorage.removeItem(outboxKey(chatPath));
+    else localStorage.setItem(outboxKey(chatPath), JSON.stringify(outbox));
+  } catch {
+    // Private browsing, or storage full: it's still sent from memory.
+  }
+}
+
+/** Inserts or replaces a message, keeping the list in id (= sent) order. */
+function upsertMessage(messages: ChatMessageData[], message: ChatMessageData) {
+  if (messages.some(m => m.id === message.id)) {
+    return messages.map(m => (m.id === message.id ? message : m));
+  }
+  const at = messages.findIndex(m => m.id > message.id);
+  return at === -1 ? [...messages, message] : messages.toSpliced(at, 0, message);
+}
+
+/** Whether the chat's connection has been down for more than a brief blip. */
+function useIsOffline(readyState: ReadyState) {
+  const isOpen = readyState === ReadyState.OPEN;
+  const [isOffline, setIsOffline] = useState(false);
+  useEffect(() => {
+    if (isOpen) return undefined;
+    const timer = setTimeout(() => setIsOffline(true), 1500);
+    // Open again.
+    return () => {
+      clearTimeout(timer);
+      setIsOffline(false);
+    };
+  }, [isOpen]);
+  return isOffline;
 }
 
 /** Someone who can be @mentioned (a workspace member). */
@@ -206,6 +259,17 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
   const mountedAt = useMountedAt();
   // Who else is typing, and until when (they keep saying so while they type).
   const [typists, setTypists] = useState<Record<string, {name: string; until: number}>>({});
+  // Messages sent and not yet confirmed (see Outgoing). The socket handlers read the ref.
+  const [outbox, setOutboxState] = useState<Outgoing[]>(() =>
+    typeof window === "undefined" ? [] : loadOutbox(chatPath)
+  );
+  const outboxRef = useRef(outbox);
+  const setOutbox = (update: (current: Outgoing[]) => Outgoing[]) => {
+    const next = update(outboxRef.current);
+    outboxRef.current = next;
+    saveOutbox(chatPath, next);
+    setOutboxState(next);
+  };
 
   // Previews are blob: URLs; release whatever is still pending when the chat closes.
   const releaseImages = useEffectEvent(() =>
@@ -232,7 +296,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
 
   // Reconnects when the workspace is archived or unarchived: the room decides on connecting
   // whether this connection may post.
-  const {sendJsonMessage} = useWebSocket<ChatRoomReceivedMessage>(
+  const {sendJsonMessage, readyState} = useWebSocket<ChatRoomReceivedMessage>(
     apiSocketUrl(isArchived ? `${chatPath}?archived` : chatPath),
     {
       share: false,
@@ -259,6 +323,10 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
         }
         if (message.type === "snapshot") {
           const newest = message.messages;
+          // (Re)connected: what's in the snapshot made it; the rest is sent (again).
+          const arrived = new Set(newest.flatMap(m => (m.nonce ? [m.nonce] : [])));
+          setOutbox(current => current.filter(o => !arrived.has(o.nonce)));
+          for (const outgoing of outboxRef.current) transmit(outgoing);
           setPinned(message.pinned ?? []);
           requestingOlder.current = false;
           setMessages(prev => {
@@ -306,22 +374,50 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
           }
         } else if (message.type === "message") {
           const updated = message.message;
+          const {nonce} = updated;
+          if (nonce && outboxRef.current.some(o => o.nonce === nonce)) {
+            setOutbox(current => current.filter(o => o.nonce !== nonce));
+          }
           setPinned(prev =>
             updated.pinned
               ? [...prev.filter(m => m.id !== updated.id), updated]
               : prev.filter(m => m.id !== updated.id)
           );
           setMessages(prev => {
-            if (!prev) return [message.message];
-            if (!prev.some(m => m.id === message.message.id)) {
-              return [...prev, message.message];
-            }
-            return prev.map(m => (m.id === message.message.id ? message.message : m));
+            if (!prev) return [updated];
+            // A reaction, edit or unpin of a message older than the ones loaded: it shows up
+            // when scrolling back (shown now, it would sit out of place, among the newest).
+            const oldest = prev[0];
+            const isLoaded = prev.some(m => m.id === updated.id);
+            if (!isLoaded && !message.isNew && oldest && updated.id < oldest.id) return prev;
+            return upsertMessage(prev, updated);
           });
         }
       },
     }
   );
+
+  const isOffline = useIsOffline(readyState);
+
+  /**
+   * Sends a message (again) if the socket is open. Never queued by the socket: the outbox resends
+   * on reconnecting, and the socket's own queue would send it a second time.
+   */
+  const transmit = (outgoing: Outgoing) => {
+    const {nonce, text} = outgoing;
+    const message: ChatRoomSentMessage = {type: "send", text, nonce};
+    if (outgoing.images) message.images = outgoing.images;
+    sendJsonMessage(message, false);
+  };
+  /** A new message: kept in the outbox until the room confirms it. */
+  const post = (text: string, imageIds?: string[]) => {
+    const outgoing: Outgoing = {nonce: crypto.randomUUID(), text, images: imageIds};
+    setOutbox(current => [...current, outgoing]);
+    if (readyState === ReadyState.OPEN) transmit(outgoing);
+    trackChat({type: "send", text, images: imageIds}, puzzleId ? "puzzle" : "team");
+    // The next thing you type gets announced right away.
+    lastTypingPingRef.current = 0;
+  };
 
   const send = (message: ChatRoomSentMessage) => {
     sendJsonMessage(message);
@@ -364,7 +460,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
     if (isUploading || (!input.trim() && images.length === 0)) return;
     const text = outgoingText();
     if (images.length === 0) {
-      send({type: "send", text});
+      post(text);
       clearInput();
       return;
     }
@@ -379,7 +475,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
       const ids = await Promise.all(
         sending.map(image => uploadImage(image.file, imageUrl, IMAGE_LIMITS))
       );
-      send({type: "send", text, images: ids});
+      post(text, ids);
       sending.forEach(image => URL.revokeObjectURL(image.src));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't upload the image.");
@@ -595,10 +691,39 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
               })}
             </>
           )}
+          {outbox.map(outgoing => (
+            <div
+              key={outgoing.nonce}
+              className="border-default text-muted -mx-2 mt-2 flex flex-col gap-1 rounded-md border border-dashed px-2 py-1.5 text-sm">
+              <p className="text-foreground/70 wrap-anywhere whitespace-pre-wrap">
+                {outgoing.text || `${outgoing.images?.length ?? 0} image(s)`}
+              </p>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span>
+                  {isOffline ? "Not sent yet: it'll send when you're back online." : "Sending…"}
+                </span>
+                <button
+                  type="button"
+                  className="hover:text-foreground underline"
+                  onClick={() =>
+                    setOutbox(current => current.filter(o => o.nonce !== outgoing.nonce))
+                  }>
+                  Discard
+                </button>
+              </div>
+            </div>
+          ))}
         </ChatConversation.Content>
         <ChatConversation.ScrollButton aria-label="Scroll to newest" tooltip="Scroll to newest" />
       </ChatConversation>
-      <TypingIndicator names={Object.values(typists).map(typist => typist.name)} />
+      {isOffline && !isArchived ? (
+        <output className="text-warning flex h-5 items-center gap-1.5 px-3 text-xs">
+          <Spinner size="sm" />
+          <span className="min-w-0 truncate">Offline. Reconnecting…</span>
+        </output>
+      ) : (
+        <TypingIndicator names={Object.values(typists).map(typist => typist.name)} />
+      )}
       {/* An archived workspace's chat can be read, not added to (the room refuses messages too). */}
       {isArchived ? (
         <p className="text-muted px-3 pb-3 text-center text-xs">This workspace is archived.</p>
