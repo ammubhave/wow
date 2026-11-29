@@ -271,6 +271,18 @@ html[data-hide-support-button] #ph-conversations-widget-container button[aria-la
   justify-content: flex-start;
   padding-inline: 0.75rem;
 }
+/* And the toolbar under them (sort, filter, …): Univer centers its button groups too. Start them
+   on the same edge, so the first icon lines up under the first tab. */
+.wow-sheet header > .univer-h-10 > div {
+  justify-content: flex-start;
+}
+
+/* A trackpad swipe left in the sheet or whiteboard pans it, until it's at its left edge: then the
+   browser takes the same swipe as "back" and leaves the puzzle. Turn that gesture off while either
+   is on the page (it chains up to the document, so that's where it has to be stopped). */
+html:has(:is(.wow-sheet, .wow-whiteboard)) {
+  overscroll-behavior-x: none;
+}
 
 /* On phones the sheet's bottom bar is too narrow for everything Univer puts in it, and the sheet
    tabs get what's left: a sliver that cut "Sheet1" to "eet1". Give them room there by dropping the
