@@ -135,7 +135,8 @@ export function PuzzleInfoPanel({
     // Its bottom fades while there's more below, so a splitter cutting through a heading reads as
     // "scroll for more".
     <div className="bg-surface scroll-fade-b flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
-      <div className="border-separator flex items-center gap-1 border-b py-1.5 ps-3 pe-1.5">
+      {/* Stays put while the fields below scroll, so the name and its actions are always there. */}
+      <div className="border-separator bg-surface sticky top-0 z-10 flex shrink-0 items-center gap-1 border-b py-1.5 ps-3 pe-1.5">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={puzzle.name}>
           <PuzzleName puzzleId={puzzle.id} name={puzzle.name} />
         </h2>
