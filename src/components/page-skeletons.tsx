@@ -490,9 +490,10 @@ export function SheetSkeleton({label = "Loading the sheet"}: {label?: string}) {
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
       aria-busy="true"
       aria-label={label}>
-      <div className="flex h-24 shrink-0 flex-col justify-center gap-3 border-b px-4">
-        <Skeleton className="mx-auto h-4 w-80 max-w-full" />
-        <Skeleton className="h-6 w-full" />
+      {/* The ribbon's tabs and toolbar, both on the left edge like the real ones (styles.css). */}
+      <div className="flex h-24 shrink-0 flex-col justify-center gap-3 border-b px-5">
+        <Skeleton className="h-4 w-72 max-w-full" />
+        <Skeleton className="h-6 w-[40rem] max-w-full" />
       </div>
       <div
         className="flex-1 opacity-60"
