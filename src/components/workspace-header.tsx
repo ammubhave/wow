@@ -187,7 +187,9 @@ export function WorkspaceHeader() {
           <NavUser />
         </Navbar.Content>
       </Navbar.Header>
-      <Navbar.Menu>
+      {/* The menu sizes itself to the screen less the bar's height, but reads the default (taller)
+          bar's: give it the small bar's, so it reaches the bottom and covers the footer. */}
+      <Navbar.Menu className="[--navbar-height:3rem]">
         {puzzle && puzzleHref && (
           <Navbar.MenuItem href={puzzleHref} isCurrent={newPuzzleId === puzzle.id}>
             {puzzle.name}

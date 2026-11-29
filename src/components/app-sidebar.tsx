@@ -31,7 +31,9 @@ export function AppSidebar({
     <div className="bg-background relative w-80 shrink-0 border-l" {...props}>
       <div className="absolute inset-0 flex">
         <Resizable orientation="vertical">
-          <Resizable.Panel defaultSize={40} className="flex flex-col overflow-y-auto">
+          {/* Its bottom fades while there's more below, so the splitter doesn't look like it
+              cuts a round in half. */}
+          <Resizable.Panel defaultSize={40} className="scroll-fade-b flex flex-col overflow-y-auto">
             {/* The onboarding tour points at this. */}
             <div data-tour="sidebar" className="flex flex-1 flex-col">
               <SidebarContents workspaceSlug={workspaceSlug} rounds={rounds} />
@@ -147,8 +149,9 @@ function SidebarContents({
   return (
     <>
       {/* A read-only workspace's notes can't be added to, so without any there's no notes area. */}
+      {/* Only as tall as the notes: empty, it's just the "Add a note" line, leaving the rounds the room. */}
       {(!isReadOnly || visibleComment(workspace.comment)) && (
-        <div className="min-h-50 overflow-y-auto p-2">
+        <div className="p-2">
           <CommentBox
             workspaceSlug={workspaceSlug}
             comment={workspace.comment}

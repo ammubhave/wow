@@ -237,19 +237,23 @@ function RouteComponent() {
       title="My workspaces"
       actions={
         <>
-          {/* Beside the list on wide screens; below it otherwise, so this jumps to it. */}
-          <Button
-            size="sm"
-            variant="secondary"
-            className="lg:hidden"
-            onPress={() => {
-              const input = document.getElementById(JOIN_INPUT_ID);
-              input?.scrollIntoView({behavior: "smooth", block: "center"});
-              input?.focus({preventScroll: true});
-            }}>
-            <LogInIcon />
-            Join workspace
-          </Button>
+          {/* Beside the list on wide screens; below it otherwise, so this jumps to it, once the
+              list is long enough to push it out of sight (with a workspace or two the card is
+              right there, and the button only repeated it). */}
+          {(shown?.length ?? 0) > 2 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="lg:hidden"
+              onPress={() => {
+                const input = document.getElementById(JOIN_INPUT_ID);
+                input?.scrollIntoView({behavior: "smooth", block: "center"});
+                input?.focus({preventScroll: true});
+              }}>
+              <LogInIcon />
+              Join workspace
+            </Button>
+          )}
           <Link
             className={buttonVariants({variant: "primary", size: "sm"})}
             to="/workspaces/create">

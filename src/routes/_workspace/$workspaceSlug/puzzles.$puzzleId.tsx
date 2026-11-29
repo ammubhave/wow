@@ -93,14 +93,15 @@ function RouteComponent() {
               <WorksheetPane puzzle={puzzle.data} />
             </Resizable.Panel>
             <Resizable.Handle type="drag" />
-            {/* Wide enough for an answer and tags; the info half tall enough for its fields. */}
+            {/* Wide enough for an answer and tags; the info half tall enough, on a laptop, for its
+                fields, guesses and the start of the notes (it scrolls for the rest). */}
             <Resizable.Panel defaultSize={25}>
               <Resizable orientation="vertical">
-                <Resizable.Panel defaultSize={45} className="flex">
+                <Resizable.Panel defaultSize={55} className="flex">
                   {info}
                 </Resizable.Panel>
                 <Resizable.Handle type="drag" />
-                <Resizable.Panel defaultSize={55} className="flex flex-col">
+                <Resizable.Panel defaultSize={45} className="flex flex-col">
                   {chat}
                 </Resizable.Panel>
               </Resizable>

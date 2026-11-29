@@ -20,6 +20,7 @@ import {z} from "zod";
 
 import {RelativeTime} from "@/components/activity-log";
 import {IconButton} from "@/components/icon-button";
+import {PageTitle} from "@/components/page";
 import {contactEmail} from "@/lib/contact-email";
 import {orpc} from "@/lib/orpc";
 import type {RouterOutputs} from "@/server/router";
@@ -66,6 +67,15 @@ const initials = (name: string) =>
     .map(part => part[0]!.toUpperCase())
     .join("");
 
+/**
+ * The inbox fills the screen below the header (the list and the open email scroll on their own),
+ * but sits in the same frame as other pages (see Page): its width, and its title where theirs is.
+ */
+const INBOX_FRAME =
+  "mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(280px,320px)_1fr] lg:gap-4";
+/** The list column: Page's padding, but none on its inner side next to the open email. */
+const INBOX_LIST = "min-h-0 flex-col gap-3 overflow-clip px-4 pt-6 pb-2 md:px-8 md:pt-8 lg:pe-3";
+
 function RouteComponent() {
   const {workspaceSlug} = Route.useParams();
   const {email: openId} = Route.useSearch();
@@ -83,29 +93,28 @@ function RouteComponent() {
   const index = openId ? shown.findIndex(email => email.id === openId) : -1;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(320px,380px)_1fr]">
-      <div
-        className={cn(
-          "min-h-0 flex-col gap-3 overflow-clip px-2 pt-4 pb-2",
-          openId ? "hidden lg:flex" : "flex flex-1"
-        )}>
-        <div className="flex flex-col gap-1 px-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Inbox</h1>
+    <div className={INBOX_FRAME}>
+      <div className={cn(INBOX_LIST, openId ? "hidden lg:flex" : "flex flex-1")}>
+        <div className="flex flex-col gap-1">
+          {/* Page's heading row is this tall, so the title sits at the same height as on other pages. */}
+          <div className="flex min-h-9 items-center">
+            <PageTitle>Inbox</PageTitle>
+          </div>
           <AddressLine workspaceSlug={workspaceSlug} />
         </div>
         <SearchField
           aria-label="Search the inbox"
           name="inbox-search"
           value={search}
-          onChange={setSearch}
-          className="px-2">
+          onChange={setSearch}>
           <SearchField.Group>
             <SearchField.SearchIcon />
             <SearchField.Input placeholder="Search…" />
             <SearchField.ClearButton />
           </SearchField.Group>
         </SearchField>
-        <ScrollShadow hideScrollBar className="min-h-0 flex-1 overflow-y-auto">
+        {/* Reaching into the margin by a row's padding, so the senders line up with the title. */}
+        <ScrollShadow hideScrollBar className="-mx-3 min-h-0 flex-1 overflow-y-auto">
           {shown.length === 0 ? (
             // With nothing to search, the reading pane beside it says the same on wide screens.
             <div
@@ -343,9 +352,15 @@ function EmailHtml({html, title}: {html: string; title: string}) {
 
   // As tall as its content, so the email scrolls with the page instead of inside a box. The frame
   // can't run scripts, so measuring it from here is the only way.
+  // An email laid out wider than the pane (designed emails are often 600px or more) is scaled
+  // down to fit, instead of scrolling sideways inside its frame.
   const measure = () => {
-    const doc = frame.current?.contentDocument;
-    if (doc?.documentElement) setHeight(doc.documentElement.scrollHeight);
+    const root = frame.current?.contentDocument?.documentElement;
+    if (!root) return;
+    root.style.zoom = "";
+    const fit = root.clientWidth / root.scrollWidth;
+    if (fit < 1) root.style.zoom = String(fit);
+    setHeight(Math.ceil(root.getBoundingClientRect().height));
   };
   useEffect(() => {
     window.addEventListener("resize", measure);
@@ -394,7 +409,7 @@ function EmailDetail({
     void navigate({search: {email: emailId}, replace: emailId !== undefined});
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-clip lg:py-4 lg:pr-4 lg:pl-0.5">
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-clip lg:pt-8 lg:pr-8 lg:pb-4">
       <div className="lg:bg-surface lg:shadow-surface flex max-h-full flex-1 flex-col gap-6 overflow-clip p-4 lg:rounded-2xl">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
@@ -557,21 +572,18 @@ const formatSize = (bytes: number) =>
 /** The page's own layout (list column beside the reading pane), so nothing moves when it loads. */
 function InboxSkeleton() {
   return (
-    <div
-      aria-busy="true"
-      aria-label="Loading the inbox"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(320px,380px)_1fr]">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-clip px-2 pt-4 pb-2">
-        <div className="flex flex-col gap-1 px-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Inbox</h1>
+    <div aria-busy="true" aria-label="Loading the inbox" className={INBOX_FRAME}>
+      <div className={cn(INBOX_LIST, "flex flex-1")}>
+        <div className="flex flex-col gap-1">
+          <div className="flex min-h-9 items-center">
+            <PageTitle>Inbox</PageTitle>
+          </div>
           <div className="flex h-6 items-center">
             <Skeleton className="h-3 w-44" />
           </div>
         </div>
-        <div className="px-2">
-          <Skeleton className="h-9 w-full" />
-        </div>
-        <ul className="flex flex-col gap-0.5">
+        <Skeleton className="h-9 w-full" />
+        <ul className="-mx-3 flex flex-col gap-0.5">
           {Array.from({length: 6}, (_, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- placeholders, never reordered.
             <li key={index} className="flex items-start gap-3 p-3">

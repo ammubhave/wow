@@ -49,12 +49,18 @@ export function ExchangeCover({
         )}
       />
       <div className="flex min-h-72 flex-col justify-between gap-8 p-6 md:p-10">
+        {/* On dark pills: the scrim above is lightest up here, and some months' gradients are
+            near white (September's silver), which left white text there unreadable. */}
         <div className="flex items-start justify-between gap-4">
-          <span className="text-sm font-medium text-white/80 tabular-nums">
-            {issue !== undefined && `No. ${issue}`}
-          </span>
+          {issue !== undefined ? (
+            <span className="rounded-full bg-black/40 px-3 py-1 text-sm font-medium tabular-nums backdrop-blur">
+              No. {issue}
+            </span>
+          ) : (
+            <span />
+          )}
           {badge && (
-            <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">
+            <span className="rounded-full bg-black/40 px-3 py-1 text-xs font-medium backdrop-blur">
               {badge}
             </span>
           )}

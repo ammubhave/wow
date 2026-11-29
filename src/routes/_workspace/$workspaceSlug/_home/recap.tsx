@@ -444,6 +444,7 @@ function RouteComponent() {
   return (
     <Page
       title={pageTitle}
+      headerClassName={READING_WIDTH}
       actions={
         <>
           {isLive && (

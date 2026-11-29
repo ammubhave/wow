@@ -4,6 +4,7 @@ import {Link} from "@tanstack/react-router";
 import {useEffect, useRef, useState} from "react";
 import {cn} from "tailwind-variants";
 
+import {useHideSupportButton} from "@/lib/help-chat";
 import {PROSE_FLOW} from "@/lib/prose";
 
 type Section = {id: string; label: string};
@@ -24,6 +25,7 @@ export function LegalPage({
   const contentRef = useRef<HTMLDivElement>(null);
   const [sections, setSections] = useState<Section[]>([]);
   const [activeId, setActiveId] = useState<string>();
+  useHideSupportButton();
 
   useEffect(() => {
     const headings = [...(contentRef.current?.querySelectorAll<HTMLElement>("h2[id]") ?? [])];

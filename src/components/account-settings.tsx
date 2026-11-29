@@ -18,6 +18,8 @@ import {useAppForm} from "./form";
 
 const ACCOUNTS_KEY = ["auth", "accounts"];
 const SESSIONS_KEY = ["auth", "sessions"];
+/** Sessions listed before "Show all": an account signed in for a few hunts can have a hundred. */
+const SESSIONS_SHOWN = 5;
 
 /** Which ways this user can sign in: "credential" (a password) and/or "google". */
 function useLinkedProviders() {
@@ -321,16 +323,21 @@ function describeDevice(userAgent: string | null | undefined) {
   return {name, isMobile};
 }
 
+type Session = NonNullable<ReturnType<typeof authClient.useSession>["data"]>["session"];
+
 /** Where this account is signed in, with a way to sign out the others. */
-export function SessionsCard({currentToken}: {currentToken: string}) {
+export function SessionsCard({current}: {current: Session}) {
+  const currentToken = current.token;
   const queryClient = useQueryClient();
   const sessions = useQuery({
     queryKey: SESSIONS_KEY,
     queryFn: async () => {
       const {data, error} = await authClient.listSessions();
       if (error) throw new Error(error.message);
+      // The server lists at most 100, which can leave this one out.
+      const all = data.some(session => session.token === currentToken) ? data : [current, ...data];
       // This device first, then the most recently active.
-      return data.toSorted(
+      return all.toSorted(
         (a, b) =>
           Number(b.token === currentToken) - Number(a.token === currentToken) ||
           new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
@@ -351,6 +358,9 @@ export function SessionsCard({currentToken}: {currentToken: string}) {
     await refresh();
   };
   const others = (sessions.data ?? []).filter(session => session.token !== currentToken);
+  const [showAll, setShowAll] = useState(false);
+  const all = sessions.data ?? [];
+  const shown = showAll ? all : all.slice(0, SESSIONS_SHOWN);
 
   return (
     <Card>
@@ -368,7 +378,7 @@ export function SessionsCard({currentToken}: {currentToken: string}) {
             <Skeleton className="h-12 w-full" />
           </div>
         ) : (
-          (sessions.data ?? []).map((session, i) => {
+          shown.map((session, i) => {
             const device = describeDevice(session.userAgent);
             const isCurrent = session.token === currentToken;
             return (
@@ -398,6 +408,18 @@ export function SessionsCard({currentToken}: {currentToken: string}) {
               </Fragment>
             );
           })
+        )}
+        {all.length > SESSIONS_SHOWN && (
+          <>
+            <Separator />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ms-3 mt-2 self-start"
+              onPress={() => setShowAll(!showAll)}>
+              {showAll ? "Show fewer" : `Show all ${all.length}`}
+            </Button>
+          </>
         )}
       </Card.Content>
       {others.length > 0 && (

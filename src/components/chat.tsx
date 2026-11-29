@@ -596,8 +596,11 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                     // hover, focuses it and reveals its reaction button.
                     tabIndex={-1}
                     // `group`: the reaction button appears while the message is hovered or focused.
+                    // A follow-up's stand-in for the avatar keeps its width but not its height,
+                    // which would make one-line follow-ups taller than their text and space a
+                    // sender's messages unevenly.
                     className={cn(
-                      "group hover:bg-surface-secondary/60 focus:bg-surface-secondary/60 relative -mx-2 px-2 outline-none",
+                      "group hover:bg-surface-secondary/60 focus:bg-surface-secondary/60 relative -mx-2 px-2 outline-none *:data-[slot=chat-message-avatar-spacer]:h-0",
                       isFirstInGroup ? "mt-2 pt-1 pb-0.5" : "py-0.5",
                       message.timestamp > mountedAt && ARRIVE_FROM_BOTTOM
                     )}>

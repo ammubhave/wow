@@ -27,7 +27,7 @@ function RouteComponent() {
         <ProfileCard user={data.user} />
         <SignInMethodsCard email={data.user.email} />
         <PasskeysCard />
-        <SessionsCard currentToken={data.session.token} />
+        <SessionsCard current={data.session} />
         <DangerZoneCard />
       </div>
     </Page>

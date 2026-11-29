@@ -51,12 +51,14 @@ export function TeamStatsSection({
       <h2 className="text-lg font-semibold">Team stats</h2>
       <Card>
         <Card.Content className="flex flex-col gap-4">
+          {/* Each value at the top of its tile, under its title: centered (HeroUI's default), a value
+              with a caption under it sat higher than one without (Still open). */}
           <KPIGroup>
             <KPI>
               <KPI.Header>
                 <KPI.Title>Solves an hour</KPI.Title>
               </KPI.Header>
-              <KPI.Content>
+              <KPI.Content className="items-start">
                 <div className="flex flex-col">
                   <span className="text-2xl font-semibold tabular-nums">
                     {stats.perHour === null ? "—" : rate(stats.perHour)}
@@ -74,7 +76,7 @@ export function TeamStatsSection({
               <KPI.Header>
                 <KPI.Title>Median time to solve</KPI.Title>
               </KPI.Header>
-              <KPI.Content>
+              <KPI.Content className="items-start">
                 <div className="flex flex-col">
                   <span className="text-2xl font-semibold tabular-nums">
                     {stats.medianTook === null ? "—" : formatDuration(stats.medianTook)}
@@ -88,7 +90,7 @@ export function TeamStatsSection({
               <KPI.Header>
                 <KPI.Title>Solved</KPI.Title>
               </KPI.Header>
-              <KPI.Content>
+              <KPI.Content className="items-start">
                 <div className="flex flex-col">
                   <span className="text-2xl font-semibold tabular-nums">
                     {stats.solved}
@@ -105,7 +107,7 @@ export function TeamStatsSection({
               <KPI.Header>
                 <KPI.Title>Still open</KPI.Title>
               </KPI.Header>
-              <KPI.Content>
+              <KPI.Content className="items-start">
                 <span className="text-2xl font-semibold tabular-nums">{stats.open}</span>
               </KPI.Content>
             </KPI>

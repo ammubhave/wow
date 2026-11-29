@@ -249,10 +249,18 @@
   }
 }
 
-/* Signed-in pages (src/routes/_workspace.tsx): no floating support button over the work. The panel
-   still opens from Support & feedback in the account menu. (!important: the widget styles it inline.) */
-html[data-app] #ph-conversations-widget-container button[aria-label="Open chat"] {
+/* PostHog's floating support button, off where it would cover the content: pages that call
+   useHideSupportButton (the app, login and signup, the legal pages; see src/lib/help-chat.ts), and
+   every page on phones, where it sat over the landing page's board and the Terms' text. The panel
+   still opens from Support & feedback in the account menu and the public footer. (!important: the
+   widget styles it inline.) */
+html[data-hide-support-button] #ph-conversations-widget-container button[aria-label="Open chat"] {
   display: none !important;
+}
+@media (width < 48rem) {
+  #ph-conversations-widget-container button[aria-label="Open chat"] {
+    display: none !important;
+  }
 }
 
 /* The built-in sheet (src/components/sheet/sheet-canvas.tsx): Univer centers its ribbon's tabs
@@ -262,6 +270,18 @@ html[data-app] #ph-conversations-widget-container button[aria-label="Open chat"]
 .wow-sheet header > .univer-h-9 > div {
   justify-content: flex-start;
   padding-inline: 0.75rem;
+}
+
+/* On phones the sheet's bottom bar is too narrow for everything Univer puts in it, and the sheet
+   tabs get what's left: a sliver that cut "Sheet1" to "eet1". Give them room there by dropping the
+   zoom − and + buttons (the zoom percentage menu stays) and most of the bar's side padding. */
+@media (max-width: 639px) {
+  .wow-sheet footer > section {
+    padding-inline: 0.5rem;
+  }
+  .wow-sheet footer :is(button[aria-label="Zoom out"], button[aria-label="Zoom in"]) {
+    display: none;
+  }
 }
 
 /* Page changes (see page-transition.tsx): the page area cross-fades (HeroUI leaves the document
@@ -284,4 +304,62 @@ html[data-app] #ph-conversations-widget-container button[aria-label="Open chat"]
   ::view-transition-new(*) {
     animation: none !important;
   }
+}
+
+/* Side panels a splitter cuts off (board sidebar, puzzle details): while there's more below, the
+   last lines fade out, so a row cut in half reads as "scroll for more". The fade follows the
+   scroll position and is gone at the bottom, or when nothing scrolls. Browsers without
+   scroll-driven animations just scroll. */
+@property --scroll-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade-b {
+  0%,
+  95% {
+    --scroll-fade: 2.5rem;
+  }
+  100% {
+    --scroll-fade: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .scroll-fade-b {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--scroll-fade)), transparent);
+    animation: scroll-fade-b linear both;
+    animation-timeline: scroll(self);
+  }
+}
+
+/* The whiteboard (src/components/whiteboard/whiteboard-canvas.tsx): Excalidraw's selected tool,
+   buttons and highlights in the app's orange accent instead of its own purple. Its colors are set
+   on `.excalidraw` (and `.theme--dark`) in its unlayered stylesheet, so these selectors are one
+   class more specific. */
+.wow-whiteboard .excalidraw {
+  --color-primary: oklch(from var(--accent) calc(l - 0.04) c h);
+  --color-primary-darker: oklch(from var(--accent) calc(l - 0.1) c h);
+  --color-primary-darkest: oklch(from var(--accent) calc(l - 0.16) c h);
+  --color-primary-hover: oklch(from var(--accent) calc(l - 0.08) c h);
+  --color-primary-light: oklch(from var(--accent) 0.94 0.04 h);
+  --color-primary-light-darker: oklch(from var(--accent) 0.9 0.06 h);
+  --color-slider-track: oklch(from var(--accent) 0.88 0.07 h);
+  --color-brand-hover: oklch(from var(--accent) calc(l - 0.08) c h);
+  --color-brand-active: oklch(from var(--accent) calc(l - 0.14) c h);
+  /* The selected tool's fill and icon. */
+  --color-surface-primary-container: oklch(from var(--accent) 0.9 0.06 h);
+  --color-on-primary-container: oklch(from var(--accent) 0.32 0.09 h);
+}
+.wow-whiteboard .excalidraw.theme--dark {
+  --color-primary: oklch(from var(--accent) calc(l + 0.06) c h);
+  --color-primary-darker: oklch(from var(--accent) calc(l + 0.09) c h);
+  --color-primary-darkest: oklch(from var(--accent) calc(l + 0.12) c h);
+  --color-primary-hover: oklch(from var(--accent) calc(l + 0.1) c h);
+  --color-primary-light: oklch(from var(--accent) 0.36 0.07 h);
+  --color-primary-light-darker: oklch(from var(--accent) 0.32 0.06 h);
+  --color-slider-track: oklch(from var(--accent) 0.4 0.08 h);
+  --color-brand-hover: oklch(from var(--accent) calc(l + 0.1) c h);
+  --color-brand-active: oklch(from var(--accent) calc(l + 0.14) c h);
+  --color-surface-primary-container: oklch(from var(--accent) 0.38 0.08 h);
+  --color-on-primary-container: oklch(from var(--accent) 0.92 0.05 h);
 }

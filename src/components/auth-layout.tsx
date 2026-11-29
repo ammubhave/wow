@@ -5,11 +5,13 @@ import {useState} from "react";
 import {toast} from "sonner";
 
 import {authClient} from "@/lib/auth-client";
+import {useHideSupportButton} from "@/lib/help-chat";
 
 import {LetterGlitch} from "./letter-glitch";
 
 /** The shared frame for login, signup and password pages: the letter field behind the card. */
 export function AuthLayout({children}: {children: React.ReactNode}) {
+  useHideSupportButton();
   return (
     <div className="relative flex w-full flex-1 flex-col items-center justify-center">
       <LetterGlitch />

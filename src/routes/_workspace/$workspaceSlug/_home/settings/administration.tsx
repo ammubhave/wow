@@ -29,7 +29,7 @@ function RouteComponent() {
   // so an owner can unarchive it).
   const canEdit = isOwner && !isReadOnly;
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-4">
       {!isOwner && (
         <Alert>
           <Alert.Indicator />

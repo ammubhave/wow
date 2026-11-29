@@ -278,7 +278,8 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
   return (
     // `[&_.default-sidebar-trigger]:hidden!` (important: Excalidraw's CSS is unlayered): no Library button, as its "browse libraries" opens
     // libraries.excalidraw.com.
-    <div className="relative flex-1 [&_.default-sidebar-trigger]:hidden!">
+    // `wow-whiteboard`: themes Excalidraw in the app's accent (see styles.css).
+    <div className="wow-whiteboard relative flex-1 [&_.default-sidebar-trigger]:hidden!">
       <Excalidraw
         excalidrawAPI={setApi}
         initialData={{elements: initialElements, scrollToContent: true}}

@@ -10,6 +10,7 @@ export function Page({
   actions,
   children,
   className,
+  headerClassName,
 }: {
   /** The page's heading (an h1); leave it out when the page draws its own. */
   title?: React.ReactNode;
@@ -17,6 +18,9 @@ export function Page({
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  /** For a page whose content is narrower than the frame (e.g. READING_WIDTH): the heading's width,
+   * so its actions end where the content does rather than out at the frame's edge. */
+  headerClassName?: string;
 }) {
   return (
     <div
@@ -25,7 +29,11 @@ export function Page({
         className
       )}>
       {(title || actions) && (
-        <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div
+          className={cn(
+            "flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2",
+            headerClassName
+          )}>
           {title && <PageTitle>{title}</PageTitle>}
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </div>

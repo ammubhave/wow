@@ -98,7 +98,7 @@ function RouteComponent() {
   );
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-4">
       {/* An archived workspace takes no new members. Owners invite by email too; anyone can share
           the link and password. */}
       {myRole === "owner" && !isReadOnly && <InviteCard workspaceSlug={workspaceSlug} />}

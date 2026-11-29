@@ -52,15 +52,20 @@ const TITLE = "h-8 w-56";
 export function PageSkeleton({
   title,
   actions,
+  headerClassName,
   children,
 }: {
   title?: string;
   actions?: React.ReactNode;
+  headerClassName?: string;
   children?: React.ReactNode;
 }) {
   return (
     <div aria-busy="true" aria-label="Loading" className="contents">
-      <Page title={title ?? <Skeleton className={TITLE} />} actions={actions}>
+      <Page
+        title={title ?? <Skeleton className={TITLE} />}
+        actions={actions}
+        headerClassName={headerClassName}>
         {children ?? (
           <div className={cn(READING_WIDTH, "flex flex-col gap-3")}>
             <Skeleton className="h-4 w-full" />
@@ -518,7 +523,7 @@ export function SettingsSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading" className="contents">
       <Page title="Workspace settings">
-        <div className="grid items-start gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
+        <div className="grid items-start gap-6 md:grid-cols-[11rem_minmax(0,1fr)]">
           <SettingsTabs />
           <div className="flex min-w-0 flex-col gap-4">
             <ChildSkeleton from="/_workspace/$workspaceSlug/_home/settings" />
@@ -551,9 +556,10 @@ function SettingsTabs() {
           key={orientation}
           orientation={orientation}
           selectedKey={tab}
+          align={orientation === "vertical" ? "start" : undefined}
           className={orientation === "vertical" ? "max-md:hidden" : "md:hidden"}>
-          <Tabs.ListContainer>
-            <Tabs.List aria-label="Workspace settings">
+          <Tabs.ListContainer className="md:flex-1">
+            <Tabs.List aria-label="Workspace settings" className="md:w-full">
               {SETTINGS_TABS.map(([id, label]) => (
                 <Tabs.Tab key={id} id={id}>
                   {label}
@@ -651,10 +657,13 @@ export function PeopleCardSkeleton({rows: count = 6}: {rows?: number}) {
   );
 }
 
-/** Leaderboard (the recap): the shareable card, then the tables. */
+/** Stats (the recap): the shareable card, then the tables. */
 export function RecapSkeleton() {
   return (
-    <PageSkeleton title="Leaderboard" actions={<Skeleton className="h-8 w-40" />}>
+    <PageSkeleton
+      title="Stats"
+      actions={<Skeleton className="h-8 w-40" />}
+      headerClassName={READING_WIDTH}>
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
         <RecapBodySkeleton />
       </div>

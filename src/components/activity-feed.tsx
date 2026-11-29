@@ -274,6 +274,9 @@ function FeedItem({
           {/* Baseline-aligned, so the name, the words and a chip's text (an answer, a status) all
               sit on one line; only the avatar is centered. A div, not a p: it holds avatar groups. */}
           <div className="text-muted m-0 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 text-sm">
+            {/* No one to show (a solve leads with the puzzle): keep the avatar's place, so every
+                row's words start at the same point. */}
+            {!user && <span aria-hidden="true" className="size-5 shrink-0 self-center" />}
             {user && (
               <UserHoverCard user={user}>
                 <span className="text-foreground inline-flex cursor-default items-baseline gap-1.5 font-medium">
@@ -520,7 +523,7 @@ export function ActivityFeed() {
           <Link
             to="/$workspaceSlug/recap"
             params={{workspaceSlug}}
-            className={buttonVariants({variant: "secondary"})}>
+            className={buttonVariants({variant: "outline"})}>
             <ChartColumnIcon />
             Stats
           </Link>

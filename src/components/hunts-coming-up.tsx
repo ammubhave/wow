@@ -5,7 +5,6 @@ import {ArrowRightIcon, ArrowUpRightIcon, GlobeIcon, MapPinIcon, SparklesIcon} f
 import {useEffect, useState} from "react";
 
 import {Grainient} from "@/components/grainient";
-import {NativeTooltip} from "@/components/icon-button";
 import {ShinyText, SpotlightCard} from "@/components/spotlight-card";
 import {when, where} from "@/hooks/use-hunt-suggestions";
 import {track} from "@/lib/analytics";
@@ -130,17 +129,17 @@ function HuntCard({hunt, now}: {hunt: Hunt; now: number}) {
           <SparklesIcon />
           Set up workspace
         </Link>
+        {/* Worded like the featured card's link (a bare arrow didn't say where it went). */}
         {hunt.url && (
-          <NativeTooltip label={`${hunt.name} website`}>
-            <a
-              href={hunt.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`${hunt.name} website`}
-              className={buttonVariants({size: "sm", variant: "ghost", isIconOnly: true})}>
-              <ArrowUpRightIcon />
-            </a>
-          </NativeTooltip>
+          <a
+            href={hunt.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${hunt.name} website`}
+            className={buttonVariants({size: "sm", variant: "ghost"})}>
+            Website
+            <ArrowUpRightIcon />
+          </a>
         )}
       </div>
     </SpotlightCard>
@@ -201,8 +200,9 @@ function FeaturedHuntCard({hunt, now}: {hunt: Hunt; now: number}) {
               href={hunt.url}
               target="_blank"
               rel="noopener noreferrer"
+              aria-label={`${hunt.name} website`}
               className="flex items-center gap-0.5 text-sm text-white/80 hover:text-white">
-              Hunt website
+              Website
               <ArrowUpRightIcon className="size-4" aria-hidden="true" />
             </a>
           )}

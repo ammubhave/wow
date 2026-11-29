@@ -132,7 +132,9 @@ export function PuzzleInfoPanel({
   return (
     // Scrolls down only: the solve sparks' canvas reaches past the Status field's edge, which
     // would otherwise add a sideways scroll to the whole panel.
-    <div className="bg-surface flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
+    // Its bottom fades while there's more below, so a splitter cutting through a heading reads as
+    // "scroll for more".
+    <div className="bg-surface scroll-fade-b flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
       <div className="border-separator flex items-center gap-1 border-b py-1.5 ps-3 pe-1.5">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={puzzle.name}>
           <PuzzleName puzzleId={puzzle.id} name={puzzle.name} />

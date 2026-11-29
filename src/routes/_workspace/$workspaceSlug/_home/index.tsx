@@ -26,6 +26,7 @@ import {useIsMutating, useMutation, useQueryClient, useSuspenseQuery} from "@tan
 import {createFileRoute, Link, useLocation} from "@tanstack/react-router";
 import {sha256} from "js-sha256";
 import {
+  ArchiveIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -40,7 +41,6 @@ import {
   SearchXIcon,
   SignalHighIcon,
   SignalIcon,
-  SignalMediumIcon,
   StarIcon,
   TagIcon,
   XIcon,
@@ -441,12 +441,14 @@ function DragHandle({label}: {label: string}) {
 // Trigger classes for the in-cell Selects (shared by each stand-in and its real Select). `-m-2`
 // cancels the cell's padding, so the trigger fills the cell and its value lines up with the column
 // header. `pe-6` keeps room for the absolutely positioned chevron (`p-2` overrides HeroUI's own).
+// The cell's text size (on the value too, which sets its own), not HeroUI's larger one, so the
+// value matches the rest of the row.
 const SELECT_TRIGGER_CLASS =
-  "-m-2 h-auto rounded-none border-0 bg-transparent p-2 pe-6 shadow-none hover:bg-accent-soft focus:bg-accent-soft focus:outline-none";
+  "-m-2 h-auto text-[length:inherit] *:data-[slot=select-value]:text-[length:inherit] rounded-none border-0 bg-transparent p-2 pe-6 shadow-none hover:bg-accent-soft focus:bg-accent-soft focus:outline-none";
 const PUZZLE_STATUS_TRIGGER_CLASS = SELECT_TRIGGER_CLASS;
 // No chevron here; icons sized like the column header's.
 const IMPORTANCE_TRIGGER_CLASS =
-  "-m-2 h-auto w-auto rounded-none border-0 bg-transparent p-2 shadow-none hover:bg-accent-soft focus:bg-accent-soft focus:outline-none [&_svg]:size-4";
+  "-m-2 h-auto text-[length:inherit] *:data-[slot=select-value]:text-[length:inherit] w-auto rounded-none border-0 bg-transparent p-2 shadow-none hover:bg-accent-soft focus:bg-accent-soft focus:outline-none [&_svg]:size-4";
 
 // Sentinel id used by HeroUI ListBox/Select for the `null` status option, since
 // React Aria collection item ids cannot be null.
@@ -1262,11 +1264,13 @@ function BlackboardPage() {
         <div className="absolute inset-0 flex flex-col">
           <div className="flex min-h-0 flex-1 flex-col divide-y">
             {/* Search on the left; the filters people use most are one click, each showing at a
-                glance whether it's on. They take the room left beside the search and scroll
-                sideways rather than wrap; on phones they get their own scrolling row. */}
+                glance whether it's on. With room (a wide screen) they sit beside the search;
+                otherwise they get their own row below it, wrapping rather than hiding any off to
+                the side. On phones that row scrolls sideways instead. Sized by the toolbar's own
+                width (a container query), since the sidebar takes a share of the screen. */}
             <div
               data-tour="board-toolbar"
-              className="flex shrink-0 flex-wrap items-center gap-2 p-2">
+              className="@container flex shrink-0 flex-wrap items-center gap-2 p-2">
               <SearchField
                 aria-label="Search puzzles"
                 className="min-w-0 flex-1 sm:w-56 sm:flex-none lg:w-64"
@@ -1286,7 +1290,7 @@ function BlackboardPage() {
               <div
                 role="toolbar"
                 aria-label="Filters"
-                className="order-last -mx-2 flex min-w-0 basis-full [scrollbar-width:none] items-center gap-1.5 overflow-x-auto px-2 sm:order-none sm:mx-0 sm:flex-1 sm:basis-0 sm:px-0">
+                className="order-last -mx-2 flex min-w-0 basis-full [scrollbar-width:none] items-center gap-1.5 overflow-x-auto px-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 @min-[80rem]:order-none @min-[80rem]:flex-1 @min-[80rem]:basis-0">
                 <ToggleButton
                   size="sm"
                   variant="ghost"
@@ -1320,7 +1324,8 @@ function BlackboardPage() {
                   className={FILTER_TOGGLE}
                   isSelected={hideObsolete}
                   onChange={setHideObsolete}>
-                  <SignalMediumIcon />
+                  {/* Not the importance's own bars icon: that one barely shows at this size. */}
+                  <ArchiveIcon />
                   Hide obsolete
                 </ToggleButton>
                 <Dropdown>
@@ -1427,7 +1432,8 @@ function BlackboardPage() {
                 <Button
                   data-tour="add-puzzle"
                   size="sm"
-                  className="shrink-0"
+                  // Kept at the right end when the filters move to their own row.
+                  className="ms-auto shrink-0"
                   aria-label="Add a puzzle"
                   onPress={() => openDialog({kind: "add-puzzle"})}>
                   <PlusIcon />

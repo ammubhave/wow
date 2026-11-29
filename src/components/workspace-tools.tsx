@@ -62,7 +62,12 @@ function ToolChoice({
           onChange={onChange}
           isDisabled={isDisabled}>
           {options.map(option => (
-            <RadioButtonGroup.Item key={option.value} value={option.value}>
+            // Disabled, HeroUI fades the option and then its label and description again inside
+            // it, which left the words barely readable: fade the option once, a little less.
+            <RadioButtonGroup.Item
+              key={option.value}
+              value={option.value}
+              className="data-[disabled=true]:opacity-70 data-[disabled=true]:[&_.description,&_.label]:opacity-100">
               <RadioButtonGroup.Indicator />
               <RadioButtonGroup.ItemContent className="flex-row items-start gap-3">
                 <RadioButtonGroup.ItemIcon className="text-muted [&_svg]:size-5">
