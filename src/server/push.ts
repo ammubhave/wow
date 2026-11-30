@@ -32,7 +32,7 @@ export async function pushNotification(workspaceId: string, notification: Worksp
   const actor =
     notification.type === "solved" || notification.type === "favorite"
       ? notification.by?.id
-      : notification.type === "mention"
+      : notification.type === "mention" || notification.type === "swarm"
         ? notification.from.id
         : undefined;
   const only = "toUserIds" in notification ? notification.toUserIds : null;
@@ -67,7 +67,9 @@ export async function pushNotification(workspaceId: string, notification: Worksp
   const targets = subscriptions.filter(
     s =>
       s.userId !== actor &&
-      (notification.type === "driveShareFailed" || s.kinds.includes(notification.type))
+      (notification.type === "driveShareFailed" ||
+        // A swarm goes to the devices that take announcements (it's one, about a puzzle).
+        s.kinds.includes(notification.type === "swarm" ? "announcement" : notification.type))
   );
   if (targets.length === 0) return;
 

@@ -8,7 +8,7 @@ import {
   ListBox,
   Tooltip,
 } from "@heroui/react";
-import {useMutation} from "@tanstack/react-query";
+import {useMutation, useQuery} from "@tanstack/react-query";
 import {Link} from "@tanstack/react-router";
 import {
   ChevronRightIcon,
@@ -18,6 +18,7 @@ import {
   LinkIcon,
   TableIcon,
   TrashIcon,
+  SirenIcon,
 } from "lucide-react";
 import {type ReactNode, useState} from "react";
 import {toast} from "sonner";
@@ -35,10 +36,12 @@ import {PuzzleName} from "@/components/page-transition";
 import {HelpedToggle, PuzzleContributorAvatars} from "@/components/puzzle-contributors";
 import {SavedGlow} from "@/components/saved-flash";
 import {SolveSpark} from "@/components/solve-spark";
+import {SwarmDialog} from "@/components/swarm-dialog";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {track} from "@/lib/analytics";
 import {formatAnswers, joinAnswers, solvedByAnswer, splitAnswers} from "@/lib/answers";
+import {orpc} from "@/lib/orpc";
 import {
   getColorClassNamesForPuzzleImportances,
   getPuzzleImportances,
@@ -132,6 +135,12 @@ export function PuzzleInfoPanel({
 
   const [isEditPuzzleDialogOpen, setIsEditPuzzleDialogOpen] = useState(false);
   const [isDeletePuzzleDialogOpen, setIsDeletePuzzleDialogOpen] = useState(false);
+  const [isSwarmDialogOpen, setIsSwarmDialogOpen] = useState(false);
+  // Owners may call a swarm (the server checks too). Read from the members query, not the
+  // workspace route, since this panel also shows in the Chrome extension.
+  const isOwner =
+    useQuery(orpc.workspaces.members.get.queryOptions({input: {workspaceSlug}})).data?.role ===
+    "owner";
   // A feeder's siblings: the meta's other feeders, with their answers so far.
   const meta = puzzle.parentPuzzleId
     ? workspace.rounds.flatMap(r => r.puzzles).find(p => p.id === puzzle.parentPuzzleId)
@@ -202,6 +211,16 @@ export function PuzzleInfoPanel({
                 <LinkIcon />
                 <Label>Copy link</Label>
               </Dropdown.Item>
+              {/* Owners only (#144): asks every member to come help. */}
+              {isOwner && !isReadOnly && (
+                <Dropdown.Item
+                  id="swarm"
+                  textValue="Call a swarm"
+                  onAction={() => setIsSwarmDialogOpen(true)}>
+                  <SirenIcon />
+                  <Label>Call a swarm</Label>
+                </Dropdown.Item>
+              )}
               {!isReadOnly && (
                 <Dropdown.Item
                   id="delete"
@@ -221,6 +240,14 @@ export function PuzzleInfoPanel({
             puzzle={puzzle}
             open={isEditPuzzleDialogOpen}
             setOpen={setIsEditPuzzleDialogOpen}
+          />
+        )}
+        {isSwarmDialogOpen && (
+          <SwarmDialog
+            workspaceSlug={workspaceSlug}
+            puzzle={puzzle}
+            isOpen={isSwarmDialogOpen}
+            onOpenChange={setIsSwarmDialogOpen}
           />
         )}
         {isDeletePuzzleDialogOpen && (

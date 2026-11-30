@@ -11,6 +11,7 @@ import {
   MailIcon,
   MegaphoneIcon,
   PartyPopperIcon,
+  SirenIcon,
   SettingsIcon,
   StarIcon,
 } from "lucide-react";
@@ -342,7 +343,7 @@ export function NotificationsWebSocket({
       const wanted =
         message.type === "solved"
           ? prefs.solves
-          : message.type === "announcement"
+          : message.type === "announcement" || message.type === "swarm"
             ? prefs.announcements
             : message.type === "mention"
               ? prefs.mentions
@@ -406,6 +407,18 @@ export function NotificationsWebSocket({
         if (milestone) {
           toast(`${milestone} solves! 🎉`, {description: `The team solved ${milestone} puzzles.`});
         }
+      } else if (message.type === "swarm") {
+        // Everyone's asked to help: it stays until it's dismissed, and goes to the puzzle.
+        toast(title, {
+          description: body,
+          icon: <SirenIcon className="text-warning size-4" />,
+          duration: Infinity,
+          action: {label: "Open", onClick: () => open(message)},
+          onDismiss: t => {
+            // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel.postMessage takes no targetOrigin (same-origin only).
+            toastDismissBroadcastChannel?.postMessage(t.id);
+          },
+        });
       } else if (message.type === "announcement") {
         toast.info(title, {
           description: body,
@@ -457,6 +470,7 @@ export function NotificationsWebSocket({
 const ICONS = {
   solved: <PartyPopperIcon className="text-success size-4" />,
   announcement: <MegaphoneIcon className="text-accent size-4" />,
+  swarm: <SirenIcon className="text-warning size-4" />,
   mention: <AtSignIcon className="text-warning size-4" />,
   email: <MailIcon className="text-accent size-4" />,
   driveShareFailed: <FolderLockIcon className="text-danger size-4" />,

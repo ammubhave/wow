@@ -51,6 +51,19 @@ export type FavoriteNotification = NotificationBase & {
     | {kind: "guessResult"; answer: string; result: "incorrect" | "partial"};
 };
 
+/**
+ * An owner called a swarm on a puzzle: everyone is asked to come help on it. Stays up until it's
+ * dismissed, like an announcement, and opens the puzzle.
+ */
+export type SwarmNotification = NotificationBase & {
+  type: "swarm";
+  puzzleId: string;
+  puzzleName: string;
+  /** What the owner wrote (what's known so far, what's needed). */
+  message: string;
+  from: {id: string; name: string};
+};
+
 /** An email arrived at the workspace's contact address (it's in the workspace's Inbox). */
 export type EmailNotification = NotificationBase & {
   type: "email";
@@ -84,6 +97,7 @@ export type DriveShareFailedNotification = NotificationBase & {
 export type WorkspaceNotification =
   | SolvedNotification
   | AnnouncementNotification
+  | SwarmNotification
   | MentionNotification
   | EmailNotification
   | DriveShareFailedNotification

@@ -19,12 +19,16 @@ import {
   NAME_MAX,
   preauthorize,
   procedure,
+  requireOwner,
   RICH_TEXT_MAX,
   STATUS_MAX,
   TAG_MAX,
   TAGS_MAX,
   URL_MAX,
 } from "./base";
+
+/** The longest message a swarm call carries (it's a pop-up). */
+const SWARM_MESSAGE_MAX = 500;
 
 /** The most time one `recordTime` call can add (the page saves about every minute). */
 export const MAX_TIME_BATCH_SECONDS = 120;
@@ -669,5 +673,42 @@ export const puzzlesRouter = {
           );
       }
       await invalidateWorkspace(context.workspace.id);
+    }),
+
+  /**
+   * Calls a swarm on a puzzle (#144): everyone in the workspace gets a notification asking them to
+   * help, which stays up until dismissed and opens the puzzle. Owners only.
+   */
+  callSwarm: procedure
+    .input(
+      z.object({
+        workspaceSlug: z.string(),
+        id: z.string(),
+        message: z.string().trim().max(SWARM_MESSAGE_MAX),
+      })
+    )
+    .use(preauthorize)
+    .use(requireOwner)
+    .handler(async ({context, input}) => {
+      const puzzle = await db
+        .select({id: schema.puzzle.id, name: schema.puzzle.name})
+        .from(schema.puzzle)
+        .innerJoin(schema.round, eq(schema.puzzle.roundId, schema.round.id))
+        .where(
+          and(eq(schema.puzzle.id, input.id), eq(schema.round.workspaceId, context.workspace.id))
+        )
+        .get();
+      if (!puzzle) throw new ORPCError("NOT_FOUND");
+      await context.notification.broadcast(context.workspace.id, {
+        type: "swarm",
+        puzzleId: puzzle.id,
+        puzzleName: puzzle.name,
+        message: input.message,
+        from: {id: context.session.user.id, name: context.session.user.name},
+      });
+      trackServerEvent("swarm_called", {
+        distinctId: context.session.user.id,
+        workspaceId: context.workspace.id,
+      });
     }),
 };

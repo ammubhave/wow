@@ -38,6 +38,13 @@ export function describe(notification: WorkspaceNotification) {
       };
     case "announcement":
       return {title: `Announcement from ${notification.from}`, body: notification.message};
+    case "swarm":
+      return {
+        title: `Swarm on ${notification.puzzleName}`,
+        body: notification.message
+          ? `${notification.from.name}: ${notification.message}`
+          : `${notification.from.name} asks everyone to help.`,
+      };
     case "mention":
       return {
         title: `${notification.from.name} mentioned you in ${notification.puzzleName}`,
@@ -91,6 +98,7 @@ export function notificationUrl(workspaceSlug: string, notification: WorkspaceNo
         : `${workspace}/puzzles/${encodeURIComponent(notification.puzzleId)}?view=chat`;
     case "solved":
     case "favorite":
+    case "swarm":
       return `${workspace}/puzzles/${encodeURIComponent(notification.puzzleId)}`;
     default:
       return notification satisfies never;
