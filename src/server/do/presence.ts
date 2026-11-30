@@ -58,8 +58,6 @@ function sameSpot(data: Attachment | null, userId: string, location: string) {
  * late; if the browser is in fact still there, it reconnects.
  */
 const STALE_SOCKET_MS = 1000 * 60 * 3;
-/** How often the room checks for those while anyone is connected. */
-const STALE_CHECK_MS = 1000 * 60;
 /** The close code for a socket cut off as stale (as in WorkspaceRoom). */
 const STALE_CLOSE_CODE = 4408;
 
@@ -74,7 +72,7 @@ export class PresenceRoom extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Clients ping to keep their socket alive (see HEARTBEAT_PING): answered without waking the
-    // room, which instead checks when each socket last pinged (see `alarm`).
+    // room, which checks when each socket last pinged whenever it wakes anyway (see `dropStale`).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
   }
 
@@ -105,13 +103,14 @@ export class PresenceRoom extends DurableObject<Env> {
       if (!alreadyThere) {
         send(others, {type: "join", location, user});
       }
-      await this.scheduleStaleCheck();
+      this.dropStale();
       return new Response(null, {status: 101, webSocket: client});
     });
     return await app.fetch(request, this.env);
   }
 
   webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    this.dropStale();
     const from = attachment(ws);
     if (!from || typeof raw !== "string") return;
     let parsed: unknown;
@@ -156,18 +155,13 @@ export class PresenceRoom extends DurableObject<Env> {
     send(others, {type: "leave", location: left.location, userId: left.user.id});
   }
 
-  /** While anyone is connected, checks now and then for sockets that stopped pinging. */
-  async scheduleStaleCheck() {
-    const {storage} = this.ctx;
-    if ((await storage.getAlarm()) === null) await storage.setAlarm(Date.now() + STALE_CHECK_MS);
-  }
-
   /**
    * Cuts off sockets that stopped pinging, so their people leave. A socket that drops without a
-   * goodbye otherwise stays (and shows its person as here) until the runtime notices, which can
-   * take a long time. Ones that never pinged (a client from before heartbeats) are left alone.
+   * goodbye otherwise stays (and shows its person as here) until the runtime notices. Checked only
+   * when the room is awake anyway (someone joins or changes status), never on a timer, so it costs
+   * nothing extra. Ones that never pinged (a client from before heartbeats) are left alone.
    */
-  async alarm() {
+  dropStale() {
     const now = Date.now();
     for (const ws of openSockets(this.ctx)) {
       const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws);
@@ -180,8 +174,10 @@ export class PresenceRoom extends DurableObject<Env> {
         // Already closed.
       }
     }
-    if (openSockets(this.ctx).length > 0) await this.ctx.storage.setAlarm(now + STALE_CHECK_MS);
   }
+
+  /** An alarm set by an earlier version of this room: nothing to do, and none is set again. */
+  async alarm() {}
 
   /** Cuts off someone no longer in the workspace (see disconnectFromWorkspace). */
   async disconnectUser(userId: string) {
