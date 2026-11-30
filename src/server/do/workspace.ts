@@ -21,7 +21,6 @@ import {
   type VoiceHello,
   type VoiceMute,
   type VoiceError,
-  type VoiceSpeaking,
   type VoiceRoomCounts,
   type VoiceUpdate,
   type VoiceUsageSample,
@@ -527,20 +526,6 @@ export class WorkspaceRoom extends DurableObject<Env> {
     }
     const attachment = this.#attachment(ws);
     if (!attachment) return;
-    if (update.type === "speaking") {
-      // Ephemeral: relayed to everyone (the speaker included, so all their tabs agree), never
-      // stored. Only someone unmuted in a call can start speaking; stopping always goes through
-      // (it can arrive just after they muted).
-      if (update.speaking && (!attachment.voice || attachment.voice.muted)) return;
-      const relay: VoiceSpeaking = {
-        type: "speaking",
-        connectionId: attachment.connectionId,
-        speaking: update.speaking,
-      };
-      const payload = JSON.stringify(relay);
-      for (const socket of openSockets(this.ctx)) socket.send(payload);
-      return;
-    }
     // Tracks can only be claimed from SFU sessions this person created (no posing as a teammate).
     const sessionIds = [...new Set(Object.values(update.tracks).map(track => track.sessionId))];
     if (sessionIds.length > 0) {

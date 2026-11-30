@@ -1,4 +1,4 @@
-import {useQuery} from "@tanstack/react-query";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from "react";
 // react-use-websocket is CommonJS-only; its named export interops reliably (the default does not).
 import {ReadyState} from "react-use-websocket/dist/lib/constants";
@@ -26,8 +26,10 @@ type Tracks = VoiceUpdate["tracks"];
 type VoiceContextValue = {
   /** Who's in which room, for everyone in the workspace. */
   rooms: Record<string, VoiceParticipant[]>;
-  /** Connection ids of whoever is talking right now (anywhere in the workspace). */
+  /** Connection ids of whoever is talking right now in your call (detected locally). */
   speaking: ReadonlySet<string>;
+  /** Records whether someone in your call is talking (from their audio, see RemoteAudio). */
+  setSpeaking: (connectionId: string, speaking: boolean) => void;
   /** This tab's connection id (to find yourself among a room's participants). */
   me: string | undefined;
   /** The room this tab is in (listening to), if any. */
@@ -93,8 +95,9 @@ async function createEngine(
 
 /**
  * Voice calls for the workspace. Lives in the workspace layout, so you stay in a call while moving
- * around; joining another room moves you (always muted). Presence and who's speaking go over the
- * shared workspace socket, so everyone sees them without joining; media goes through the SFU.
+ * around; joining another room moves you (always muted). Presence goes over the shared
+ * workspace socket, so everyone sees who's in which call without joining; media goes through the
+ * SFU, and who's talking is detected locally from it (never sent).
  */
 export function VoiceProvider({
   workspaceSlug,
@@ -205,12 +208,29 @@ export function VoiceProvider({
     };
   }, [engine]);
 
-  // Everyone sees who's talking, so share it, but only while unmuted.
+  // Who's talking is never sent: everyone in the call detects it from the audio they hear, and you
+  // from your own mic (only while unmuted, as that's when others hear you).
+  const queryClient = useQueryClient();
+  const setSpeaking = useCallback(
+    (connectionId: string, isSpeaking: boolean) =>
+      queryClient.setQueryData<string[]>(voiceSpeakingQueryKey(workspaceSlug), current => {
+        const others = (current ?? []).filter(id => id !== connectionId);
+        return isSpeaking ? [...others, connectionId] : others;
+      }),
+    [queryClient, workspaceSlug]
+  );
   const isTalking = selfSpeaking && !muted && room !== null;
   useEffect(() => {
-    if (readyState !== ReadyState.OPEN || room === null) return;
-    sendJsonMessage({type: "speaking", speaking: isTalking});
-  }, [isTalking, readyState, room, sendJsonMessage]);
+    if (me === undefined) return;
+    setSpeaking(me, isTalking);
+  }, [me, isTalking, setSpeaking]);
+  // A different call (or none): nobody from the last one is talking any more.
+  const speakingRoom = useRef(room);
+  useEffect(() => {
+    if (speakingRoom.current === room) return;
+    speakingRoom.current = room;
+    queryClient.setQueryData<string[]>(voiceSpeakingQueryKey(workspaceSlug), []);
+  }, [room, queryClient, workspaceSlug]);
 
   const leave = useCallback(() => {
     if (roomRef.current !== null) trackEvent("voice_left");
@@ -346,6 +366,7 @@ export function VoiceProvider({
     () => ({
       rooms,
       speaking,
+      setSpeaking,
       me,
       room,
       engine,
@@ -366,7 +387,21 @@ export function VoiceProvider({
         engine?.screenshare.toggleBroadcasting();
       },
     }),
-    [rooms, speaking, me, room, engine, muted, camera, screen, selfSpeaking, join, leave, unmute]
+    [
+      rooms,
+      speaking,
+      setSpeaking,
+      me,
+      room,
+      engine,
+      muted,
+      camera,
+      screen,
+      selfSpeaking,
+      join,
+      leave,
+      unmute,
+    ]
   );
 
   return (

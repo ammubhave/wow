@@ -31,15 +31,11 @@ export const voiceUpdateSchema = z.object({
 export type VoiceUpdate = z.infer<typeof voiceUpdateSchema>;
 
 /**
- * Sent by someone unmuted in a call when they start or stop talking (detected in their own
- * browser), so everyone sees who's speaking, whether or not they're listening.
+ * What clients send: only their own call state. Who's talking isn't sent at all: each browser
+ * detects it from the audio it already receives (see RemoteAudio), so a call never wakes the room
+ * per word. Older clients still send `{type: "speaking"}`, which fails this and is ignored.
  */
-export const speakingUpdateSchema = z.object({type: z.literal("speaking"), speaking: z.boolean()});
-
-export const voiceClientMessageSchema = z.discriminatedUnion("type", [
-  voiceUpdateSchema,
-  speakingUpdateSchema,
-]);
+export const voiceClientMessageSchema = voiceUpdateSchema;
 
 export type VoiceUser = {id: string; name: string; email: string | null; image: string | null};
 
@@ -51,9 +47,6 @@ export type VoiceParticipant = Omit<VoiceUpdate, "type" | "room"> & {
 
 /** Sent to every client whenever anyone joins, leaves or changes their call state. */
 export type VoiceState = {type: "voice"; rooms: Record<string, VoiceParticipant[]>};
-
-/** Someone (by connection) started or stopped talking. */
-export type VoiceSpeaking = {type: "speaking"; connectionId: string; speaking: boolean};
 
 /** Sent once per socket: which `connectionId` is this tab. */
 export type VoiceHello = {type: "voiceHello"; connectionId: string};
@@ -70,7 +63,7 @@ export type VoiceMute = {type: "voiceMute"};
  */
 export type VoiceError = {type: "voiceError"; error: "unknownSession"};
 
-export type VoiceServerMessage = VoiceState | VoiceSpeaking | VoiceHello | VoiceMute | VoiceError;
+export type VoiceServerMessage = VoiceState | VoiceHello | VoiceMute | VoiceError;
 
 /** Who is in a call room, and how many of them share their camera or screen. */
 export type VoiceRoomCounts = {people: number; cameras: number; screens: number};
