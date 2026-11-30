@@ -1,0 +1,232 @@
+import {
+  Button,
+  Input,
+  Label,
+  ListBox,
+  Modal,
+  Popover,
+  Select,
+  Spinner,
+  Switch,
+  TextField,
+} from "@heroui/react";
+import {EmojiPicker, type EmojiPickerListComponents} from "frimousse";
+import {useState} from "react";
+
+import {IconTooltip} from "@/components/icon-button";
+import {
+  CLEAR_AFTER,
+  type ClearAfter,
+  clearTime,
+  STATUS_PRESETS,
+  useMyStatus,
+} from "@/lib/my-status";
+
+import {ControlledModal} from "./controlled-dialog";
+
+// The emoji picker's parts (module-level: stable component identities), as in reactions.tsx.
+const PICKER_PARTS: Partial<EmojiPickerListComponents> = {
+  CategoryHeader: ({category, ...props}) => (
+    <div {...props} className="bg-overlay text-muted px-1 py-1 text-xs">
+      {category.label}
+    </div>
+  ),
+  Emoji: ({emoji, ...props}) => (
+    <button
+      {...props}
+      className="data-[active]:bg-default flex size-8 items-center justify-center text-lg">
+      {emoji.emoji}
+    </button>
+  ),
+};
+
+const DEFAULT_EMOJI = "💬";
+
+/**
+ * Setting your status, like Slack: an emoji and a message (or a ready-made one), whether to show
+ * you as away, and when it clears itself. Kept in this browser; the team sees it through presence.
+ */
+export function StatusDialog({
+  isOpen,
+  onOpenChange,
+}: {
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+}) {
+  const [current, setStatus] = useMyStatus();
+  return (
+    <ControlledModal isOpen={isOpen} onOpenChange={onOpenChange}>
+      <Modal.Container>
+        <Modal.Dialog>
+          <IconTooltip label="Close">
+            <Modal.CloseTrigger />
+          </IconTooltip>
+          <Modal.Header>
+            <Modal.Heading>Set a status</Modal.Heading>
+          </Modal.Header>
+          {/* Keyed by opening, so it starts from your current status each time. */}
+          {isOpen && (
+            <StatusForm
+              initial={current}
+              onSave={status => {
+                setStatus(status);
+                onOpenChange(false);
+              }}
+              onCancel={() => onOpenChange(false)}
+            />
+          )}
+        </Modal.Dialog>
+      </Modal.Container>
+    </ControlledModal>
+  );
+}
+
+function StatusForm({
+  initial,
+  onSave,
+  onCancel,
+}: {
+  initial: ReturnType<typeof useMyStatus>[0];
+  onSave: (status: ReturnType<typeof useMyStatus>[0]) => void;
+  onCancel: () => void;
+}) {
+  const [emoji, setEmoji] = useState(initial?.emoji ?? "");
+  const [text, setText] = useState(initial?.text ?? "");
+  const [away, setAway] = useState(initial?.away ?? false);
+  const [clearAfter, setClearAfter] = useState<ClearAfter>("never");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const isEmpty = !emoji && !text.trim();
+
+  const save = () =>
+    onSave(
+      isEmpty
+        ? null
+        : {emoji: emoji || DEFAULT_EMOJI, text: text.trim(), away, until: clearTime(clearAfter)}
+    );
+
+  return (
+    <>
+      <Modal.Body className="flex flex-col gap-4">
+        <div className="flex items-end gap-2">
+          <Popover isOpen={pickerOpen} onOpenChange={setPickerOpen}>
+            <Button
+              isIconOnly
+              variant="secondary"
+              aria-label={emoji ? `Emoji: ${emoji}. Change it` : "Choose an emoji"}
+              className="text-lg">
+              {emoji || <span className="text-muted">{DEFAULT_EMOJI}</span>}
+            </Button>
+            <Popover.Content placement="bottom start">
+              <Popover.Dialog aria-label="Choose an emoji" className="w-72 p-1">
+                <EmojiPicker.Root
+                  className="flex h-72 flex-col"
+                  columns={8}
+                  onEmojiSelect={({emoji: picked}) => {
+                    setEmoji(picked);
+                    setPickerOpen(false);
+                  }}>
+                  <EmojiPicker.Search
+                    aria-label="Search emoji"
+                    placeholder="Search emoji…"
+                    className="bg-default mb-1 px-2 py-1 text-sm outline-none"
+                    autoFocus
+                  />
+                  <EmojiPicker.Viewport className="relative flex-1">
+                    <EmojiPicker.Loading className="text-muted flex h-full items-center justify-center">
+                      <Spinner size="sm" />
+                    </EmojiPicker.Loading>
+                    <EmojiPicker.Empty className="text-muted p-4 text-center text-sm">
+                      No emoji found.
+                    </EmojiPicker.Empty>
+                    <EmojiPicker.List components={PICKER_PARTS} />
+                  </EmojiPicker.Viewport>
+                </EmojiPicker.Root>
+              </Popover.Dialog>
+            </Popover.Content>
+          </Popover>
+          <TextField
+            aria-label="Status message"
+            variant="secondary"
+            className="flex-1"
+            value={text}
+            onChange={setText}
+            maxLength={80}
+            autoFocus>
+            <Input
+              placeholder="What are you up to?"
+              onKeyDown={event => {
+                if (event.key === "Enter") save();
+              }}
+            />
+          </TextField>
+        </div>
+
+        {/* Ready-made statuses: one click fills in all of it. */}
+        <div className="flex flex-col gap-1">
+          {STATUS_PRESETS.map(preset => (
+            <Button
+              key={preset.text}
+              variant="ghost"
+              className="justify-start"
+              onPress={() => {
+                setEmoji(preset.emoji);
+                setText(preset.text);
+                setAway(preset.away);
+                setClearAfter(preset.clearAfter);
+              }}>
+              <span className="text-base">{preset.emoji}</span>
+              <span>{preset.text}</span>
+              <span className="text-muted ms-auto text-xs">
+                {CLEAR_AFTER.find(option => option.id === preset.clearAfter)?.label}
+              </span>
+            </Button>
+          ))}
+        </div>
+
+        <Select
+          variant="secondary"
+          value={clearAfter}
+          onChange={value => {
+            const option = CLEAR_AFTER.find(o => o.id === value);
+            if (option) setClearAfter(option.id);
+          }}>
+          <Label>Clear after</Label>
+          <Select.Trigger>
+            <Select.Value />
+            <Select.Indicator />
+          </Select.Trigger>
+          <Select.Popover>
+            <ListBox>
+              {CLEAR_AFTER.map(option => (
+                <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
+                  {option.label}
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+              ))}
+            </ListBox>
+          </Select.Popover>
+        </Select>
+
+        <Switch isSelected={away} onChange={setAway}>
+          <Switch.Content>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+            <span className="text-sm">Show me as away</span>
+          </Switch.Content>
+        </Switch>
+      </Modal.Body>
+      <Modal.Footer>
+        {initial && (
+          <Button variant="ghost" className="me-auto" onPress={() => onSave(null)}>
+            Clear status
+          </Button>
+        )}
+        <Button variant="tertiary" onPress={onCancel}>
+          Cancel
+        </Button>
+        <Button onPress={save}>Save</Button>
+      </Modal.Footer>
+    </>
+  );
+}

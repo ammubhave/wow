@@ -9,7 +9,7 @@ import {cn} from "tailwind-variants";
 import {AwardBadges, AwardsSummary} from "@/features/awards/awards-provider";
 import {useStatusOf, useWhereIs} from "@/features/presences/presences";
 import {useOptionalWorkspace} from "@/hooks/use-workspace";
-import {isOut, STATUS_LABELS} from "@/lib/my-status";
+import {isOut} from "@/lib/my-status";
 import type {PresenceStatus} from "@/lib/presence-status";
 
 type User = {id?: string; name: string; email: string | null; image: string | null};
@@ -77,14 +77,15 @@ export function UserHoverCard({
   );
 }
 
-/** In a hover card: their status, if they set one. */
+/** In a hover card: their status (emoji and message), if they set one. */
 function TheirStatus({userId}: {userId: string | undefined}) {
   const status = useStatusOf(userId);
   if (!status) return null;
-  const {label, emoji} = STATUS_LABELS[status];
   return (
-    <span className="text-muted text-xs">
-      {emoji} {label}
+    <span className="flex min-w-0 items-center gap-1.5 text-xs">
+      <span className="text-base leading-none">{status.emoji}</span>
+      <span className="text-muted truncate">{status.text}</span>
+      {status.away && <span className="text-muted shrink-0">· Away</span>}
     </span>
   );
 }

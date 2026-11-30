@@ -1,4 +1,4 @@
-import type {PresenceStatus} from "@/lib/presence-status";
+import {type PresenceStatus, statusKey} from "@/lib/presence-status";
 import {createStore, useStore} from "@/lib/store";
 
 type Presence = {
@@ -23,7 +23,7 @@ const samePeople = (a: Presence[], b: Presence[]) =>
       u.name === b[i]!.name &&
       u.email === b[i]!.email &&
       u.image === b[i]!.image &&
-      u.status === b[i]!.status
+      statusKey(u.status) === statusKey(b[i]!.status)
   );
 
 /**
@@ -79,7 +79,9 @@ export function setPresenceStatus({
     let changed = false;
     const next: Record<string, Presence[]> = {};
     for (const [location, people] of Object.entries(current)) {
-      next[location] = people.some(u => u.id === userId && u.status !== (status ?? undefined))
+      next[location] = people.some(
+        u => u.id === userId && statusKey(u.status) !== statusKey(status)
+      )
         ? people.map(u => {
             if (u.id !== userId) return u;
             changed = true;

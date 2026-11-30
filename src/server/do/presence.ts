@@ -2,11 +2,11 @@ import {DurableObject} from "cloudflare:workers";
 import {Hono} from "hono";
 import {z} from "zod";
 
-import {PRESENCE_STATUSES, type PresenceStatus} from "@/lib/presence-status";
+import {type PresenceStatus, presenceStatusSchema} from "@/lib/presence-status";
 import {authMiddleware} from "@/server/auth";
 import {HonoEnv} from "@/server/context";
 
-const statusSchema = z.enum(PRESENCE_STATUSES).nullable();
+const statusSchema = presenceStatusSchema.nullable();
 
 type PresenceUser = {
   id: string;
@@ -26,6 +26,16 @@ export type PresenceMessage =
 
 /** What a client sends: its status changed. */
 const clientMessageSchema = z.object({type: z.literal("status"), status: statusSchema});
+
+/** A status sent as JSON in the socket's address (null if missing or not a status). */
+function parseStatus(raw: string | null): PresenceStatus | null {
+  if (!raw) return null;
+  try {
+    return statusSchema.catch(null).parse(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
 
 function attachment(ws: WebSocket): Attachment | null {
   // Sockets accepted before this format (puzzleId/workspaceSlug) are read the same way.
@@ -63,7 +73,7 @@ export class PresenceRoom extends DurableObject<Env> {
       // session user (email verification state, settings, ...).
       const {id, name, email, image} = session.user;
       // The status this browser has set, so a new tab or a reconnect shows it from the start.
-      const status = statusSchema.catch(null).parse(url.searchParams.get("status"));
+      const status = parseStatus(url.searchParams.get("status"));
       const user: PresenceUser = {id, name, email, image: image ?? null, ...(status && {status})};
       const location = puzzleId ?? workspaceSlug;
       const others = this.ctx.getWebSockets().filter(ws => ws !== server);

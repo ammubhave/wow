@@ -5,7 +5,7 @@ import {useState} from "react";
 import {cn} from "tailwind-variants";
 
 import {usePresences} from "@/features/presences/presences";
-import {isOut, STATUS_LABELS} from "@/lib/my-status";
+import {isOut} from "@/lib/my-status";
 
 import {UserHoverCard, userAvatarSrc, userInitials} from "./user-hover-card";
 
@@ -39,8 +39,13 @@ export function PresencesCard({id}: {id: string}) {
               </Avatar>
               <span className={cn(isOut(user.status) && "text-muted")}>{user.name}</span>
               {user.status && (
-                <span title={STATUS_LABELS[user.status].label}>
-                  {STATUS_LABELS[user.status].emoji}
+                <span
+                  className="text-muted flex min-w-0 items-center gap-1"
+                  title={user.status.text}>
+                  <span>{user.status.emoji}</span>
+                  {user.status.text && (
+                    <span className="max-w-40 truncate">{user.status.text}</span>
+                  )}
                 </span>
               )}
             </div>

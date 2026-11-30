@@ -8,8 +8,8 @@ import {
   setPresences,
 } from "@/features/presences/presences";
 import {apiSocketUrl} from "@/lib/api-endpoint";
-import {useMyStatus} from "@/lib/my-status";
-import {PRESENCE_STATUSES} from "@/lib/presence-status";
+import {sharedStatus, useMyStatus} from "@/lib/my-status";
+import {presenceStatusSchema, statusKey} from "@/lib/presence-status";
 import {useWebSocket} from "@/lib/use-websocket";
 
 const userSchema = z.object({
@@ -17,7 +17,7 @@ const userSchema = z.object({
   name: z.string(),
   email: z.string(),
   image: z.string().nullable(),
-  status: z.enum(PRESENCE_STATUSES).optional(),
+  status: presenceStatusSchema.optional(),
 });
 
 /** The room sends everything once on connect, then only who joined or left where. */
@@ -28,7 +28,7 @@ const presenceMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("status"),
     userId: z.string(),
-    status: z.enum(PRESENCE_STATUSES).nullable(),
+    status: presenceStatusSchema.nullable(),
   }),
 ]);
 
@@ -41,21 +41,23 @@ export function PresencesWebSocket({
   puzzleId?: string;
   children: React.ReactNode;
 }) {
-  const [myStatus] = useMyStatus();
+  const [myStatus, setMyStatus] = useMyStatus();
+  const shared = sharedStatus(myStatus);
+  const sharedKey = statusKey(shared);
   const params = new URLSearchParams({workspaceSlug});
   if (puzzleId) params.set("puzzleId", puzzleId);
   // Your status when the page opened, so the first connection shows it from the start. Read once,
   // so changing it doesn't reconnect: changes, and the status after a reconnect, are sent below.
-  const [initialStatus] = useState(myStatus);
-  if (initialStatus) params.set("status", initialStatus);
-  const statusRef = useRef(myStatus);
+  const [initialStatus] = useState(shared);
+  if (initialStatus) params.set("status", JSON.stringify(initialStatus));
+  const statusRef = useRef(shared);
   const sendRef = useRef<((message: unknown) => void) | null>(null);
   const {sendJsonMessage} = useWebSocket(apiSocketUrl(`/api/presence?${params}`), {
     share: false,
     shouldReconnect: () => true,
     // A reconnect starts from the URL's (first) status: say the current one.
     onOpen: () => {
-      if (!puzzleId && statusRef.current !== initialStatus) {
+      if (!puzzleId && statusKey(statusRef.current) !== statusKey(initialStatus)) {
         sendRef.current?.({type: "status", status: statusRef.current});
       }
     },
@@ -87,10 +89,20 @@ export function PresencesWebSocket({
     sendRef.current = sendJsonMessage;
   }, [sendJsonMessage]);
   useEffect(() => {
-    if (statusRef.current === myStatus) return;
-    statusRef.current = myStatus;
-    if (!puzzleId) sendJsonMessage({type: "status", status: myStatus});
-  }, [myStatus, puzzleId, sendJsonMessage]);
+    if (statusKey(statusRef.current) === sharedKey) return;
+    statusRef.current = shared;
+    if (!puzzleId) sendJsonMessage({type: "status", status: shared});
+    // `sharedKey` stands for `shared` (a new object each render).
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedKey, puzzleId, sendJsonMessage]);
+
+  // A status set to clear itself ("clear after"): cleared then, which tells the team.
+  const until = myStatus?.until ?? null;
+  useEffect(() => {
+    if (puzzleId || until === null) return undefined;
+    const timer = window.setTimeout(() => setMyStatus(null), Math.max(0, until - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [until, puzzleId, setMyStatus]);
 
   return children;
 }
