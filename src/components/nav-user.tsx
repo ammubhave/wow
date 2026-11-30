@@ -141,26 +141,41 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown.SubmenuTrigger>
-            {/* This browser only: pauses pop-ups, desktop notifications and sounds. A checked
-                item (HeroUI's menu selection), like the theme's. */}
-            <Dropdown.Section
-              selectionMode="multiple"
-              selectedKeys={doNotDisturb ? ["do-not-disturb"] : []}
-              onSelectionChange={keys => {
-                const on = keys === "all" || keys.has("do-not-disturb");
-                setDoNotDisturb(on);
-                toast(on ? "Do not disturb is on" : "Do not disturb is off", {
-                  description: on
-                    ? "Pop-ups and sounds are paused in this browser. The bell still collects notifications."
-                    : undefined,
-                });
-              }}>
+            {/* This browser only: pauses pop-ups, desktop notifications and sounds. A submenu, like
+                Theme and Notifications, so its checkmarks don't shift the main menu's items. */}
+            <Dropdown.SubmenuTrigger>
               <Dropdown.Item id="do-not-disturb" textValue="Do not disturb">
                 <BellOffIcon />
                 <Label>Do not disturb</Label>
-                <Dropdown.ItemIndicator />
+                <Dropdown.SubmenuIndicator />
               </Dropdown.Item>
-            </Dropdown.Section>
+              <Dropdown.Popover>
+                <Dropdown.Menu
+                  selectedKeys={[doNotDisturb ? "on" : "off"]}
+                  selectionMode="single"
+                  disallowEmptySelection
+                  onSelectionChange={key => {
+                    if (!(key instanceof Set)) return;
+                    const on = key.values().next().value === "on";
+                    if (on === doNotDisturb) return;
+                    setDoNotDisturb(on);
+                    toast(on ? "Do not disturb is on" : "Do not disturb is off", {
+                      description: on
+                        ? "Pop-ups and sounds are paused in this browser. The bell still collects notifications."
+                        : undefined,
+                    });
+                  }}>
+                  <Dropdown.Item id="off" textValue="Off">
+                    <Dropdown.ItemIndicator />
+                    <Label>Off</Label>
+                  </Dropdown.Item>
+                  <Dropdown.Item id="on" textValue="On">
+                    <Dropdown.ItemIndicator />
+                    <Label>On</Label>
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown.SubmenuTrigger>
             <Dropdown.Item id="stats" textValue="My stats" href="/stats">
               <BarChart3Icon />
               <Label>My stats</Label>
