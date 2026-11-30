@@ -1,6 +1,7 @@
 import {ChartTooltip, KPIGroup} from "@heroui-pro/react";
 import {AreaChart} from "@heroui-pro/react/area-chart";
 import {KPI} from "@heroui-pro/react/kpi";
+import {TrendChip} from "@heroui-pro/react/trend-chip";
 import {Card} from "@heroui/react";
 import {Link} from "@tanstack/react-router";
 import {StarIcon} from "lucide-react";
@@ -26,6 +27,14 @@ const hourTick = new Intl.DateTimeFormat(undefined, {hour: "numeric", minute: "2
 
 const rate = (n: number) =>
   n >= 10 ? Math.round(n).toString() : n >= 1 ? n.toFixed(1) : n.toFixed(2);
+
+/** The recent solve rate against the whole hunt's: up or down past 15%, or level. */
+function trendOf(recent: number, overall: number | null) {
+  if (overall === null || overall === 0) return "neutral";
+  if (recent > overall * 1.15) return "up";
+  if (recent < overall * 0.85) return "down";
+  return "neutral";
+}
 
 /** How many quickest and longest solves to list. */
 const LIST = 5;
@@ -67,9 +76,13 @@ export function TeamStatsSection({
                     {stats.perHour === null ? "—" : <CountUp value={stats.perHour} format={rate} />}
                   </span>
                   {isLive && stats.recentPerHour !== null && (
-                    <span className="text-muted text-xs tabular-nums">
+                    // HeroUI's trend chip: up (green) or down (red) against the pace over the hunt.
+                    <TrendChip
+                      size="sm"
+                      trend={trendOf(stats.recentPerHour, stats.perHour)}
+                      className="mt-1 w-fit tabular-nums">
                       {rate(stats.recentPerHour)} in the last {RECENT_HOURS}h
-                    </span>
+                    </TrendChip>
                   )}
                 </div>
               </KPI.Content>

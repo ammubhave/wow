@@ -1,6 +1,7 @@
+import {TextShimmer} from "@heroui-pro/react";
 import {Card, Skeleton, Tabs, Typography} from "@heroui/react";
 import {type AnyRoute, useLocation, useMatches, useRouter} from "@tanstack/react-router";
-import {useState} from "react";
+import {useSyncExternalStore} from "react";
 import {cn} from "tailwind-variants";
 
 import {DOC_PAGES, DOC_SECTIONS, findDoc} from "@/docs/registry";
@@ -385,12 +386,23 @@ const LOADING_LINES = [
   "Lining up the diagonals…",
 ];
 
+/** This page load's loading line (in the browser; the server always renders the first). */
+const pickedLine =
+  typeof window === "undefined" ? 0 : Math.floor(Math.random() * LOADING_LINES.length);
+const noSubscription = () => () => {};
+
 export function LoadingLine() {
-  const [line] = useState(() => LOADING_LINES[Math.floor(Math.random() * LOADING_LINES.length)]);
+  // The server's first line while hydrating, then this load's random one: rendered as the same
+  // text on both sides, so hydration matches (the shimmer draws it twice, in nested spans).
+  const index = useSyncExternalStore(
+    noSubscription,
+    () => pickedLine,
+    () => 0
+  );
   return (
-    // A server-rendered shell picks its own line; whichever, it's the same size.
-    <p suppressHydrationWarning className="text-muted px-3 text-xs">
-      {line}
+    <p className="text-muted px-3 text-xs">
+      {/* HeroUI's shimmer: a light passing over the words while it loads. */}
+      <TextShimmer>{LOADING_LINES[index]}</TextShimmer>
     </p>
   );
 }

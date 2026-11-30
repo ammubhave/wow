@@ -7,6 +7,7 @@ import {
   ChatMessage,
   EmptyState,
   PromptInput,
+  TextShimmer,
   useChatConversation,
   usePromptInputTokens,
 } from "@heroui-pro/react";
@@ -665,7 +666,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
               {hasOlder ? (
                 <div className="text-muted flex h-8 items-center justify-center gap-2 text-xs">
                   {loadingOlder && <Spinner size="sm" aria-label="Loading earlier messages" />}
-                  {loadingOlder ? "Loading earlier messages…" : null}
+                  {loadingOlder ? <TextShimmer>Loading earlier messages…</TextShimmer> : null}
                 </div>
               ) : (
                 <p className="text-muted py-2 text-center text-xs">Start of the conversation</p>
@@ -805,7 +806,11 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
               </p>
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span>
-                  {isOffline ? "Not sent. It will send when you are online again." : "Sending…"}
+                  {isOffline ? (
+                    "Not sent. It will send when you are online again."
+                  ) : (
+                    <TextShimmer>Sending…</TextShimmer>
+                  )}
                 </span>
                 <button
                   type="button"
@@ -824,7 +829,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
       {isOffline && !isArchived ? (
         <output className="text-warning flex h-5 items-center gap-1.5 px-3 text-xs">
           <Spinner size="sm" />
-          <span className="min-w-0 truncate">Offline. Reconnecting…</span>
+          <TextShimmer className="min-w-0 truncate">Offline. Reconnecting…</TextShimmer>
         </output>
       ) : (
         <TypingIndicator names={Object.values(typists).map(typist => typist.name)} />

@@ -1,3 +1,4 @@
+import {CodeBlock} from "@heroui-pro/react/code-block";
 import {Button, Chip, Kbd as HeroKbd} from "@heroui/react";
 import {Link} from "@tanstack/react-router";
 import {
@@ -386,6 +387,27 @@ export function ImportanceTable({meanings}: {meanings: Record<string, string>}) 
   );
 }
 
+/**
+ * A fenced code block (formula examples): HeroUI's code block, with a copy button, so a formula
+ * goes straight into a sheet.
+ */
+function CodeFence({children}: React.ComponentProps<"pre">) {
+  const code = Children.toArray(children)[0];
+  const text = textOf(children).replace(/\n$/, "");
+  const language = isValidElement<{className?: string}>(code)
+    ? (code.props.className?.match(/language-(\w+)/)?.[1] ?? "text")
+    : "text";
+  return (
+    <CodeBlock className="my-4">
+      <CodeBlock.Header>
+        <span className="text-muted text-xs">{language === "text" ? "Formula" : language}</span>
+        <CodeBlock.CopyButton code={text} aria-label="Copy" />
+      </CodeBlock.Header>
+      <CodeBlock.Code code={text} language={language} />
+    </CodeBlock>
+  );
+}
+
 /** Markdown elements, and the components pages use, for MDX. */
 export const MDX_COMPONENTS = {
   a: Anchor,
@@ -393,6 +415,7 @@ export const MDX_COMPONENTS = {
   h3: heading("h3"),
   table: Table,
   code: InlineCode,
+  pre: CodeFence,
   // A Markdown image on its own is a screenshot.
   img: ({src = "", alt = ""}: React.ComponentProps<"img">) => (
     <Screenshot src={String(src)} alt={alt} />

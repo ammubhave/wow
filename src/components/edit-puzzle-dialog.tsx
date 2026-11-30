@@ -1,4 +1,5 @@
-import {ListBox, Modal} from "@heroui/react";
+import {NumberStepper} from "@heroui-pro/react/number-stepper";
+import {Description, Label, ListBox, Modal} from "@heroui/react";
 import {useMutation} from "@tanstack/react-query";
 import {z} from "zod";
 
@@ -126,14 +127,22 @@ export function EditPuzzleDialog({
                   <form.AppField
                     name="answerCount"
                     children={field => (
-                      <field.TextField
-                        variant="secondary"
-                        label="How many"
-                        type="number"
-                        min={1}
-                        max={20}
-                        description="Number of answers."
-                      />
+                      // HeroUI's stepper: − and + around a rolling number, 1 to 20.
+                      <NumberStepper
+                        value={Math.min(20, Math.max(1, Number(field.state.value) || 1))}
+                        minValue={1}
+                        maxValue={20}
+                        onChange={value => field.handleChange(String(value))}
+                        onBlur={() => field.handleBlur()}
+                        className="flex flex-col items-start gap-1">
+                        <Label>How many</Label>
+                        <NumberStepper.Group>
+                          <NumberStepper.DecrementButton />
+                          <NumberStepper.Value />
+                          <NumberStepper.IncrementButton />
+                        </NumberStepper.Group>
+                        <Description>Number of answers.</Description>
+                      </NumberStepper>
                     )}
                   />
                 </div>

@@ -1,3 +1,4 @@
+import {TextShimmer} from "@heroui-pro/react";
 import {Spinner} from "@heroui/react";
 import {CheckIcon} from "lucide-react";
 import {useEffect, useRef, useState} from "react";
@@ -45,9 +46,11 @@ export function ConnectionBanner({isOpen}: {isOpen: boolean}) {
       ) : (
         <>
           <Spinner size="sm" />
-          {state === "reconnecting"
-            ? "Reconnecting… Changes from other members show when you are online again."
-            : "Connecting…"}
+          <TextShimmer>
+            {state === "reconnecting"
+              ? "Reconnecting… Changes from other members show when you are online again."
+              : "Connecting…"}
+          </TextShimmer>
         </>
       )}
     </output>

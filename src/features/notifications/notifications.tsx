@@ -1,4 +1,5 @@
-import {Badge, Button, Popover, Spinner, Switch, Tabs} from "@heroui/react";
+import {CellSwitch} from "@heroui-pro/react";
+import {Badge, Button, Popover, Spinner, Tabs} from "@heroui/react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {useNavigate} from "@tanstack/react-router";
 import {
@@ -107,14 +108,12 @@ function DevicePush({prefs}: {prefs: Prefs}) {
   return (
     <>
       {(push.status === "on" || push.status === "off") && (
-        <Switch size="sm" isSelected={push.status === "on"} isDisabled={pending} onChange={toggle}>
-          <Switch.Content>
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-            <span className="text-sm">Notify this device when WOW is closed</span>
-          </Switch.Content>
-        </Switch>
+        <CellSwitch isSelected={push.status === "on"} isDisabled={pending} onChange={toggle}>
+          <CellSwitch.Trigger>
+            <CellSwitch.Label>Notify this device when WOW is closed</CellSwitch.Label>
+            <CellSwitch.Control />
+          </CellSwitch.Trigger>
+        </CellSwitch>
       )}
       {push.status === "needsInstall" && (
         <p className="text-muted text-xs">
@@ -653,7 +652,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
             </IconButton>
           </div>
           {showSettings && (
-            <div className="border-separator flex flex-col gap-2 border-y px-3 py-3">
+            <div className="border-separator flex flex-col gap-1.5 border-y px-3 py-3">
               <p className="text-muted text-xs">Pop up when…</p>
               {(
                 [
@@ -664,36 +663,29 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
                   ["favorites", "A puzzle you starred changes"],
                 ] as const
               ).map(([key, label]) => (
-                <Switch
+                <CellSwitch
                   key={key}
-                  size="sm"
                   isSelected={prefs[key]}
                   onChange={on => setPrefs(current => ({...current, [key]: on}))}>
-                  <Switch.Content>
-                    <Switch.Control>
-                      <Switch.Thumb />
-                    </Switch.Control>
-                    <span className="text-sm">{label}</span>
-                  </Switch.Content>
-                </Switch>
+                  <CellSwitch.Trigger>
+                    <CellSwitch.Label>{label}</CellSwitch.Label>
+                    <CellSwitch.Control />
+                  </CellSwitch.Trigger>
+                </CellSwitch>
               ))}
-              <Switch size="sm" isSelected={prefs.desktop} onChange={on => void enableDesktop(on)}>
-                <Switch.Content>
-                  <Switch.Control>
-                    <Switch.Thumb />
-                  </Switch.Control>
-                  <span className="text-sm">Show desktop notifications when the tab is hidden</span>
-                </Switch.Content>
-              </Switch>
+              <CellSwitch isSelected={prefs.desktop} onChange={on => void enableDesktop(on)}>
+                <CellSwitch.Trigger>
+                  <CellSwitch.Label>Desktop notifications when hidden</CellSwitch.Label>
+                  <CellSwitch.Control />
+                </CellSwitch.Trigger>
+              </CellSwitch>
               <DevicePush prefs={prefs} />
-              <Switch size="sm" isSelected={callSounds} onChange={setCallSounds}>
-                <Switch.Content>
-                  <Switch.Control>
-                    <Switch.Thumb />
-                  </Switch.Control>
-                  <span className="text-sm">Play a sound when people join or leave a call</span>
-                </Switch.Content>
-              </Switch>
+              <CellSwitch isSelected={callSounds} onChange={setCallSounds}>
+                <CellSwitch.Trigger>
+                  <CellSwitch.Label>Call join and leave sounds</CellSwitch.Label>
+                  <CellSwitch.Control />
+                </CellSwitch.Trigger>
+              </CellSwitch>
             </div>
           )}
           <ul className="min-h-0 flex-1 overflow-y-auto py-1" aria-label="Notifications">

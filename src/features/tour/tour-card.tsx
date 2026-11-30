@@ -1,4 +1,5 @@
 import {autoUpdate, flip, offset, shift, useFloating} from "@floating-ui/react";
+import {TextShimmer} from "@heroui-pro/react";
 import {Button, ProgressBar} from "@heroui/react";
 import {ArrowLeftIcon, ArrowRightIcon, CheckIcon, SparklesIcon, XIcon} from "lucide-react";
 import {useEffect, useRef, useState} from "react";
@@ -219,7 +220,7 @@ export function TourCard({
                 <span className="bg-accent relative inline-flex size-2 rounded-full" />
               </span>
             )}
-            {isDone ? "Done" : "Waiting for you"}
+            {isDone ? "Done" : <TextShimmer>Waiting for you</TextShimmer>}
           </p>
         )}
         <div className="flex items-center gap-2">
