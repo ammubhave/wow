@@ -14,6 +14,7 @@ import {NotFoundPage} from "@/components/not-found-page";
 import {PuzzlePageSkeleton, SheetSkeleton} from "@/components/page-skeletons";
 import {PresencesWebSocket} from "@/components/presences-websocket";
 import {PuzzleInfoPanel} from "@/components/puzzle-info-panel";
+import {ReferenceDrawer} from "@/components/reference-drawer";
 import {PuzzleSheet} from "@/components/sheet/sheet";
 import {PuzzleWhiteboard} from "@/components/whiteboard/whiteboard";
 import {useTitlePrefix} from "@/features/notifications/tab-title";
@@ -127,7 +128,7 @@ function PuzzleTimer({puzzleId}: {puzzleId: string}) {
   const {seconds, isCounting} = usePuzzleTimeTracker(workspaceSlug, puzzleId);
   return (
     // At the end of the bar (the tooltip trigger doesn't pass layout classes through).
-    <div data-tour="timer" className="ms-auto flex shrink-0">
+    <div data-tour="timer" className="flex shrink-0">
       <Tooltip delay={300}>
         <Tooltip.Trigger>
           <Chip
@@ -222,7 +223,11 @@ function WorksheetPane({
             </Tabs.List>
           </Tabs.ListContainer>
         </Tabs>
-        <PuzzleTimer puzzleId={puzzle.id} />
+        {/* Reference tables (Morse, braille, semaphore, elements…), beside the sheet. */}
+        <span className="ms-auto flex items-center gap-1">
+          <ReferenceDrawer />
+          <PuzzleTimer puzzleId={puzzle.id} />
+        </span>
       </div>
       <div className={cn("flex min-h-0 flex-1 flex-col", view !== "sheet" && "hidden")}>
         {googleWorksheet ? (
