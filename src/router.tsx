@@ -9,6 +9,7 @@ import {NotFoundPage} from "./components/not-found-page";
 import {PageSkeleton} from "./components/page-skeletons";
 import {animatePageChanges} from "./components/page-transition";
 import {ARCHIVED_MESSAGE_START} from "./lib/archived";
+import {fadeInAfterSkeletons} from "./lib/skeleton-fade";
 // Import the generated route tree
 import {routeTree} from "./routeTree.gen";
 
@@ -73,6 +74,10 @@ export const getRouter = () => {
   setupRouterSsrQueryIntegration({router, queryClient});
 
   // Changing page cross-fades (see page-transition.tsx); not on the server.
-  if (typeof document !== "undefined") animatePageChanges(router);
+  if (typeof document !== "undefined") {
+    animatePageChanges(router);
+    // And content that was loading fades in over its skeleton (see skeleton-fade.ts).
+    fadeInAfterSkeletons();
+  }
   return router;
 };

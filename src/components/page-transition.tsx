@@ -82,12 +82,21 @@ export function animatePageChanges(router: AnyRouter) {
 }
 
 /** A puzzle's name, which moves between the board and the puzzle's page (see above). */
-export function PuzzleName({puzzleId, name}: {puzzleId: string; name: string}) {
+export function PuzzleName({
+  puzzleId,
+  name,
+  children,
+}: {
+  puzzleId: string;
+  name: string;
+  /** Shown instead of `name` (the board highlights what matches its search). */
+  children?: React.ReactNode;
+}) {
   return (
     <span
       data-puzzle-name={puzzleId}
       style={puzzleId === moving ? {viewTransitionName: transitionName(puzzleId)} : undefined}>
-      {name}
+      {children ?? name}
     </span>
   );
 }

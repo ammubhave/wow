@@ -13,7 +13,7 @@ import {
 } from "@heroui/react";
 import {useMutation, useQuery, useQueryClient, useSuspenseQuery} from "@tanstack/react-query";
 import {createFileRoute, useNavigate} from "@tanstack/react-router";
-import {CopyIcon, LinkIcon, MailIcon, RotateCwIcon, UserMinusIcon, XIcon} from "lucide-react";
+import {LinkIcon, MailIcon, RotateCwIcon, UserMinusIcon, XIcon} from "lucide-react";
 import {useState} from "react";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
@@ -21,6 +21,7 @@ import {z} from "zod";
 
 import {ConfirmDialog} from "@/components/confirm-dialog";
 import {ControlledAlertDialog} from "@/components/controlled-dialog";
+import {CopiedIcon, useCopied} from "@/components/copy-feedback";
 import {IconButton, IconTooltip} from "@/components/icon-button";
 import {MembersSkeleton} from "@/components/page-skeletons";
 import {gravatarUrl} from "@/components/user-hover-card";
@@ -474,10 +475,17 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
   );
 }
 
+/** Copies `text`; true when it did. */
 const copy = (text: string, what: string) =>
   navigator.clipboard.writeText(text).then(
-    () => toast.success(`${what} copied.`),
-    () => toast.error("Couldn't copy. Select it and copy it yourself.")
+    () => {
+      toast.success(`${what} copied.`);
+      return true;
+    },
+    () => {
+      toast.error("Couldn't copy. Select it and copy it yourself.");
+      return false;
+    }
   );
 
 /**
@@ -497,6 +505,9 @@ function ShareLinkAndPassword({
   const password = workspace.password ?? "";
   // One link that joins in a click: the password rides along (see lib/join-password.ts).
   const oneClickLink = joinLinkWithPassword(workspaceSlug, password);
+  const [linkCopied, markLinkCopied] = useCopied();
+  const [passwordCopied, markPasswordCopied] = useCopied();
+  const [bothCopied, markBothCopied] = useCopied();
   return (
     <section
       aria-label="Share the link and password"
@@ -516,8 +527,8 @@ function ShareLinkAndPassword({
             size="sm"
             variant="ghost"
             label="Copy invitation link"
-            onPress={() => void copy(link, "Invitation link")}>
-            <CopyIcon />
+            onPress={() => void copy(link, "Invitation link").then(ok => ok && markLinkCopied())}>
+            <CopiedIcon copied={linkCopied} />
           </IconButton>
         </dd>
         <dt className="text-muted text-xs">Password</dt>
@@ -527,8 +538,8 @@ function ShareLinkAndPassword({
             size="sm"
             variant="ghost"
             label="Copy workspace password"
-            onPress={() => void copy(password, "Password")}>
-            <CopyIcon />
+            onPress={() => void copy(password, "Password").then(ok => ok && markPasswordCopied())}>
+            <CopiedIcon copied={passwordCopied} />
           </IconButton>
         </dd>
       </dl>
@@ -536,8 +547,10 @@ function ShareLinkAndPassword({
         <Button
           size="sm"
           variant="secondary"
-          onPress={() => void copy(oneClickLink, "Link with the password")}>
-          <LinkIcon />
+          onPress={() =>
+            void copy(oneClickLink, "Link with the password").then(ok => ok && markBothCopied())
+          }>
+          <CopiedIcon copied={bothCopied} icon={<LinkIcon />} />
           Copy link with password
         </Button>
       </div>

@@ -12,7 +12,6 @@ import {useMutation} from "@tanstack/react-query";
 import {Link} from "@tanstack/react-router";
 import {
   ChevronRightIcon,
-  CopyIcon,
   EditIcon,
   EllipsisIcon,
   ExternalLinkIcon,
@@ -25,6 +24,7 @@ import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 
 import {CommentBox} from "@/components/comment-box";
+import {CopiedIcon, useCopied} from "@/components/copy-feedback";
 import {useDecryptOnChange} from "@/components/decrypted-text";
 import {DeletePuzzleDialog} from "@/components/delete-puzzle-dialog";
 import {EditPuzzleDialog} from "@/components/edit-puzzle-dialog";
@@ -537,6 +537,7 @@ function PuzzleList({
   puzzles: {id: string; name: string; answer: string | null}[];
 }) {
   const solved = puzzles.filter(p => p.answer).length;
+  const [copied, markCopied] = useCopied();
   return (
     <section className="flex flex-col gap-1.5 p-3" aria-label={title}>
       <div className="flex items-center justify-between gap-2">
@@ -552,14 +553,16 @@ function PuzzleList({
           className="-my-1.5 h-7 px-2 text-xs"
           aria-label={`Copy ${title.toLowerCase()} as a table`}
           onPress={() => {
-            toast.promise(copyPuzzlesTable(puzzles), {
+            const copying = copyPuzzlesTable(puzzles);
+            copying.then(markCopied, () => {});
+            toast.promise(copying, {
               success: `Copied a table of ${puzzles.length} ${puzzles.length === 1 ? "puzzle" : "puzzles"}: paste it into a sheet or doc`,
               error: "Couldn't copy to the clipboard",
             });
             track("feeder_table_copied", {rows: puzzles.length});
           }}>
-          <CopyIcon className="size-3.5" />
-          Copy table
+          <CopiedIcon copied={copied} className="[&_svg]:size-3.5" />
+          {copied ? "Copied" : "Copy table"}
         </Button>
       </div>
       <ul className="flex flex-col gap-1 text-sm">

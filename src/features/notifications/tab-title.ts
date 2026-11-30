@@ -42,3 +42,61 @@ export function useHiddenSince() {
   }, []);
   return hiddenSince;
 }
+
+const ICON_SELECTOR = 'link[rel="icon"]';
+let dotted: string | null = null;
+
+/** The site icon with a red dot in its corner, as a data URL (made once). */
+async function dottedIcon() {
+  if (dotted) return dotted;
+  const image = new Image();
+  image.src = "/favicon-32.png";
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 32;
+  const context = canvas.getContext("2d")!;
+  context.drawImage(image, 0, 0, 32, 32);
+  context.beginPath();
+  context.arc(24, 8, 7, 0, Math.PI * 2);
+  context.fillStyle = "#e7000b";
+  context.fill();
+  context.lineWidth = 2;
+  context.strokeStyle = "#ffffff";
+  context.stroke();
+  dotted = canvas.toDataURL("image/png");
+  return dotted;
+}
+
+/**
+ * While `on`, the tab's icon gets a red dot (something unread), next to the count in the title.
+ * The page's own icons come back when it's off. Kept on as navigations re-render the head.
+ */
+export function useFaviconDot(on: boolean) {
+  useEffect(() => {
+    if (!on) return undefined;
+    let cancelled = false;
+    let observer: MutationObserver | undefined;
+    const originals = new Map<HTMLLinkElement, string>();
+    const start = async () => {
+      const url = await dottedIcon();
+      if (cancelled) return;
+      const apply = () => {
+        for (const link of document.querySelectorAll<HTMLLinkElement>(ICON_SELECTOR)) {
+          if (link.href === url) continue;
+          originals.set(link, link.href);
+          link.href = url;
+        }
+      };
+      apply();
+      observer = new MutationObserver(apply);
+      observer.observe(document.head, {childList: true, subtree: true, attributes: true});
+    };
+    // No dot if the icon can't be drawn; the title still counts.
+    start().catch(() => {});
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+      for (const [link, href] of originals) link.href = href;
+    };
+  }, [on]);
+}

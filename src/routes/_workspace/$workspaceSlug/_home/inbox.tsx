@@ -5,7 +5,6 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ChevronLeftIcon,
-  CopyIcon,
   DownloadIcon,
   InboxIcon,
   PaperclipIcon,
@@ -19,6 +18,7 @@ import {useFormatter} from "use-intl";
 import {z} from "zod";
 
 import {RelativeTime} from "@/components/activity-log";
+import {CopiedIcon, useCopied} from "@/components/copy-feedback";
 import {IconButton} from "@/components/icon-button";
 import {PageTitle} from "@/components/page";
 import {contactEmail} from "@/lib/contact-email";
@@ -50,10 +50,17 @@ function emailsQueryOptions(workspaceSlug: string) {
   });
 }
 
+/** Copies the address; true when it did. */
 const copyAddress = (address: string) =>
   navigator.clipboard.writeText(address).then(
-    () => toast.success("Email address copied."),
-    () => toast.error("Couldn't copy. Select it and copy it yourself.")
+    () => {
+      toast.success("Email address copied.");
+      return true;
+    },
+    () => {
+      toast.error("Couldn't copy. Select it and copy it yourself.");
+      return false;
+    }
   );
 
 const senderName = (email: {fromName: string | null; fromAddress: string}) =>
@@ -181,6 +188,7 @@ function RouteComponent() {
 /** The workspace's address, to give the hunt, and a button to copy it. */
 function AddressLine({workspaceSlug}: {workspaceSlug: string}) {
   const address = contactEmail(workspaceSlug);
+  const [copied, markCopied] = useCopied();
   return (
     <div className="text-muted flex min-w-0 items-center gap-1 text-xs">
       <span className="truncate select-all">{address}</span>
@@ -189,8 +197,8 @@ function AddressLine({workspaceSlug}: {workspaceSlug: string}) {
         variant="ghost"
         label="Copy the email address"
         className="size-6 min-w-6"
-        onPress={() => void copyAddress(address)}>
-        <CopyIcon className="size-3.5" />
+        onPress={() => void copyAddress(address).then(ok => ok && markCopied())}>
+        <CopiedIcon copied={copied} className="[&_svg]:size-3.5" />
       </IconButton>
     </div>
   );
@@ -242,6 +250,7 @@ function EmailListItem({
 
 function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmails: boolean}) {
   const address = contactEmail(workspaceSlug);
+  const [copied, markCopied] = useCopied();
   return (
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
       <div className="bg-surface shadow-surface flex size-12 items-center justify-center rounded-2xl">
@@ -255,9 +264,12 @@ function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmai
           team's contact email.
         </p>
       </div>
-      <Button size="sm" variant="secondary" onPress={() => void copyAddress(address)}>
-        <CopyIcon />
-        Copy address
+      <Button
+        size="sm"
+        variant="secondary"
+        onPress={() => void copyAddress(address).then(ok => ok && markCopied())}>
+        <CopiedIcon copied={copied} />
+        {copied ? "Copied" : "Copy address"}
       </Button>
     </div>
   );

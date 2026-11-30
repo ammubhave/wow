@@ -18,6 +18,7 @@ import {cn} from "tailwind-variants";
 import {useLocalStorage} from "usehooks-ts";
 
 import {RelativeTime} from "@/components/activity-log";
+import {DecryptedText} from "@/components/decrypted-text";
 import {IconButton} from "@/components/icon-button";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {track} from "@/lib/analytics";
@@ -37,7 +38,7 @@ import type {
 } from "@/server/notifications";
 
 import {usePush, useInstallPrompt} from "./push";
-import {useHiddenSince, useTitlePrefix} from "./tab-title";
+import {useFaviconDot, useHiddenSince, useTitlePrefix} from "./tab-title";
 
 const toastDismissBroadcastChannel =
   typeof window !== "undefined" ? new BroadcastChannel("sonner-dismiss") : null;
@@ -250,6 +251,32 @@ export function NotificationsWebSocket({
     return solved ? round.name : null;
   };
 
+  /**
+   * The team's solve count, if this solve brings it to a milestone (10, 25, 50, then every 50) it
+   * hasn't celebrated in this browser yet.
+   */
+  const reachesMilestone = (puzzleId: string) => {
+    const wire = queryClient.getQueryData(workspaceQueryOptions(workspaceSlug).queryKey);
+    if (!wire) return null;
+    const solved = new Set(
+      wire.rounds
+        .flatMap(r => r.puzzles)
+        .filter(p => p.status === "solved" || p.status === "backsolved")
+        .map(p => p.id)
+    );
+    solved.add(puzzleId);
+    const count = solved.size;
+    if (!(count === 10 || count === 25 || (count >= 50 && count % 50 === 0))) return null;
+    const key = `wow:milestone:${workspaceSlug}:${count}`;
+    try {
+      if (localStorage.getItem(key)) return null;
+      localStorage.setItem(key, "1");
+    } catch {
+      // No storage (private window): celebrate anyway.
+    }
+    return count;
+  };
+
   const open = (notification: WorkspaceNotification) => {
     if (notification.type === "announcement") return;
     track("notification_clicked", {type: notification.type, from: "popup"});
@@ -335,14 +362,29 @@ export function NotificationsWebSocket({
       if (message.type === "solved") {
         const {puzzleId} = message;
         const finishedRound = finishesRound(puzzleId);
+        const milestone = reachesMilestone(puzzleId);
         // The toast must still show if the (lazily loaded) confetti fails.
-        await celebrate(message.isMeta ? "meta" : finishedRound ? "round" : "puzzle").catch(
-          () => {}
+        await celebrate(
+          message.isMeta ? "meta" : finishedRound || milestone ? "round" : "puzzle"
+        ).catch(() => {});
+        // The answer decrypts into place, as it does on the board.
+        const answer = body && (
+          <DecryptedText
+            text={body}
+            speed={35}
+            className="font-mono"
+            encryptedClassName="text-accent"
+          />
         );
         toast.success(title, {
-          description: finishedRound
-            ? `${body ? `${body}. ` : ""}That finishes ${finishedRound}!`
-            : body || undefined,
+          description: finishedRound ? (
+            <>
+              {answer}
+              {answer && ". "}That finishes {finishedRound}!
+            </>
+          ) : (
+            answer || undefined
+          ),
           action:
             me && mightHaveHelped(puzzleId)
               ? {
@@ -352,6 +394,11 @@ export function NotificationsWebSocket({
                 }
               : undefined,
         });
+        if (milestone) {
+          toast(`${milestone} solves! 🎉`, {
+            description: `That's ${milestone} puzzles down for the team. Keep going!`,
+          });
+        }
       } else if (message.type === "announcement") {
         toast.info(title, {
           description: body,
@@ -465,6 +512,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
       : notifications.find(
           n => n.type === "solved" && n.timestamp > hiddenSince && n.by?.id !== me
         );
+  useFaviconDot(unread > 0);
   useTitlePrefix(
     (unread > 0 ? `(${unread > 99 ? "99+" : unread}) ` : "") +
       (solvedAway?.type === "solved" ? `✓ ${solvedAway.puzzleName} solved · ` : "")

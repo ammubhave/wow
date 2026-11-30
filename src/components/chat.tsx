@@ -162,6 +162,18 @@ function useIsOffline(readyState: ReadyState) {
   return isOffline;
 }
 
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+const EMOJI_ONLY =
+  /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200d|\ufe0f|\u20e3|\s)+$/u;
+
+/** A message of just a few emoji (no text), which shows big. */
+function isEmojiOnly(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed || !EMOJI_ONLY.test(trimmed) || !EMOJI.test(trimmed)) return false;
+  const emoji = [...new Intl.Segmenter().segment(trimmed)].filter(s => s.segment.trim()).length;
+  return emoji <= 5;
+}
+
 /** Someone who can be @mentioned (a workspace member). */
 type Member = {id: string; name: string; email: string; image: string | null};
 
@@ -604,6 +616,16 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                       isFirstInGroup ? "mt-2 pt-1 pb-0.5" : "py-0.5",
                       message.timestamp > mountedAt && ARRIVE_FROM_BOTTOM
                     )}>
+                    {/* A message mentioning you, arriving while you're here, glows a moment. */}
+                    {message.timestamp > mountedAt &&
+                      me !== undefined &&
+                      message.userId !== me &&
+                      message.text.includes(`(#mention-${me})`) && (
+                        <span
+                          aria-hidden
+                          className="animate-mention-glow bg-accent/20 pointer-events-none absolute inset-0 rounded-md"
+                        />
+                      )}
                     <ChatMessage.Avatar
                       show={isFirstInGroup}
                       alt={message.name}
@@ -646,6 +668,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                           />
                         ) : message.name === EGGO ? (
                           <EggoText text={message.text} />
+                        ) : isEmojiOnly(message.text) ? (
+                          // Just an emoji or few, sent big (as in most chat apps).
+                          <p className="text-4xl leading-tight">{message.text}</p>
                         ) : (
                           message.text && <LazyMarkdown>{message.text}</LazyMarkdown>
                         )}

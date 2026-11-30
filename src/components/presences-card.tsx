@@ -1,5 +1,6 @@
 import {HoverCard} from "@heroui-pro/react";
 import {Avatar, Chip} from "@heroui/react";
+import NumberFlow from "@number-flow/react";
 import {useState} from "react";
 
 import {usePresences} from "@/features/presences/presences";
@@ -20,7 +21,10 @@ export function PresencesCard({id}: {id: string}) {
           <svg viewBox="0 0 6 6" aria-hidden="true" className="size-1.5 shrink-0 fill-current">
             <circle r={3} cx={3} cy={3} />
           </svg>
-          <Chip.Label>{presences.length} Online</Chip.Label>
+          {/* Rolls to the new count as people come and go. */}
+          <Chip.Label>
+            <NumberFlow value={presences.length} /> Online
+          </Chip.Label>
         </Chip>
       </HoverCard.Trigger>
       <HoverCard.Content className="flex w-fit flex-col gap-1 text-sm font-normal">
