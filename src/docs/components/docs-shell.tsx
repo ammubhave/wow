@@ -207,7 +207,10 @@ export function DocsShell({base, slug}: {base: string; slug: string}) {
         target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "");
       if (
         (event.key === "/" && !isTyping) ||
-        (isPublic && event.key === "k" && (event.metaKey || event.ctrlKey))
+        // ⌘K by the key's place as well as its letter (Caps Lock, or a layout like Arabic's).
+        (isPublic &&
+          (event.code === "KeyK" || event.key.toLowerCase() === "k") &&
+          (event.metaKey || event.ctrlKey))
       ) {
         event.preventDefault();
         setIsSearchOpen(true);

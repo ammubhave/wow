@@ -6,7 +6,7 @@
  */
 
 import {DurableObject, env, waitUntil} from "cloudflare:workers";
-import {and, desc, eq, gte, lt, or} from "drizzle-orm";
+import {and, desc, eq, gte, inArray, lt, lte, or, sql as sqlExpression} from "drizzle-orm";
 import {z} from "zod";
 
 import {db} from "@/lib/db";
@@ -165,8 +165,53 @@ const ACTIVITY_LOG_OVERLAP_MS = 10_000;
 // The room state carries only the newest activity entries (the footer shows the latest); the
 // activity page pages through older ones (`workspaces.activityLog`).
 const RECENT_ACTIVITY_LOG_ENTRIES = 50;
-/** Guesses sent with the room state: the queue and recent history (older ones aren't needed). */
-const RECENT_GUESSES = 300;
+/**
+ * Guesses sent with the room state besides the queue (all of it): each puzzle's newest ones (older
+ * ones aren't needed). Per puzzle, so a busy puzzle doesn't push every other puzzle's out.
+ */
+const RECENT_GUESSES_PER_PUZZLE = 50;
+
+/**
+ * The guess queue (every guess queued or submitted) and each puzzle's recent history, newest
+ * first, with who queued each.
+ */
+export function getWorkspaceGuesses(workspaceId: string) {
+  const ranked = db.$with("ranked").as(
+    db
+      .select({
+        id: schema.puzzleGuess.id,
+        rank: sqlExpression<number>`row_number() over (partition by ${schema.puzzleGuess.puzzleId} order by ${schema.puzzleGuess.createdAt} desc, ${schema.puzzleGuess.id} desc)`.as(
+          "rank"
+        ),
+      })
+      .from(schema.puzzleGuess)
+      .where(eq(schema.puzzleGuess.workspaceId, workspaceId))
+  );
+  return db
+    .with(ranked)
+    .select({
+      id: schema.puzzleGuess.id,
+      puzzleId: schema.puzzleGuess.puzzleId,
+      answer: schema.puzzleGuess.answer,
+      status: schema.puzzleGuess.status,
+      response: schema.puzzleGuess.response,
+      retryAt: schema.puzzleGuess.retryAt,
+      createdAt: schema.puzzleGuess.createdAt,
+      updatedAt: schema.puzzleGuess.updatedAt,
+      createdBy: schema.puzzleGuess.createdBy,
+      createdByName: schema.user.name,
+    })
+    .from(schema.puzzleGuess)
+    .innerJoin(ranked, eq(ranked.id, schema.puzzleGuess.id))
+    .innerJoin(schema.user, eq(schema.user.id, schema.puzzleGuess.createdBy))
+    .where(
+      or(
+        inArray(schema.puzzleGuess.status, ["queued", "submitted"]),
+        lte(ranked.rank, RECENT_GUESSES_PER_PUZZLE)
+      )
+    )
+    .orderBy(desc(schema.puzzleGuess.createdAt), desc(schema.puzzleGuess.id));
+}
 
 /// Position in the activity log, newest first: an entry's createdAt and id (ties broken by id).
 export type ActivityLogCursor = {createdAt: number; id: string};
@@ -238,25 +283,7 @@ async function getWorkspace(workspaceId: string, previousActivityLog?: ActivityL
     }),
     // Cold: just the newest entries. Warm: only what's new since the newest cached one.
     getActivityLogEntries(workspaceId, since ? {since} : {limit: RECENT_ACTIVITY_LOG_ENTRIES}),
-    // The guess queue and recent history (newest first), with who queued each.
-    db
-      .select({
-        id: schema.puzzleGuess.id,
-        puzzleId: schema.puzzleGuess.puzzleId,
-        answer: schema.puzzleGuess.answer,
-        status: schema.puzzleGuess.status,
-        response: schema.puzzleGuess.response,
-        retryAt: schema.puzzleGuess.retryAt,
-        createdAt: schema.puzzleGuess.createdAt,
-        updatedAt: schema.puzzleGuess.updatedAt,
-        createdBy: schema.puzzleGuess.createdBy,
-        createdByName: schema.user.name,
-      })
-      .from(schema.puzzleGuess)
-      .innerJoin(schema.user, eq(schema.user.id, schema.puzzleGuess.createdBy))
-      .where(eq(schema.puzzleGuess.workspaceId, workspaceId))
-      .orderBy(desc(schema.puzzleGuess.createdAt))
-      .limit(RECENT_GUESSES),
+    getWorkspaceGuesses(workspaceId),
   ]);
   if (!workspace) throw new Error(`Workspace ${workspaceId} not found`);
 

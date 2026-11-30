@@ -28,7 +28,7 @@ import {IconButton} from "@/components/icon-button";
 import {HelpLink} from "@/docs/components/help-link";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
-import {joinAnswers, normalizeAnswer, splitAnswers} from "@/lib/answers";
+import {normalizeAnswer} from "@/lib/answers";
 import {displayUser} from "@/lib/deleted-user";
 import {endSide} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
@@ -111,22 +111,9 @@ function useGuessActions(workspaceSlug: string) {
     const puzzle = workspace.rounds.flatMap(r => r.puzzles).find(p => p.id === guess.puzzleId);
     set(guess, {status: "correct", retryAt: null});
     if (!puzzle) return;
-    // One answer: this is it. Several: add it to those found so far (once).
-    const found = splitAnswers(puzzle.answer);
-    const answers =
-      puzzle.answerCount <= 1
-        ? [guess.answer]
-        : found.some(a => normalizeAnswer(a) === normalizeAnswer(guess.answer))
-          ? found
-          : [...found, guess.answer];
-    const isComplete = answers.length >= puzzle.answerCount;
-    const isSolved = puzzle.status === "solved" || puzzle.status === "backsolved";
-    updatePuzzle({
-      workspaceSlug,
-      id: puzzle.id,
-      answer: joinAnswers(answers),
-      ...(isComplete && !isSolved ? {status: "solved"} : {}),
-    });
+    // The server adds it to the puzzle's answers as they are then (and marks it solved once all
+    // are in), so two correct answers called in at once both stay.
+    updatePuzzle({workspaceSlug, id: puzzle.id, addAnswer: guess.answer});
   };
   return {set, markCorrect};
 }

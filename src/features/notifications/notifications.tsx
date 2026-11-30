@@ -289,6 +289,8 @@ export function NotificationsWebSocket({
     // Shared with the bell, which sends read updates on it.
     share: true,
     shouldReconnect: () => true,
+    // Notices a dead connection (a laptop that slept) and reconnects (the room answers pings).
+    keepAlive: true,
     filter: () => false,
     onMessage: async event => {
       let message: NotificationMessage;
@@ -503,6 +505,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
   const {sendJsonMessage} = useWebSocket(`/api/notification/${workspaceSlug}`, {
     share: true,
     shouldReconnect: () => true,
+    keepAlive: true,
     filter: () => false,
     // A request for older ones made before a reconnect is never answered: forget it, so the list
     // can ask again (and doesn't spin forever).

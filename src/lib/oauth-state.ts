@@ -24,3 +24,14 @@ export function isOAuthStateFromThisBrowser(request: Request, nonce: string | un
     .find(part => part.startsWith(`${OAUTH_STATE_COOKIE}=`));
   return cookie?.slice(OAUTH_STATE_COOKIE.length + 1) === nonce;
 }
+
+/**
+ * Where the callback sends the owner back after a failure: `path` (same-origin, from
+ * safeRedirectPath) with `error_message` added to its query for the page to show. Keeps a query
+ * `path` already has.
+ */
+export function redirectWithError(path: string, message: string) {
+  const target = new URL(path, "http://localhost");
+  target.searchParams.set("error_message", message);
+  return `${target.pathname}${target.search}${target.hash}`;
+}

@@ -9,6 +9,7 @@ import {CardFormSkeleton} from "@/components/page-skeletons";
 import PixelBlast from "@/components/pixel-blast";
 import {forgetPushOnSignOut} from "@/features/notifications/push";
 import {authClient} from "@/lib/auth-client";
+import {clearChatOutboxes} from "@/lib/chat-outbox";
 import {errorMessage} from "@/lib/errors";
 import {orpc} from "@/lib/orpc";
 import {workspaceMembershipChanged} from "@/lib/workspace-membership";
@@ -147,6 +148,7 @@ function RouteComponent() {
               // Nothing of this account's (this invite's preview included) may show to whoever
               // signs in next.
               .then(() => queryClient.clear())
+              .then(clearChatOutboxes)
           }>
           {m.pub_invite_switch_account()}
         </Button>

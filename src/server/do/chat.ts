@@ -4,8 +4,10 @@ import {Hono} from "hono";
 import {v7 as uuidv7} from "uuid";
 import {z} from "zod";
 
+import {CHAT_TEXT_MAX_LENGTH, mentionsHere} from "@/lib/chat-text";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {HEARTBEAT_PING, HEARTBEAT_PONG} from "@/lib/socket-heartbeat";
 import {authMiddleware} from "@/server/auth";
 import {type HonoEnv} from "@/server/context";
 import {closeRemoved, openSockets} from "@/server/do/sockets";
@@ -20,7 +22,7 @@ const chatRoomSentMessageSchema = z.union([
   z
     .object({
       type: z.literal("send"),
-      text: z.string().max(4000),
+      text: z.string().max(CHAT_TEXT_MAX_LENGTH),
       images: imageIdSchema.array().max(10).optional(),
       // The sender's own id for this message (see ChatMessage.nonce).
       nonce: z.string().max(64).optional(),
@@ -35,7 +37,11 @@ const chatRoomSentMessageSchema = z.union([
     reaction: z.string().min(1).max(40),
   }),
   // Only the sender may edit or delete a message.
-  z.object({type: z.literal("edit"), messageId: z.string(), text: z.string().min(1).max(4000)}),
+  z.object({
+    type: z.literal("edit"),
+    messageId: z.string(),
+    text: z.string().min(1).max(CHAT_TEXT_MAX_LENGTH),
+  }),
   z.object({type: z.literal("delete"), messageId: z.string()}),
   // Anyone in the puzzle may pin or unpin.
   z.object({type: z.literal("pin"), messageId: z.string(), pinned: z.boolean()}),
@@ -88,7 +94,35 @@ export type ChatRoomReceivedMessage =
   // `isNew`: just sent (otherwise an existing message changed: reacted to, edited, pinned, …).
   | {type: "message"; message: ChatMessage; isNew?: boolean}
   // Someone else is typing (repeated while they are; it lapses when they stop).
-  | {type: "typing"; userId: string; name: string};
+  | {type: "typing"; userId: string; name: string}
+  // Your message (by its nonce) or edit (by its id) was refused, and trying again won't help.
+  | {type: "refused"; nonce?: string; messageId?: string; reason: ChatRefusal};
+
+/**
+ * Why the room refused a message: too long, the workspace is archived (read-only), or otherwise
+ * not a message it can take (a bad image id, say).
+ */
+export type ChatRefusal = "tooLong" | "readOnly" | "invalid";
+
+/** What a refused message was (for telling its sender), from its raw JSON. */
+function refusalOf(raw: unknown): {nonce?: string; messageId?: string; reason: ChatRefusal} | null {
+  const parsed = z
+    .object({
+      type: z.enum(["send", "edit"]),
+      text: z.unknown(),
+      nonce: z.string().max(64).optional(),
+      messageId: z.string().max(64).optional(),
+    })
+    .safeParse(raw);
+  if (!parsed.success) return null;
+  const {type, text, nonce, messageId} = parsed.data;
+  // Only a message the sender can tell apart: a send by its nonce, an edit by its message.
+  const which = type === "send" ? (nonce === undefined ? null : {nonce}) : messageId && {messageId};
+  if (!which) return null;
+  const reason =
+    typeof text === "string" && text.length > CHAT_TEXT_MAX_LENGTH ? "tooLong" : "invalid";
+  return {...which, reason};
+}
 
 /**
  * A message per row, as JSON; `pinned_at` (its `pinned.at`) lists the pinned ones in the order
@@ -132,9 +166,6 @@ export const TEAM_CHAT_WORKSPACE_HEADER = "x-wow-team-chat-workspace";
 const mentionedIn = (text: string) =>
   new Set([...text.matchAll(MENTION_PATTERN)].map(match => match[2]!));
 
-/** Whether a message says "@here" (a word of its own, any case). */
-const mentionsHere = (text: string) => /(^|[^\w@])@here\b/i.test(text);
-
 /** The fastest one socket's "typing" pings are relayed (the page sends one every 3s). */
 const TYPING_MIN_INTERVAL_MS = 1500;
 
@@ -160,6 +191,8 @@ export class ChatRoom extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // Clients ping to keep their socket alive (see HEARTBEAT_PING): answered without waking.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
   }
@@ -280,17 +313,33 @@ export class ChatRoom extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, message: string) {
     const attachment = getAttachment(ws);
-    let m: ChatRoomSentMessage;
+    let raw: unknown;
     try {
-      m = chatRoomSentMessageSchema.parse(JSON.parse(message));
+      raw = JSON.parse(message);
     } catch {
       return; // Ignore malformed messages instead of throwing in the DO.
     }
+    const parsed = chatRoomSentMessageSchema.safeParse(raw);
+    if (!parsed.success) {
+      // A message or edit it can't take: tell the sender, whose browser would otherwise show it
+      // as sending forever (and send it again on every reconnect).
+      const refusal = refusalOf(raw);
+      if (refusal) send(ws, {type: "refused", ...refusal});
+      return;
+    }
+    const m = parsed.data;
     if (m.type === "history") {
       send(ws, {type: "history", ...this.page(m.before)});
       return;
     }
-    if (attachment.readOnly) return;
+    if (attachment.readOnly) {
+      if (m.type === "send" && m.nonce !== undefined) {
+        send(ws, {type: "refused", nonce: m.nonce, reason: "readOnly"});
+      } else if (m.type === "edit") {
+        send(ws, {type: "refused", messageId: m.messageId, reason: "readOnly"});
+      }
+      return;
+    }
 
     if (m.type === "typing") {
       // A client can't make the room spam everyone: one ping per socket per interval.

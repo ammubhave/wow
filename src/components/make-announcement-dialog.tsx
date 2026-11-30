@@ -47,10 +47,12 @@ export function MakeAccouncementDialog({
             channelId: value.channelId.length > 0 ? value.channelId : null,
           },
           {
-            onSuccess: () => {
+            onSuccess: ({discord}) => {
               form.reset();
               setOpen(false);
-              toast.success(m.ca_announce_sent());
+              // Everyone was notified; only the Discord post didn't go through (don't resend).
+              if (discord === "failed") toast.warning(m.ca_announce_sent_not_discord());
+              else toast.success(m.ca_announce_sent());
             },
           }
         )

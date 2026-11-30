@@ -43,3 +43,47 @@ export function solvedByAnswer(
     ? {status: "solved"}
     : {};
 }
+
+/**
+ * A puzzle's answers once `added` (a guess the hunt said is correct) is in: with one answer, it
+ * replaces it; with several, it joins those found so far, unless it's already among them.
+ */
+export function withAddedAnswer(current: string | null, added: string, answerCount: number) {
+  if (answerCount <= 1) return joinAnswers([added]);
+  const found = splitAnswers(current);
+  const isFound = found.some(a => normalizeAnswer(a) === normalizeAnswer(added));
+  return joinAnswers(isFound ? found : [...found, added]);
+}
+
+/**
+ * A puzzle's answers after someone edited some of its answer boxes, from `before` (what the boxes
+ * showed, by box) to `edits` (what they typed, by box), applied to its `latest` answers: only the
+ * answers they changed or cleared change, and what they typed is added, so an answer a teammate
+ * entered meanwhile isn't wiped out (answers are stored in order, not by box, so a teammate's
+ * answer may well sit where your box was).
+ */
+export function withAnswerEdits(
+  latest: string | null,
+  before: readonly string[],
+  edits: Readonly<Record<number, string>>
+) {
+  const answers = splitAnswers(latest);
+  const indexOf = (answer: string) =>
+    answers.findIndex(a => normalizeAnswer(a) === normalizeAnswer(answer));
+  for (const [box, typed] of Object.entries(edits)) {
+    const was = (before[Number(box)] ?? "").trim();
+    const now = typed.trim();
+    if (was.toUpperCase() === now.toUpperCase()) continue;
+    const at = was ? indexOf(was) : -1;
+    if (now && indexOf(now) !== -1 && indexOf(now) !== at) {
+      // Already there (a teammate typed it too): just drop what this box replaced.
+      if (at !== -1) answers.splice(at, 1);
+    } else if (now) {
+      if (at !== -1) answers[at] = now;
+      else answers.push(now);
+    } else if (at !== -1) {
+      answers.splice(at, 1);
+    }
+  }
+  return joinAnswers(answers);
+}

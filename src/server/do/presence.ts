@@ -3,6 +3,7 @@ import {Hono} from "hono";
 import {z} from "zod";
 
 import {type PresenceStatus, presenceStatusSchema} from "@/lib/presence-status";
+import {HEARTBEAT_PING, HEARTBEAT_PONG} from "@/lib/socket-heartbeat";
 import {authMiddleware} from "@/server/auth";
 import {HonoEnv} from "@/server/context";
 import {closeRemoved, openSockets} from "@/server/do/sockets";
@@ -51,6 +52,17 @@ function sameSpot(data: Attachment | null, userId: string, location: string) {
   return data?.user.id === userId && data.location === location;
 }
 
+/**
+ * A socket whose browser hasn't pinged for this long is taken to be gone (closed laptop, lost
+ * network): it's cut off, so its person stops showing as here. Generous, as background tabs ping
+ * late; if the browser is in fact still there, it reconnects.
+ */
+const STALE_SOCKET_MS = 1000 * 60 * 3;
+/** How often the room checks for those while anyone is connected. */
+const STALE_CHECK_MS = 1000 * 60;
+/** The close code for a socket cut off as stale (as in WorkspaceRoom). */
+const STALE_CLOSE_CODE = 4408;
+
 /** Serialized once, however many sockets it goes to. */
 function send(sockets: WebSocket[], message: PresenceMessage) {
   if (sockets.length === 0) return;
@@ -59,6 +71,13 @@ function send(sockets: WebSocket[], message: PresenceMessage) {
 }
 
 export class PresenceRoom extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Clients ping to keep their socket alive (see HEARTBEAT_PING): answered without waking the
+    // room, which instead checks when each socket last pinged (see `alarm`).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
+  }
+
   async fetch(request: Request) {
     const app = new Hono<HonoEnv>();
     app.use(authMiddleware);
@@ -86,6 +105,7 @@ export class PresenceRoom extends DurableObject<Env> {
       if (!alreadyThere) {
         send(others, {type: "join", location, user});
       }
+      await this.scheduleStaleCheck();
       return new Response(null, {status: 101, webSocket: client});
     });
     return await app.fetch(request, this.env);
@@ -134,6 +154,33 @@ export class PresenceRoom extends DurableObject<Env> {
     // Still there in another tab: nothing changed for anyone.
     if (others.some(other => sameSpot(attachment(other), left.user.id, left.location))) return;
     send(others, {type: "leave", location: left.location, userId: left.user.id});
+  }
+
+  /** While anyone is connected, checks now and then for sockets that stopped pinging. */
+  async scheduleStaleCheck() {
+    const {storage} = this.ctx;
+    if ((await storage.getAlarm()) === null) await storage.setAlarm(Date.now() + STALE_CHECK_MS);
+  }
+
+  /**
+   * Cuts off sockets that stopped pinging, so their people leave. A socket that drops without a
+   * goodbye otherwise stays (and shows its person as here) until the runtime notices, which can
+   * take a long time. Ones that never pinged (a client from before heartbeats) are left alone.
+   */
+  async alarm() {
+    const now = Date.now();
+    for (const ws of openSockets(this.ctx)) {
+      const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws);
+      if (!pinged || now - pinged.getTime() <= STALE_SOCKET_MS) continue;
+      // Leaves now: a dead browser never answers the close, so webSocketClose may not come.
+      this.depart(ws);
+      try {
+        ws.close(STALE_CLOSE_CODE, "No heartbeat");
+      } catch {
+        // Already closed.
+      }
+    }
+    if (openSockets(this.ctx).length > 0) await this.ctx.storage.setAlarm(now + STALE_CHECK_MS);
   }
 
   /** Cuts off someone no longer in the workspace (see disconnectFromWorkspace). */

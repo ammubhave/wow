@@ -1,11 +1,11 @@
 import {createFileRoute, redirect} from "@tanstack/react-router";
-import {waitUntil} from "cloudflare:workers";
+import {env, waitUntil} from "cloudflare:workers";
 import {and, eq, ne} from "drizzle-orm";
 import {z} from "zod";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import {isOAuthStateFromThisBrowser} from "@/lib/oauth-state";
+import {isOAuthStateFromThisBrowser, redirectWithError} from "@/lib/oauth-state";
 import {m} from "@/paraglide/messages";
 import {invalidateWorkspace} from "@/server/do/workspace";
 import {DiscordService} from "@/server/router/services/discord";
@@ -59,10 +59,9 @@ export const Route = createFileRoute("/api/oauth/discord")({
         // The state is client-controlled too: only an owner may connect an account to a workspace.
         const authz = await authorizeWorkspaceRequest(request, workspaceSlug, {ownerOnly: true});
         if (authz.response) return authz.response;
-        const fail = (message: string) =>
-          redirect({
-            href: `${redirectUrl}?${new URLSearchParams({error_message: message}).toString()}`,
-          });
+        const fail = (message: string) => redirect({href: redirectWithError(redirectUrl, message)});
+        // An archived workspace is read-only: don't link a server to it.
+        if (authz.workspace.archivedAt !== null) return fail(m.core_server_archived_read_only());
         if (url.searchParams.get("error")) {
           let errorMessage = url.searchParams.get("error")!;
           if (errorMessage === "access_denied") {
@@ -108,6 +107,12 @@ export const Route = createFileRoute("/api/oauth/discord")({
           .where(eq(schema.organization.id, authz.workspace.id));
 
         await invalidateWorkspace(authz.workspace.id);
+        // Reconnected to a different server: the old one is unlinked now, so delete WOW's channels
+        // there, as disconnecting does (the workflow stops if that server is linked again).
+        const oldGuildId = authz.workspace.discordGuildId;
+        if (oldGuildId && oldGuildId !== guildId) {
+          await env.DISCORD_DISCONNECT_WORKFLOW.create({params: {guildId: oldGuildId}});
+        }
         waitUntil(new DiscordService().sync(authz.workspace.id));
         return redirect({href: redirectUrl});
       },

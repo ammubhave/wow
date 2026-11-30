@@ -130,6 +130,37 @@ describe("notifications", () => {
     tab.close();
   });
 
+  it("keeps newer notifications read when marking all read up to an older one", async () => {
+    const {workspaceId, stub, connect} = room();
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => (now += 1000));
+    await stub.broadcast(workspaceId, mention(["ada"], "one"));
+    await stub.broadcast(workspaceId, mention(["ada"], "two"));
+    await stub.broadcast(workspaceId, mention(["ada"], "three"));
+    const tab = await connect("ada");
+    const [three, two, one] = (await tab.next<History>(m => m.type === "history")).notifications;
+    await tab.next<ReadState>(m => m.type === "readState");
+
+    tab.send({type: "read", ids: [three!.id]});
+    expect(await tab.next<ReadState>(m => m.type === "readState")).toMatchObject({
+      seenAt: 0,
+      readIds: [three!.id],
+    });
+    // Up to "one": "two" is still unread, and "three" stays read.
+    tab.send({type: "readAll", upTo: one!.id});
+    expect(await tab.next<ReadState>(m => m.type === "readState")).toMatchObject({
+      seenAt: one!.timestamp,
+      readIds: [three!.id],
+    });
+    // Reading "two" leaves nothing unread: all of it folds into seenAt.
+    tab.send({type: "read", ids: [two!.id]});
+    expect(await tab.next<ReadState>(m => m.type === "readState")).toMatchObject({
+      seenAt: three!.timestamp,
+      readIds: [],
+    });
+    tab.close();
+  });
+
   it("refuses a connection that doesn't say whose it is", async () => {
     const {stub} = room();
     const response = await stub.fetch("https://wow.test/", {headers: {Upgrade: "websocket"}});

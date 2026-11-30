@@ -3,6 +3,7 @@ import {v7 as uuidv7} from "uuid";
 
 import {closeRemoved, openSockets} from "@/server/do/sockets";
 import {
+  compactReadState,
   NOTIFICATION_PING,
   NOTIFICATION_PONG,
   type NewNotification,
@@ -35,8 +36,11 @@ const FOR_USER = `(to_user_ids IS NULL OR EXISTS (SELECT 1 FROM json_each(to_use
 const KEEP = 5000;
 /** How many a newly connected socket gets, and how many each "older" page has. */
 const PAGE = 100;
-/** Bounded: only the newest individually-read ids are worth remembering. */
-const READ_IDS = 200;
+/**
+ * Bounded, as a last resort: only ids newer than something still unread are kept (see
+ * compactReadState), and only of notifications still kept, so this is rarely reached.
+ */
+const READ_IDS = KEEP;
 
 /** Header the API route uses to tell the room whose socket this is (set server-side only). */
 export const NOTIFICATION_USER_HEADER = "x-wow-user-id";
@@ -129,20 +133,21 @@ export class NotificationRoom extends DurableObject<Env> {
       return;
     }
     const current = this.readState(attachment.userId);
-    let next: ReadState;
+    let seenAt = current.seenAt;
+    let readIds = current.readIds;
     if (update.type === "readAll") {
       // Up to the newest notification they saw (by the room's clock, not the browser's), or
-      // the newest of all.
+      // the newest of all. Ones after it they'd already opened stay read.
       const newest = (
         update.upTo === undefined
           ? this.sql.exec<{at: number}>("SELECT at FROM notification ORDER BY id DESC LIMIT 1")
           : this.sql.exec<{at: number}>("SELECT at FROM notification WHERE id = ?", update.upTo)
       ).toArray()[0];
-      next = {seenAt: Math.max(current.seenAt, newest?.at ?? current.seenAt), readIds: []};
+      seenAt = Math.max(seenAt, newest?.at ?? seenAt);
     } else {
-      const readIds = [...new Set([...current.readIds, ...update.ids])].slice(-READ_IDS);
-      next = {seenAt: current.seenAt, readIds};
+      readIds = [...new Set([...readIds, ...update.ids])];
     }
+    const next = this.compactReadState(attachment.userId, seenAt, readIds);
     this.saveReadState(attachment.userId, next);
     // Every one of this person's tabs and devices updates.
     const payload = JSON.stringify({type: "readState", ...next} satisfies NotificationMessage);
@@ -195,6 +200,37 @@ export class NotificationRoom extends DurableObject<Env> {
       notification.timestamp,
       "toUserIds" in notification ? JSON.stringify(notification.toUserIds) : null,
       JSON.stringify(notification)
+    );
+  }
+
+  /** `userId`'s read state, kept small (see compactReadState). */
+  compactReadState(userId: string, seenAt: number, readIds: string[]): ReadState {
+    const ids = JSON.stringify(readIds);
+    const read = this.sql
+      .exec<{id: string; at: number}>(
+        "SELECT id, at FROM notification WHERE id IN (SELECT value FROM json_each(?))",
+        ids
+      )
+      .toArray();
+    // Their own solves never show as unread (see the bell), so they don't hold `seenAt` back.
+    const oldestUnread = this.sql
+      .exec<{at: number | null}>(
+        `SELECT MIN(at) AS at FROM notification
+         WHERE at > ? AND ${FOR_USER}
+           AND id NOT IN (SELECT value FROM json_each(?))
+           AND NOT (json_extract(data, '$.type') = 'solved'
+                    AND json_extract(data, '$.by.id') IS ?)`,
+        seenAt,
+        userId,
+        ids,
+        userId
+      )
+      .toArray()[0]?.at;
+    return compactReadState(
+      seenAt,
+      read.map(({id, at}) => ({id, at})),
+      oldestUnread ?? undefined,
+      READ_IDS
     );
   }
 

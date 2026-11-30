@@ -75,11 +75,13 @@ import {UserPresenceAvatars} from "@/components/user-hover-card";
 import {usePresences} from "@/features/presences/presences";
 import {VoiceRoomBadge} from "@/features/voice/voice-ui";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
+import {oauthErrorSearch, useOAuthErrorToast} from "@/hooks/use-oauth-error-toast";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
 import {formatAnswers, parseTypedAnswers, solvedByAnswer, splitAnswers} from "@/lib/answers";
 import {useMountedAt} from "@/lib/arrivals";
 import {isWithin as feedsInto} from "@/lib/board-order";
+import {isComposing} from "@/lib/ime";
 import {orpc} from "@/lib/orpc";
 import {
   getColorClassNamesForPuzzleImportances,
@@ -99,6 +101,8 @@ import {WorkspaceRoomState} from "@/server/do/workspace";
 import type {RouterInputs} from "@/server/router";
 
 export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/")({
+  // The setup checklist's Google and Discord callbacks send the owner back here, with any error.
+  validateSearch: oauthErrorSearch,
   component: RouteComponent,
   // Its data comes with the workspace (the layout's loader); this covers its code loading.
   pendingComponent: BoardSkeleton,
@@ -608,6 +612,7 @@ function AnswerInput({
         onChange={e => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={e => {
+          if (isComposing(e)) return;
           if (e.key === "Enter") e.currentTarget.blur();
           else if (e.key === "Escape") setDraft(null);
         }}
@@ -1172,6 +1177,11 @@ const FILTER_TOGGLE =
 
 function RouteComponent() {
   const {workspaceSlug} = Route.useParams();
+  const {error_message: oauthError} = Route.useSearch();
+  const navigate = Route.useNavigate();
+  useOAuthErrorToast(oauthError, () =>
+    navigate({search: prev => ({...prev, error_message: undefined}), replace: true})
+  );
   return (
     <BoardDialogs workspaceSlug={workspaceSlug}>
       <BlackboardPage />
@@ -1268,7 +1278,11 @@ function BlackboardPage() {
         target !== null &&
         (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
       const isFind =
-        e.key.toLowerCase() === "f" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+        // By the key's place as well as its letter, for layouts (like Arabic's) where it isn't "f".
+        (e.code === "KeyF" || e.key.toLowerCase() === "f") &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.shiftKey;
       if (
         (e.key === "/" && !isTyping && !e.metaKey && !e.ctrlKey && !e.altKey) ||
         (isFind && target !== searchInputRef.current)

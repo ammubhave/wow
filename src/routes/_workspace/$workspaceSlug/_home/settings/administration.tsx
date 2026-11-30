@@ -11,6 +11,7 @@ import {useAppForm} from "@/components/form";
 import {AdministrationSkeleton} from "@/components/page-skeletons";
 import {SpreadsheetChoice, VoiceChoice} from "@/components/workspace-tools";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
+import {oauthErrorSearch, useOAuthErrorToast} from "@/hooks/use-oauth-error-toast";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
 import {orpc} from "@/lib/orpc";
@@ -18,12 +19,19 @@ import {workspaceMutations} from "@/lib/workspace-mutations";
 import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/settings/administration")({
+  // Where the Google and Discord callbacks send the owner back, with any error.
+  validateSearch: oauthErrorSearch,
   component: RouteComponent,
   pendingComponent: AdministrationSkeleton,
   head: () => ({meta: [{title: m.ws_admin_head_title()}]}),
 });
 
 function RouteComponent() {
+  const {error_message: oauthError} = Route.useSearch();
+  const navigate = Route.useNavigate();
+  useOAuthErrorToast(oauthError, () =>
+    navigate({search: prev => ({...prev, error_message: undefined}), replace: true})
+  );
   const isOwner = useIsWorkspaceOwner();
   const isReadOnly = useIsReadOnly();
   // Owners can change these, unless the workspace is archived (then only the Archive card works,

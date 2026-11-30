@@ -25,6 +25,7 @@ import React, {useState} from "react";
 import {cn} from "tailwind-variants";
 
 import {IconButton} from "@/components/icon-button";
+import {isComposing} from "@/lib/ime";
 import {m} from "@/paraglide/messages";
 
 const {fieldContext, formContext, useFieldContext, useFormContext} = createFormHookContexts();
@@ -159,7 +160,7 @@ function FormTextField({
           type: "text",
           inputMode: "url",
           onKeyDown: event => {
-            if (event.key === "Enter") addScheme();
+            if (event.key === "Enter" && !isComposing(event)) addScheme();
             props.onKeyDown?.(event);
           },
         })}

@@ -4,7 +4,7 @@ import {z} from "zod";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import {isOAuthStateFromThisBrowser} from "@/lib/oauth-state";
+import {isOAuthStateFromThisBrowser, redirectWithError} from "@/lib/oauth-state";
 import {m} from "@/paraglide/messages";
 import {invalidateWorkspace} from "@/server/do/workspace";
 import {authorizeWorkspaceRequest, safeRedirectPath} from "@/server/workspace-access";
@@ -35,14 +35,15 @@ export const Route = createFileRoute("/api/oauth/google")({
         // The state is client-controlled too: only an owner may connect an account to a workspace.
         const authz = await authorizeWorkspaceRequest(request, workspaceSlug, {ownerOnly: true});
         if (authz.response) return authz.response;
+        const fail = (message: string) => redirect({href: redirectWithError(redirectUrl, message)});
+        // An archived workspace is read-only: don't connect an account to it.
+        if (authz.workspace.archivedAt !== null) return fail(m.core_server_archived_read_only());
         if (url.searchParams.get("error")) {
           let errorMessage = url.searchParams.get("error")!;
           if (errorMessage === "access_denied") {
             errorMessage = m.pub_api_oauth_google_denied();
           }
-          return redirect({
-            href: `${redirectUrl}?${new URLSearchParams({error_message: errorMessage}).toString()}`,
-          });
+          return fail(errorMessage);
         }
         const code = z.string().parse(url.searchParams.get("code"));
         for (const key of Array.from(url.searchParams.keys())) {

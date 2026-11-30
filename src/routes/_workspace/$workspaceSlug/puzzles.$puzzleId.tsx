@@ -24,6 +24,7 @@ import {track} from "@/lib/analytics";
 import type {GoogleFileJob} from "@/lib/db/schema";
 import {errorMessage} from "@/lib/errors";
 import {client} from "@/lib/orpc";
+import {sheetFailureText} from "@/lib/sheet-failure-reason";
 import {usePuzzle} from "@/lib/usePuzzle";
 import {findPuzzle, workspaceQueryOptions} from "@/lib/workspace-mutations";
 import {m} from "@/paraglide/messages";
@@ -310,7 +311,7 @@ function GoogleFileJobPanel({puzzleId, job}: {puzzleId: string; job: GoogleFileJ
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
       <p className="text-sm font-medium">{m.ws_puzzle_google_sheet_create_failed()}</p>
-      {job.detail && <p className="text-muted max-w-md text-xs">{job.detail}</p>}
+      {job.detail && <p className="text-muted max-w-md text-xs">{sheetFailureText(job.detail)}</p>}
       {!isReadOnly && (
         <Button
           size="sm"

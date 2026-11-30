@@ -40,7 +40,7 @@ import {SwarmDialog} from "@/components/swarm-dialog";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {track} from "@/lib/analytics";
-import {formatAnswers, joinAnswers, solvedByAnswer, splitAnswers} from "@/lib/answers";
+import {formatAnswers, solvedByAnswer, splitAnswers, withAnswerEdits} from "@/lib/answers";
 import {orpc} from "@/lib/orpc";
 import {
   getColorClassNamesForPuzzleImportances,
@@ -332,6 +332,8 @@ export function PuzzleInfoPanel({
                         answerAtFocus.current = field.state.value;
                       }}
                       onKeyDown={e => {
+                        // Not the Enter that picks a word in an input method (Chinese, Japanese, …).
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                         if (e.key === "Enter") e.currentTarget.blur();
                       }}
                     />
@@ -666,11 +668,18 @@ function MultiAnswers({
   const {mutate} = useMutation(workspaceMutations.puzzles.update());
   const found = splitAnswers(puzzle.answer);
   // While you're typing, your drafts; otherwise the puzzle's answers (as teammates change them).
-  const [drafts, setDrafts] = useState<string[] | null>(null);
-  const values = Array.from({length: puzzle.answerCount}, (_, i) => drafts?.[i] ?? found[i] ?? "");
+  // Only the boxes you typed in, and what all the boxes showed when you started: saving changes
+  // just those answers in the latest ones, so a teammate's answer entered meanwhile stays.
+  const [drafts, setDrafts] = useState<{before: string[]; edits: Record<number, string>} | null>(
+    null
+  );
+  const values = Array.from(
+    {length: puzzle.answerCount},
+    (_, i) => drafts?.edits[i] ?? found[i] ?? ""
+  );
   const commit = () => {
     if (drafts === null) return;
-    const answer = joinAnswers(values);
+    const answer = withAnswerEdits(puzzle.answer, drafts.before, drafts.edits);
     setDrafts(null);
     if (answer === (puzzle.answer || null)) return;
     mutate({workspaceSlug, id: puzzle.id, answer: answer ?? "", ...solvedByAnswer(answer, puzzle)});
@@ -689,12 +698,13 @@ function MultiAnswers({
             readOnly={isReadOnly}
             value={value}
             onChange={e => {
-              const next = [...values];
-              next[i] = e.target.value;
-              setDrafts(next);
+              const typed = e.target.value;
+              setDrafts(d => ({before: d?.before ?? values, edits: {...d?.edits, [i]: typed}}));
             }}
             onBlur={commit}
             onKeyDown={e => {
+              // Not the Enter that picks a word in an input method (Chinese, Japanese, …).
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter") e.currentTarget.blur();
             }}
             className="font-mono uppercase placeholder:font-sans placeholder:normal-case"

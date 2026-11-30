@@ -79,7 +79,33 @@ describe("chat history", () => {
     expect(texts(page.messages)).toEqual(Array.from({length: 50}, (_, i) => `#${i + 1}`));
     expect(page.hasMore).toBe(false);
 
-    socket.send({type: "send", text: "hello from the archive"});
+    socket.send({type: "send", text: "hello from the archive", nonce: "n1"});
+    // Refused, by its nonce, so the sender's browser stops sending it.
+    expect(await socket.next(m => m.type === "refused")).toEqual({
+      type: "refused",
+      nonce: "n1",
+      reason: "readOnly",
+    });
+    await expect(socket.next(m => m.type === "message", 500)).rejects.toThrow();
+    socket.close();
+  });
+
+  it("refuses a message or edit that's too long, saying so", async () => {
+    const {stub, ids, url} = await roomWith(1);
+    const socket = await openSocket(stub, url);
+    await socket.next<Snapshot>(m => m.type === "snapshot");
+    socket.send({type: "send", text: "x".repeat(4001), nonce: "long"});
+    expect(await socket.next(m => m.type === "refused")).toEqual({
+      type: "refused",
+      nonce: "long",
+      reason: "tooLong",
+    });
+    socket.send({type: "edit", messageId: ids[0]!, text: "x".repeat(4001)});
+    expect(await socket.next(m => m.type === "refused")).toEqual({
+      type: "refused",
+      messageId: ids[0],
+      reason: "tooLong",
+    });
     await expect(socket.next(m => m.type === "message", 500)).rejects.toThrow();
     socket.close();
   });

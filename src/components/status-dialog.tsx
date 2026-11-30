@@ -15,6 +15,7 @@ import {useState} from "react";
 
 import {IconTooltip} from "@/components/icon-button";
 import {intlLocale} from "@/lib/direction";
+import {isComposing} from "@/lib/ime";
 import {
   CLEAR_AFTER,
   type ClearAfter,
@@ -187,7 +188,7 @@ function StatusForm({
             <Input
               placeholder={m.cn_status_message_placeholder()}
               onKeyDown={event => {
-                if (event.key === "Enter") save();
+                if (event.key === "Enter" && !isComposing(event)) save();
               }}
             />
           </TextField>

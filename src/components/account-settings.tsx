@@ -462,6 +462,7 @@ export function SessionsCard({current}: {current: Session}) {
 /** Permanently deleting the account; the person's past activity stays, as "Deleted user". */
 export function DangerZoneCard() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const providers = useLinkedProviders();
   const hasPassword = providers.data?.has("credential") ?? false;
   const [isOpen, setIsOpen] = useState(false);
@@ -486,6 +487,8 @@ export function DangerZoneCard() {
       }
       toast.success(m.ca_account_deleted());
       await router.navigate({to: "/"});
+      // As on signing out: nothing of the deleted account's may show to whoever uses this tab next.
+      queryClient.clear();
     },
   });
   return (

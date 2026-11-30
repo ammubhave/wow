@@ -79,3 +79,36 @@ describe("moving a meta to another round", () => {
     expect(where(moved)).toMatchObject({meta: "r2/r2/null", feeder: "r1/r1/null"});
   });
 });
+
+describe("moving a puzzle with the edit or move dialog", () => {
+  it("puts it last among its new siblings, as the server does", () => {
+    const placed = board([
+      ["a", "r2", null, false],
+      ["b", "r2", null, false],
+      ["moving", "r1", null, false],
+    ]);
+    placed.rounds[0]!.puzzles[0]!.position = "Zz";
+    placed.rounds[1]!.puzzles[0]!.position = "a0";
+    placed.rounds[1]!.puzzles[1]!.position = "a1";
+    const input = {workspaceSlug: "w", id: "moving", parentPuzzleId: "r2"};
+    const moved = updatePuzzle(placed, input);
+    expect(moved.rounds[1]!.puzzles.map(p => [p.id, p.position])).toEqual([
+      ["a", "a0"],
+      ["b", "a1"],
+      ["moving", "a2"],
+    ]);
+    // Once the server agrees, applying it again changes nothing.
+    expect(updatePuzzle(moved, input)).toEqual(moved);
+  });
+});
+
+describe("a correct guess", () => {
+  it("joins the answers as they are, and solves the puzzle once all are in", () => {
+    const one = board([["p", "r1", null, false]]);
+    Object.assign(one.rounds[0]!.puzzles[0]!, {answer: "TEAMMATE", answerCount: 2, status: null});
+    const input = {workspaceSlug: "w", id: "p", addAnswer: "mine"};
+    const added = updatePuzzle(one, input);
+    expect(added.rounds[0]!.puzzles[0]).toMatchObject({answer: "TEAMMATE\nMINE", status: "solved"});
+    expect(updatePuzzle(added, input)).toEqual(added);
+  });
+});

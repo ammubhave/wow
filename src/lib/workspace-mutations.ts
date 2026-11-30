@@ -26,6 +26,7 @@ import {
 import {toast} from "sonner";
 import {v7 as uuid7} from "uuid";
 
+import {solvedByAnswer, withAddedAnswer} from "@/lib/answers";
 import {feedersUnder, isWithin, placeAmong} from "@/lib/board-order";
 import {client as rpcClient, orpc} from "@/lib/orpc";
 import {applyTagChanges} from "@/lib/tag-changes";
@@ -173,7 +174,7 @@ function defined<T extends object>(value: T) {
 }
 
 export function updatePuzzle(wire: Wire, input: RouterInputs["puzzles"]["update"]): Wire {
-  const {workspaceSlug: _, id, parentPuzzleId, answer, comment, ...fields} = input;
+  const {workspaceSlug: _, id, parentPuzzleId, answer, comment, addAnswer, ...fields} = input;
   const patch: Partial<WirePuzzle> = defined({
     ...fields,
     // Mirror the server's input transforms.
@@ -198,15 +199,40 @@ export function updatePuzzle(wire: Wire, input: RouterInputs["puzzles"]["update"
   if (fields.isMetaPuzzle === false && puzzle.isMetaPuzzle) {
     wire = mapPuzzles(wire, p => (p.parentPuzzleId === id ? {...p, parentPuzzleId: null} : p));
   }
+  // Like the server: a correct guess joins the answers as they are (and may mark it solved).
+  if (addAnswer !== undefined) {
+    const answers = withAddedAnswer(puzzle.answer, addAnswer, puzzle.answerCount);
+    patch.answer = answers;
+    delete patch.status;
+    Object.assign(patch, solvedByAnswer(answers, puzzle));
+  }
   const updated = {...puzzle, ...patch, roundId: roundId ?? puzzle.roundId};
-  return replacePuzzles(
-    wire,
-    new Map([
-      [id, updated],
-      // Not when it stops being a meta: it let go of them above, and they stay put.
-      ...(fields.isMetaPuzzle === false ? [] : feedersMovedTo(wire, id, updated.roundId)),
-    ])
-  );
+  const changed = new Map<string, WirePuzzle>([[id, updated]]);
+  // Like the server: moved to another round or meta, it goes last among its new siblings.
+  const moved =
+    updated.roundId !== puzzle.roundId || updated.parentPuzzleId !== puzzle.parentPuzzleId;
+  if (parentPuzzleId && moved) {
+    const siblings = wire.rounds
+      .flatMap(round => round.puzzles)
+      .filter(p =>
+        updated.parentPuzzleId !== null
+          ? p.parentPuzzleId === updated.parentPuzzleId
+          : p.parentPuzzleId === null &&
+            p.roundId === updated.roundId &&
+            p.isMetaPuzzle === updated.isMetaPuzzle
+      );
+    for (const [siblingId, position] of placeAmong(siblings, id, {end: true})) {
+      const sibling = siblingId === id ? updated : findPuzzle(wire, siblingId);
+      if (sibling) changed.set(siblingId, {...sibling, position});
+    }
+  }
+  // Not when it stops being a meta: it let go of them above, and they stay put.
+  if (fields.isMetaPuzzle !== false) {
+    for (const [feederId, feeder] of feedersMovedTo(wire, id, updated.roundId)) {
+      changed.set(feederId, feeder);
+    }
+  }
+  return replacePuzzles(wire, changed);
 }
 
 function setContributor(wire: Wire, input: RouterInputs["puzzles"]["setContributor"]): Wire {

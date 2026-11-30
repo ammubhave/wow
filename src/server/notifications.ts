@@ -1,6 +1,7 @@
 import {z} from "zod";
 
 import type {DriveShareReason} from "@/lib/drive-share-reason";
+import {HEARTBEAT_PING, HEARTBEAT_PONG} from "@/lib/socket-heartbeat";
 
 /**
  * Workspace notifications: what the bell lists, and what pops up as a toast or desktop notification.
@@ -118,6 +119,38 @@ export type WorkspaceNotification =
 export type ReadState = {seenAt: number; readIds: string[]};
 
 /**
+ * A read state with nothing in `readIds` that `seenAt` already covers, and as few ids as it can:
+ * `seenAt` moves up past the individually read notifications older than everything still unread
+ * (they and everything before them are read). Beyond `cap` ids, the oldest are forgotten, which
+ * shows them unread again: a last resort, as only ids newer than an unread notification are kept.
+ *
+ * `read`: the individually read notifications that still exist, with their times (ones gone from
+ * the room are dropped). `oldestUnreadAt`: when the oldest notification for this person that's
+ * newer than `seenAt` and not among `read` arrived (undefined if there's none).
+ */
+export function compactReadState(
+  seenAt: number,
+  read: {id: string; at: number}[],
+  oldestUnreadAt: number | undefined,
+  cap: number
+): ReadState {
+  const newer = read
+    .filter(entry => entry.at > seenAt)
+    .toSorted((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // Everything before the oldest unread one (or all of it, with none unread) is read.
+  const caughtUp = newer.filter(
+    entry => oldestUnreadAt === undefined || entry.at < oldestUnreadAt
+  ).length;
+  return {
+    seenAt: caughtUp > 0 ? newer[caughtUp - 1]!.at : seenAt,
+    readIds: newer
+      .slice(caughtUp)
+      .slice(-cap)
+      .map(entry => entry.id),
+  };
+}
+
+/**
  * What the server sends: a new notification; the recent history when a socket connects (newest
  * first; `hasMore`: older ones exist, ask with "older"); a page of older ones, as asked; your read
  * state (on connect, and whenever it changes on any of your devices).
@@ -142,10 +175,11 @@ export type NotificationClientMessage = z.infer<typeof notificationClientMessage
 
 /**
  * What a client may send to keep its connection (and, in the Chrome extension, its service worker)
- * alive. The room answers PONG itself, without waking up (setWebSocketAutoResponse).
+ * alive. The room answers PONG itself, without waking up (setWebSocketAutoResponse). The same as
+ * every room's heartbeat, so the app's sockets (`keepAlive`) and the extension's both get answers.
  */
-export const NOTIFICATION_PING = "ping";
-export const NOTIFICATION_PONG = "pong";
+export const NOTIFICATION_PING = HEARTBEAT_PING;
+export const NOTIFICATION_PONG = HEARTBEAT_PONG;
 
 /**
  * The kinds of notification a device can choose to get as Web Push (the bell's settings on that

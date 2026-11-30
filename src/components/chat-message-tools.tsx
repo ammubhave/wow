@@ -12,6 +12,8 @@ import {useEffect, useRef, useState} from "react";
 import {cn} from "tailwind-variants";
 
 import {IconButton} from "@/components/icon-button";
+import {CHAT_TEXT_MAX_LENGTH} from "@/lib/chat-text";
+import {isComposing} from "@/lib/ime";
 import {m} from "@/paraglide/messages";
 import type {ChatMessage as ChatMessageData} from "@/server/do/chat";
 import {MENTION_PATTERN, mentionMarkdown, plainMentions} from "@/server/notifications";
@@ -113,14 +115,21 @@ export function MessageEditor({
     input?.focus();
     input?.setSelectionRange(input.value.length, input.value.length);
   }, []);
-  const save = () => {
+  /** The text as it would be saved: with each original mention whose "@Name" survived the edit. */
+  const restoredText = () => {
     let restored = text.trim();
-    if (!restored) return;
-    // Put back each original mention whose "@Name" survived the edit.
     for (const [, name, userId] of message.text.matchAll(MENTION_PATTERN)) {
-      // A function, so "      restored = restored.replace(`@${name}`, mentionMarkdown(name!, userId!));"-like text in a name is kept as is (not read as a replacement pattern).
+      // A function, so "$&"-like text in a name is kept as is (not read as a replacement pattern).
       restored = restored.replace(`@${name}`, () => mentionMarkdown(name!, userId!));
     }
+    return restored;
+  };
+  // Counted as saved (mentions as their markup), which is what the room limits.
+  const length = restoredText().length;
+  const isTooLong = length > CHAT_TEXT_MAX_LENGTH;
+  const save = () => {
+    const restored = restoredText();
+    if (!restored || isTooLong) return;
     if (restored === message.text) onCancel();
     else onSave(restored);
   };
@@ -132,6 +141,7 @@ export function MessageEditor({
         value={text}
         onChange={event => setText(event.target.value)}
         onKeyDown={event => {
+          if (isComposing(event)) return;
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             event.stopPropagation();
@@ -143,13 +153,18 @@ export function MessageEditor({
         }}
         className="min-h-16 text-sm"
       />
+      {isTooLong && (
+        <p className="text-danger text-xs" role="alert">
+          {m.ca_chat_too_long({length, max: CHAT_TEXT_MAX_LENGTH})}
+        </p>
+      )}
       <p className="text-muted text-xs">
         {m.ca_chat_editor_hint()}
         <span className="ms-2 inline-flex gap-1">
           <Button size="sm" variant="ghost" className="h-6 px-2" onPress={onCancel}>
             {m.ca_common_cancel()}
           </Button>
-          <Button size="sm" className="h-6 px-2" onPress={save}>
+          <Button size="sm" className="h-6 px-2" isDisabled={isTooLong} onPress={save}>
             {m.ca_common_save()}
           </Button>
         </span>

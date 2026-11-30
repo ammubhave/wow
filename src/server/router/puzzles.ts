@@ -4,6 +4,7 @@ import {and, desc, eq, inArray, isNull, notExists, sql} from "drizzle-orm";
 import {v7 as uuid7} from "uuid";
 import {z} from "zod";
 
+import {solvedByAnswer, withAddedAnswer} from "@/lib/answers";
 import {feedersUnder, isWithin, placeAmong, placeSchema} from "@/lib/board-order";
 import {chunks} from "@/lib/chunks";
 import {db} from "@/lib/db";
@@ -43,6 +44,75 @@ const moveToRound = (ids: string[], roundId: string | undefined) =>
     : chunks(ids, 90).map(batch =>
         db.update(schema.puzzle).set({roundId}).where(inArray(schema.puzzle.id, batch))
       );
+
+/**
+ * Positions putting puzzle `moved` last among its siblings at its new place (a meta's feeders, or
+ * the round's metas or unassigned puzzles), like `move` with `{end: true}`.
+ */
+function placeAtEnd(
+  puzzles: {
+    id: string;
+    roundId: string;
+    parentPuzzleId: string | null;
+    isMetaPuzzle: boolean;
+    position: string | null;
+    createdAt: Date;
+  }[],
+  moved: {id: string; roundId: string; parentPuzzleId: string | null; isMetaPuzzle: boolean}
+) {
+  const siblings = puzzles.filter(p =>
+    moved.parentPuzzleId !== null
+      ? p.parentPuzzleId === moved.parentPuzzleId
+      : p.parentPuzzleId === null &&
+        p.roundId === moved.roundId &&
+        p.isMetaPuzzle === moved.isMetaPuzzle
+  );
+  return placeAmong(siblings, moved.id, {end: true});
+}
+
+/**
+ * Adds `added` to a puzzle's answers as they are now (`withAddedAnswer`), and marks it solved once
+ * all are in. The write only happens if its answer and status are still what was read, else it's
+ * read again: a teammate's answer saved in between isn't lost. Null when it changed nothing.
+ */
+async function addAnswer(puzzleId: string, added: string) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    // oxlint-disable-next-line no-await-in-loop -- each try reads what the last one lost to.
+    const before = await db
+      .select({
+        answer: schema.puzzle.answer,
+        status: schema.puzzle.status,
+        answerCount: schema.puzzle.answerCount,
+      })
+      .from(schema.puzzle)
+      .where(eq(schema.puzzle.id, puzzleId))
+      .get();
+    if (!before) throw new ORPCError("NOT_FOUND");
+    const answer = withAddedAnswer(before.answer, added, before.answerCount);
+    const solved = solvedByAnswer(answer, before);
+    const status = "status" in solved ? solved.status : undefined;
+    // Already in (it may still need marking solved, as when all answers already were).
+    if (answer === before.answer && status === undefined) return null;
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    const written = await db
+      .update(schema.puzzle)
+      .set({answer, status})
+      .where(
+        and(
+          eq(schema.puzzle.id, puzzleId),
+          before.answer === null
+            ? isNull(schema.puzzle.answer)
+            : eq(schema.puzzle.answer, before.answer),
+          before.status === null
+            ? isNull(schema.puzzle.status)
+            : eq(schema.puzzle.status, before.status)
+        )
+      )
+      .returning({id: schema.puzzle.id});
+    if (written.length > 0) return {before, answer, status};
+  }
+  throw new ORPCError("CONFLICT");
+}
 
 export const puzzlesRouter = {
   create: procedure
@@ -242,6 +312,11 @@ export const puzzlesRouter = {
         tags: z.array(z.string().max(TAG_MAX)).max(TAGS_MAX).optional(),
         /** How many answers it has (most puzzles: 1). */
         answerCount: z.number().int().min(1).max(20).optional(),
+        /**
+         * A correct guess, added to its answers as they are when this runs (`withAddedAnswer`),
+         * marking it solved once all are in. Takes the place of `answer` and `status`.
+         */
+        addAnswer: z.string().trim().min(1).max(ANSWER_MAX).optional(),
       })
     )
     .use(preauthorize)
@@ -255,6 +330,7 @@ export const puzzlesRouter = {
           status: schema.puzzle.status,
           importance: schema.puzzle.importance,
           roundId: schema.puzzle.roundId,
+          parentPuzzleId: schema.puzzle.parentPuzzleId,
           isMetaPuzzle: schema.puzzle.isMetaPuzzle,
         })
         .from(schema.puzzle)
@@ -266,6 +342,8 @@ export const puzzlesRouter = {
       // `parentPuzzleId` is either a round id (move to that round, unassigned) or a puzzle id
       // (assign to that meta, moving into its round). Both are scoped to the caller's workspace.
       let roundId = undefined;
+      // Its new position, and its new siblings' (when it moves to another round or meta).
+      let positions = new Map<string, string>();
       // Its feeders (and theirs), which move with it to another round.
       let feeders: string[] = [];
       if (input.parentPuzzleId !== undefined && input.parentPuzzleId !== null) {
@@ -289,6 +367,8 @@ export const puzzlesRouter = {
               roundId: schema.puzzle.roundId,
               parentPuzzleId: schema.puzzle.parentPuzzleId,
               isMetaPuzzle: schema.puzzle.isMetaPuzzle,
+              position: schema.puzzle.position,
+              createdAt: schema.puzzle.createdAt,
             })
             .from(schema.puzzle)
             .innerJoin(schema.round, eq(schema.puzzle.roundId, schema.round.id))
@@ -317,6 +397,34 @@ export const puzzlesRouter = {
         // Not when it stops being a meta: then it lets go of them, and they stay put (below).
         if (roundId !== puzzle.roundId && input.isMetaPuzzle !== false) {
           feeders = feedersUnder(workspacePuzzles, puzzle.id);
+        }
+        // Moved somewhere else: last among its new siblings (as `move` with `{end: true}`), not
+        // at its old position there.
+        if (roundId !== puzzle.roundId || input.parentPuzzleId !== puzzle.parentPuzzleId) {
+          positions = placeAtEnd(workspacePuzzles, {
+            id: puzzle.id,
+            roundId,
+            parentPuzzleId: input.parentPuzzleId,
+            isMetaPuzzle: input.isMetaPuzzle ?? puzzle.isMetaPuzzle,
+          });
+        }
+      }
+
+      // A correct guess: added to the answers as they are now, written only if they're still
+      // those (retried otherwise), so two answers called in at once both stay.
+      let answerAdded = false;
+      if (input.addAnswer !== undefined) {
+        const added = await addAnswer(puzzle.id, input.addAnswer);
+        if (added) {
+          answerAdded = true;
+          // As if the client had sent them: the activity log and solve notice below follow.
+          puzzle.answer = added.before.answer;
+          puzzle.status = added.before.status;
+          input.answer = added.answer;
+          input.status = added.status;
+        } else {
+          input.answer = undefined;
+          input.status = undefined;
         }
       }
 
@@ -413,8 +521,9 @@ export const puzzlesRouter = {
             roundId,
             parentPuzzleId: input.parentPuzzleId,
             name: input.name,
-            answer: input.answer,
-            status: input.status,
+            // Already written, with the answer added (above).
+            answer: answerAdded ? undefined : input.answer,
+            status: answerAdded ? undefined : input.status,
             importance: input.importance,
             link: input.link,
             comment: input.comment,
@@ -423,8 +532,16 @@ export const puzzlesRouter = {
             isMetaPuzzle: input.isMetaPuzzle,
             tags: input.tags,
             answerCount: input.answerCount,
+            position: positions.get(puzzle.id),
+            // Set anyway: with only `addAnswer` (written above) there's nothing else to set.
+            updatedAt: new Date(),
           })
           .where(eq(schema.puzzle.id, input.id)),
+        ...[...positions]
+          .filter(([id]) => id !== puzzle.id)
+          .map(([id, position]) =>
+            db.update(schema.puzzle).set({position}).where(eq(schema.puzzle.id, id))
+          ),
         ...moveToRound(feeders, roundId),
       ]);
       await invalidateWorkspace(workspaceId);
@@ -569,19 +686,29 @@ export const puzzlesRouter = {
         .innerJoin(schema.round, eq(schema.puzzle.roundId, schema.round.id))
         .get();
       if (!puzzle) throw new ORPCError("NOT_FOUND");
+
+      // Recorded in the same batch, so its chat, whiteboard, sheet, images and Google file are
+      // always cleaned up (src/server/puzzle-cleanup.ts), off the response path. Two people
+      // deleting it at once: the second finds it already recorded, and deletes nothing.
+      const [, deleted] = await db.batch([
+        recordDeletedPuzzle({
+          ...puzzle,
+          workspaceId: puzzle.round.workspaceId,
+        }).onConflictDoNothing(),
+        db
+          .delete(schema.puzzle)
+          .where(eq(schema.puzzle.id, input.id))
+          .returning({id: schema.puzzle.id}),
+      ]);
+      // Only whoever actually deleted it logs it (once). Its id is gone by now, as it would be
+      // from an entry written before (ON DELETE SET NULL).
+      if (deleted.length === 0) return;
       await context.activityLog.createPuzzle({
         subType: "delete",
-        puzzleId: puzzle.id,
+        puzzleId: null,
         puzzleName: puzzle.name,
         workspaceId: puzzle.round.workspaceId,
       });
-
-      // Recorded in the same batch, so its chat, whiteboard, sheet, images and Google file are
-      // always cleaned up (src/server/puzzle-cleanup.ts), off the response path.
-      await db.batch([
-        recordDeletedPuzzle({...puzzle, workspaceId: puzzle.round.workspaceId}),
-        db.delete(schema.puzzle).where(eq(schema.puzzle.id, input.id)),
-      ]);
       waitUntil(startPuzzleCleanup([puzzle.id]));
       await invalidateWorkspace(puzzle.round.workspaceId);
       waitUntil(context.discord.sync(puzzle.round.workspaceId));

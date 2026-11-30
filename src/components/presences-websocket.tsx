@@ -55,6 +55,9 @@ export function PresencesWebSocket({
   const {sendJsonMessage} = useWebSocket(apiSocketUrl(`/api/presence?${params}`), {
     share: false,
     shouldReconnect: () => true,
+    // Notices a dead connection and reconnects (the room answers pings, and drops sockets that
+    // stop pinging, so a closed laptop doesn't go on showing as here).
+    keepAlive: true,
     // A reconnect starts from the URL's (first) status: say the current one. A puzzle's socket too,
     // or the room would go on showing (and telling newcomers) that old status for it.
     onOpen: () => {

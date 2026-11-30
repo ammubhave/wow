@@ -48,7 +48,9 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
+      // By the key's place as well as its letter: with Caps Lock on it's "K", and with another
+      // layout (Arabic, say) it's another letter altogether.
+      if ((e.code === "KeyK" || e.key.toLowerCase() === "k") && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         setOpen(prev => !prev);
       }
@@ -277,7 +279,8 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                     key={`${link.name}\n${link.url}`}
                     textValue={linkLabel(link.name)}
                     onAction={() => {
-                      window.open(link.url);
+                      // Without an opener, so the team's link can't navigate this tab elsewhere.
+                      window.open(link.url, "_blank", "noopener,noreferrer");
                       setOpen(false);
                     }}>
                     <LinkIcon />

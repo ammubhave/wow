@@ -23,6 +23,7 @@ import {IconButton} from "@/components/icon-button";
 import {useTheme} from "@/components/theme-provider";
 import {forgetPushOnSignOut} from "@/features/notifications/push";
 import {authClient} from "@/lib/auth-client";
+import {clearChatOutboxes} from "@/lib/chat-outbox";
 import {useDoNotDisturb} from "@/lib/do-not-disturb";
 import {openHelpChat} from "@/lib/help-chat";
 import {useMyStatus} from "@/lib/my-status";
@@ -235,6 +236,7 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                 await router.navigate({to: "/login"});
                 // Nothing of this account's may show to whoever signs in next on this tab.
                 queryClient.clear();
+                clearChatOutboxes();
               }}>
               <LogOut />
               <Label>{m.cn_nav_user_log_out()}</Label>

@@ -6,6 +6,7 @@ import {useState} from "react";
 import {toast} from "sonner";
 
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
+import {isComposing} from "@/lib/ime";
 import {orpc} from "@/lib/orpc";
 import {workspaceMutations} from "@/lib/workspace-mutations";
 import {m} from "@/paraglide/messages";
@@ -164,6 +165,7 @@ export function CommentBox({
                     autoFocus
                     className="max-h-90 min-h-30 w-full resize-none"
                     onKeyDown={e => {
+                      if (isComposing(e)) return;
                       if (e.key === "Escape") {
                         // Not also closing a drawer or dialog the notes are in.
                         e.stopPropagation();

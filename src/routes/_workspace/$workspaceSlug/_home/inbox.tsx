@@ -11,7 +11,7 @@ import {
   TypeIcon,
   XIcon,
 } from "lucide-react";
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 import {useFormatter} from "use-intl";
@@ -317,6 +317,18 @@ const SANDBOX_HEAD =
   `<style>img:not([src^="data:"]){display:none}</style>`;
 
 /**
+ * The email's HTML without its <meta>, <base> and <link> tags. Ours come first, but a frame still
+ * obeys an email's own `<meta http-equiv="refresh">` (navigating the frame to any site, and telling
+ * the sender it was read), a later <base href> or a <link rel="dns-prefetch">, which the frame's
+ * policy doesn't stop. DOMParser doesn't run or load anything while parsing.
+ */
+function stripHeadTags(html: string) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const element of doc.querySelectorAll("meta, base, link")) element.remove();
+  return doc.documentElement.outerHTML;
+}
+
+/**
  * Whether an email sets its own colours. Those are shown as designed, on white, as their senders
  * meant (a dark page would leave dark text on dark); plain ones follow the app's light or dark
  * theme, like the rest of the page.
@@ -362,6 +374,7 @@ function EmailHtml({html, title}: {html: string; title: string}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(160);
   const designed = hasOwnColors(html);
+  const safeHtml = useMemo(() => stripHeadTags(html), [html]);
   // The page's light or dark scheme, text colour, accent and font, for emails that follow the
   // theme: read again whenever the theme (a class on <html>) changes, rebuilding the frame.
   const [colors, setColors] = useState<{
@@ -416,7 +429,7 @@ function EmailHtml({html, title}: {html: string; title: string}) {
       title={title}
       // No allow-scripts, so nothing in it runs; allow-same-origin only lets this page measure it.
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-      srcDoc={`${SANDBOX_HEAD}<style>${style}</style>${html}`}
+      srcDoc={`${SANDBOX_HEAD}<style>${style}</style>${safeHtml}`}
       onLoad={measure}
       style={{height}}
       className={cn("w-full", designed && "rounded-xl")}

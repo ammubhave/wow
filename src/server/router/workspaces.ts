@@ -1095,16 +1095,24 @@ export const workspacesRouter = {
         if (input.userId === context.session.user.id) {
           throw new ORPCError("BAD_REQUEST", {message: m.core_server_ws_remove_self()});
         }
+        // The check that another owner remains is part of the delete, so two owners removing each
+        // other at the same moment can't leave the workspace with no owner.
         const removed = await db
           .delete(schema.member)
           .where(
             and(
               eq(schema.member.organizationId, context.workspace.id),
-              eq(schema.member.userId, input.userId)
+              eq(schema.member.userId, input.userId),
+              or(ne(schema.member.role, "owner"), anotherOwner(context.workspace.id, input.userId))
             )
           )
           .returning({id: schema.member.id});
-        if (removed.length === 0) throw new ORPCError("NOT_FOUND");
+        if (removed.length === 0) {
+          if (!(await isMember(context.workspace.id, input.userId))) {
+            throw new ORPCError("NOT_FOUND");
+          }
+          throw new ORPCError("BAD_REQUEST", {message: m.core_server_ws_needs_owner()});
+        }
         // Before the board changes, so they don't get that change (or any after it).
         await disconnectFromWorkspace(context.workspace, input.userId);
         await invalidateWorkspace(context.workspace.id);
@@ -1223,27 +1231,42 @@ export const workspacesRouter = {
       })
     )
     .use(preauthorize)
-    .handler(async ({context, input}) => {
+    .handler(async ({context, input}): Promise<{discord: "sent" | "failed" | "none"}> => {
+      const guildId = context.workspace.discordGuildId;
+      const channelId =
+        process.env.DISCORD_BOT_TOKEN && guildId && context.workspace.voiceTool === "discord"
+          ? input.channelId
+          : null;
+      // Check the channel before telling anyone: an error after the broadcast would invite a retry
+      // that notifies everyone again. A channel of another server (or one that's gone) is refused;
+      // if Discord can't answer now, the announcement still goes out, just not to Discord.
+      let channelOk = false;
+      if (channelId) {
+        const response = await fetchDiscord(`/channels/${channelId}`).catch(() => undefined);
+        if (response?.status === 404) throw new ORPCError("NOT_FOUND");
+        if (response?.ok) {
+          const channel = z
+            .object({guild_id: z.string().optional()})
+            .safeParse(await response.json().catch(() => undefined));
+          if (channel.success && channel.data.guild_id !== guildId) {
+            throw new ORPCError("NOT_FOUND");
+          }
+          channelOk = channel.success;
+        }
+      }
       await context.notification.broadcast(context.workspace.id, {
         type: "announcement",
         message: input.message,
         from: context.session.user.name,
       });
-      if (
-        process.env.DISCORD_BOT_TOKEN &&
-        context.workspace.discordGuildId &&
-        context.workspace.voiceTool === "discord" &&
-        input.channelId
-      ) {
-        const channel: {guild_id?: string} = await (
-          await fetchDiscord(`/channels/${input.channelId}`)
-        ).json();
-        if (channel.guild_id !== context.workspace.discordGuildId) throw new ORPCError("NOT_FOUND");
-        await postDiscordMessage(
-          input.channelId,
-          `${m.core_server_ws_announcement_heading({name: context.session.user.name})}\n${input.message}`
-        );
-      }
+      if (!channelId) return {discord: "none"};
+      if (!channelOk) return {discord: "failed"};
+      // Everyone was notified: from here on, report a Discord failure rather than throw.
+      const posted = await postDiscordMessage(
+        channelId,
+        `${m.core_server_ws_announcement_heading({name: context.session.user.name})}\n${input.message}`
+      ).catch(() => undefined);
+      return {discord: posted?.ok ? "sent" : "failed"};
     }),
   discord: {
     /// What went wrong in the last channel sync (a missing permission, a channel limit), for the

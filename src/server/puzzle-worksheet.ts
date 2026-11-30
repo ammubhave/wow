@@ -4,9 +4,9 @@ import {z} from "zod";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import {m} from "@/paraglide/messages";
+import {encodeSheetFailure} from "@/lib/sheet-failure-reason";
 import {invalidateWorkspace} from "@/server/do/workspace";
-import {driveDisconnectedDetail, isRetryableGoogleError} from "@/server/drive-share";
+import {isRetryableGoogleError} from "@/server/drive-share";
 import {GoogleService} from "@/server/router/services/google";
 
 /**
@@ -17,6 +17,7 @@ import {GoogleService} from "@/server/router/services/google";
  */
 export type PuzzleSheetParams = {puzzleId: string};
 
+/** `failed` is an encoded reason (sheet-failure-reason.ts), translated where it's shown. */
 type Made = {fileId: string} | {failed: string} | {skip: true};
 
 const RETRIES = {
@@ -33,7 +34,7 @@ export class PuzzleSheetWorkflow extends WorkflowEntrypoint<Env, PuzzleSheetPara
     } catch (error) {
       // Google kept failing through every retry.
       const reason = error instanceof Error ? error.message : String(error);
-      made = {failed: m.core_server_drive_kept_failing({reason})};
+      made = {failed: encodeSheetFailure({code: "keptFailing", reason})};
     }
     await step.do("save it", () => save(puzzleId, made));
   }
@@ -83,7 +84,7 @@ async function makeFile(puzzleId: string): Promise<Made> {
     `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({q: query, fields: "files(id)"}).toString()}`,
     {headers}
   );
-  const lookupProblem = await check(existing, m.core_server_sheet_lookup_failed);
+  const lookupProblem = await check(existing, "lookupFailed");
   if (lookupProblem) return {failed: lookupProblem};
   const found = listSchema.parse(await existing.json()).files?.[0];
   if (found) return {fileId: found.id};
@@ -103,7 +104,7 @@ async function makeFile(puzzleId: string): Promise<Made> {
           mimeType: "application/vnd.google-apps.spreadsheet",
         }),
       });
-  const problem = await check(response, m.core_server_sheet_make_failed);
+  const problem = await check(response, "makeFailed");
   if (problem) return {failed: problem};
   return {fileId: fileSchema.parse(await response.json()).id};
 }
@@ -114,7 +115,7 @@ async function makeFile(puzzleId: string): Promise<Made> {
  */
 async function check(
   response: Response,
-  describe: (inputs: {status: number; message: string}) => string
+  code: "lookupFailed" | "makeFailed"
 ): Promise<string | undefined> {
   if (response.ok) return undefined;
   const text = await response.text();
@@ -128,8 +129,8 @@ async function check(
     // Not Google's usual error body: the start of the text will do.
   }
   // Google no longer accepts WOW's sign-in: retrying won't help until an owner reconnects Drive.
-  if (response.status === 401) return driveDisconnectedDetail();
-  const detail = describe({status: response.status, message});
+  if (response.status === 401) return encodeSheetFailure({code: "disconnected"});
+  const detail = encodeSheetFailure({code, status: response.status, message});
   if (isRetryableGoogleError(response.status, reason)) throw new Error(detail);
   return detail;
 }
@@ -204,6 +205,6 @@ export async function startPuzzleSheet(puzzleId: string) {
   } catch (error) {
     console.error("Couldn't start making a puzzle's Google file", error);
     // Shown as failed rather than "being made" forever, so someone can try again from its page.
-    await save(puzzleId, {failed: m.core_server_sheet_start_failed()});
+    await save(puzzleId, {failed: encodeSheetFailure({code: "startFailed"})});
   }
 }

@@ -38,7 +38,8 @@ export class ActivityLogService {
     field,
   }: {
     subType: "create" | "delete" | "updateStatus" | "updateImportance" | "updateAnswer";
-    puzzleId: string;
+    /** Null once it's deleted (as deleting it sets it on its earlier entries). */
+    puzzleId: string | null;
     puzzleName: string;
     workspaceId: string;
     field?: string;

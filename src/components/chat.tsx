@@ -33,6 +33,8 @@ import {describeChatMessage, track} from "@/lib/analytics";
 import {apiSocketUrl, apiUrl} from "@/lib/api-endpoint";
 import {ARRIVE_FROM_BOTTOM, useMountedAt} from "@/lib/arrivals";
 import {authClient} from "@/lib/auth-client";
+import {loadOutbox, type Outgoing, outboxKey, saveOutbox} from "@/lib/chat-outbox";
+import {CHAT_TEXT_MAX_LENGTH} from "@/lib/chat-text";
 import {intlLocale} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
 import {uploadImage} from "@/lib/upload-image";
@@ -40,6 +42,7 @@ import {useWebSocket} from "@/lib/use-websocket";
 import {m} from "@/paraglide/messages";
 import type {
   ChatMessage as ChatMessageData,
+  ChatRefusal,
   ChatRoomReceivedMessage,
   ChatRoomSentMessage,
   ReplyQuote,
@@ -166,29 +169,15 @@ function startsGroup(messages: ChatMessageData[], idx: number) {
   );
 }
 
-/**
- * A message you sent that the room hasn't confirmed yet. It's sent again (with the same nonce, so
- * it can't post twice) whenever the chat reconnects, and kept in the browser so closing the tab
- * doesn't lose it.
- */
-type Outgoing = {nonce: string; text: string; images?: string[]; replyTo?: ReplyQuote};
-
-const outboxKey = (chatPath: string) => `wow:chat-outbox:${chatPath}`;
-function loadOutbox(chatPath: string): Outgoing[] {
-  try {
-    const saved = localStorage.getItem(outboxKey(chatPath));
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- written by saveOutbox().
-    return saved ? (JSON.parse(saved) as Outgoing[]) : [];
-  } catch {
-    return [];
-  }
-}
-function saveOutbox(chatPath: string, outbox: Outgoing[]) {
-  try {
-    if (outbox.length === 0) localStorage.removeItem(outboxKey(chatPath));
-    else localStorage.setItem(outboxKey(chatPath), JSON.stringify(outbox));
-  } catch {
-    // Private browsing, or storage full: it's still sent from memory.
+/** Why the room refused a message, for its sender. */
+function refusalText(reason: ChatRefusal) {
+  switch (reason) {
+    case "tooLong":
+      return m.ca_chat_refused_too_long({max: CHAT_TEXT_MAX_LENGTH});
+    case "readOnly":
+      return m.ca_chat_refused_read_only();
+    default:
+      return m.ca_chat_refused_invalid();
   }
 }
 
@@ -342,15 +331,17 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
   const mountedAt = useMountedAt();
   // Who else is typing, and until when (they keep saying so while they type).
   const [typists, setTypists] = useState<Record<string, {name: string; until: number}>>({});
-  // Messages sent and not yet confirmed (see Outgoing). The socket handlers read the ref.
+  // Messages sent and not yet confirmed (see Outgoing), kept per account (none until it's known).
+  // The socket handlers read the ref.
+  const storageKey = me === undefined ? null : outboxKey(me, chatPath);
   const [outbox, setOutboxState] = useState<Outgoing[]>(() =>
-    typeof window === "undefined" ? [] : loadOutbox(chatPath)
+    typeof window === "undefined" || storageKey === null ? [] : loadOutbox(storageKey)
   );
   const outboxRef = useRef(outbox);
   const setOutbox = (update: (current: Outgoing[]) => Outgoing[]) => {
     const next = update(outboxRef.current);
     outboxRef.current = next;
-    saveOutbox(chatPath, next);
+    if (storageKey !== null) saveOutbox(storageKey, next);
     setOutboxState(next);
   };
 
@@ -384,6 +375,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
     {
       share: false,
       shouldReconnect: () => true,
+      // Notices a dead connection (a laptop that slept, a changed network), so the offline banner
+      // shows and it reconnects, rather than seeming connected while nothing arrives.
+      keepAlive: true,
       // Nothing reads `lastMessage`; skip storing it (messages are kept in `messages` above).
       filter: () => false,
       onMessage: event => {
@@ -404,12 +398,24 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
             Object.fromEntries(Object.entries(current).filter(([id]) => id !== userId))
           );
         }
+        if (message.type === "refused") {
+          const {nonce, messageId, reason} = message;
+          if (nonce !== undefined) {
+            // Kept, saying why, until discarded; never sent again.
+            setOutbox(current =>
+              current.map(o => (o.nonce === nonce ? {...o, refused: reason} : o))
+            );
+          } else if (messageId !== undefined) {
+            toast.error(m.ca_chat_edit_refused({reason: refusalText(reason)}));
+          }
+          return;
+        }
         if (message.type === "snapshot") {
           const newest = message.messages;
           // (Re)connected: what's in the snapshot made it; the rest is sent (again).
           const arrived = new Set(newest.flatMap(msg => (msg.nonce ? [msg.nonce] : [])));
           setOutbox(current => current.filter(o => !arrived.has(o.nonce)));
-          for (const outgoing of outboxRef.current) transmit(outgoing);
+          for (const outgoing of outboxRef.current) if (!outgoing.refused) transmit(outgoing);
           setPinned(message.pinned ?? []);
           requestingOlder.current = false;
           setMessages(prev => {
@@ -493,6 +499,21 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
     if (outgoing.replyTo) message.replyTo = outgoing.replyTo.id;
     sendJsonMessage(message, false);
   };
+  // Signed in as someone (else) since: their outbox, sent now if connected (nonces keep anything
+  // already here from posting twice).
+  const loadOutboxFor = useEffectEvent((key: string | null) => {
+    const loaded = key === null ? [] : loadOutbox(key);
+    outboxRef.current = loaded;
+    setOutboxState(loaded);
+    if (readyState === ReadyState.OPEN) for (const outgoing of loaded) transmit(outgoing);
+  });
+  const loadedKey = useRef(storageKey);
+  useEffect(() => {
+    if (loadedKey.current === storageKey) return;
+    loadedKey.current = storageKey;
+    loadOutboxFor(storageKey);
+  }, [storageKey]);
+
   /** A new message: kept in the outbox until the room confirms it. */
   const post = (text: string, imageIds?: string[]) => {
     const outgoing: Outgoing = {
@@ -546,8 +567,12 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
     tokensValueRef.current = tokens.value;
   }, [tokens.value]);
 
+  // Counted as sent (mentions as their markup), which is what the room limits.
+  const sendLength = outgoingText().length;
+  const isTooLong = sendLength > CHAT_TEXT_MAX_LENGTH;
+
   const handleSend = async () => {
-    if (isUploading || (!input.trim() && images.length === 0)) return;
+    if (isUploading || isTooLong || (!input.trim() && images.length === 0)) return;
     const text = outgoingText();
     if (images.length === 0) {
       post(text);
@@ -813,8 +838,10 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                 {outgoing.text || m.ca_chat_outgoing_images({count: outgoing.images?.length ?? 0})}
               </p>
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span>
-                  {isOffline ? (
+                <span className={cn(outgoing.refused && "text-danger")}>
+                  {outgoing.refused ? (
+                    refusalText(outgoing.refused)
+                  ) : isOffline ? (
                     m.ca_chat_not_sent()
                   ) : (
                     <TextShimmer>{m.ca_chat_sending()}</TextShimmer>
@@ -834,7 +861,13 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
         </ChatConversation.Content>
         <ScrollToNewest messages={messages ?? []} me={me} />
       </ChatConversation>
-      {isOffline && !isArchived ? (
+      {isTooLong && !isArchived ? (
+        <p className="text-danger flex h-5 items-center px-3 text-xs" role="alert">
+          <span className="min-w-0 truncate">
+            {m.ca_chat_too_long({length: sendLength, max: CHAT_TEXT_MAX_LENGTH})}
+          </span>
+        </p>
+      ) : isOffline && !isArchived ? (
         <output className="text-warning flex h-5 items-center gap-1.5 px-3 text-xs">
           <Spinner size="sm" />
           <TextShimmer className="min-w-0 truncate">{m.ca_chat_offline()}</TextShimmer>
@@ -959,7 +992,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                           <PromptInput.Send
                             aria-label={m.ca_chat_send()}
                             // The composer only enables Send for text; an image on its own is a message too.
-                            isDisabled={isUploading || (!input.trim() && images.length === 0)}
+                            isDisabled={
+                              isUploading || isTooLong || (!input.trim() && images.length === 0)
+                            }
                           />
                         </IconTooltip>
                       </PromptInput.ToolbarEnd>
