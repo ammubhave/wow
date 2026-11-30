@@ -161,7 +161,7 @@ export function EditPuzzleDialog({
                         items={getPuzzleStatusOptions()}>
                         {getPuzzleStatusGroups().map(group => (
                           <ListBox.Section
-                            key={group.groupLabel}
+                            key={group.id}
                             aria-label={group.groupLabel}
                             className={group.bgColorNoHover}>
                             {group.values.map(option => (

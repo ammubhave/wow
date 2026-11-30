@@ -13,6 +13,7 @@ import {cn} from "tailwind-variants";
 import {useFormatter, useNow} from "use-intl";
 
 import {formatAnswers} from "@/lib/answers";
+import {displayUser} from "@/lib/deleted-user";
 import {getPuzzleImportance} from "@/lib/puzzleImportances";
 import {getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
 import {m} from "@/paraglide/messages";
@@ -45,7 +46,7 @@ function ActivityLogSentence({
   activityItem: ActivityLogEntry;
   workspaceSlug: string;
 }) {
-  const user = activityItem.user;
+  const user = displayUser(activityItem.user);
   const userMarkup = ({children}: {children?: React.ReactNode}) =>
     user ? (
       <UserHoverCard user={user}>

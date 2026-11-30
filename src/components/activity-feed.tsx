@@ -42,6 +42,7 @@ import {gravatarUrl, UserHoverCard} from "@/components/user-hover-card";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {formatAnswers} from "@/lib/answers";
 import {ARRIVE_FROM_TOP, useMountedAt} from "@/lib/arrivals";
+import {displayUser} from "@/lib/deleted-user";
 import {orpc} from "@/lib/orpc";
 import {getPuzzleImportance} from "@/lib/puzzleImportances";
 import {getPuzzleStatusGroups, getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
@@ -78,9 +79,9 @@ function statusLabel(status: string | null) {
 /** Timeline/Chip tone for a puzzle status, following the board's status groups. */
 function statusTone(status: string | null): "default" | "success" | "warning" | "danger" {
   const group = getPuzzleStatusGroups().find(g => g.values.some(v => v.value === status));
-  if (group?.groupLabel === "Solved") return "success";
-  if (group?.groupLabel === "Warning") return "warning";
-  if (group?.groupLabel === "Stuck") return "danger";
+  if (group?.id === "solved") return "success";
+  if (group?.id === "warning") return "warning";
+  if (group?.id === "stuck") return "danger";
   return "default";
 }
 
@@ -296,7 +297,9 @@ function SolveText({
         </span>
       )}
       {entry.user && (
-        <span className="text-xs">{m.ca_feed_solve_marked_by({name: entry.user.name})}</span>
+        <span className="text-xs">
+          {m.ca_feed_solve_marked_by({name: displayUser(entry.user).name})}
+        </span>
       )}
     </>
   );
@@ -324,7 +327,7 @@ function FeedItem({
     entry.puzzle_activity_log_entry?.subType === "updateStatus" &&
     isSolved(entry.puzzle_activity_log_entry.field);
   // A solve leads with the puzzle, not with whoever marked it.
-  const user = isSolve ? null : entry.user;
+  const user = isSolve ? null : displayUser(entry.user);
   return (
     <Timeline.Item
       align="center"

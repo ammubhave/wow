@@ -3,6 +3,7 @@ import {z} from "zod";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {getLocale} from "@/paraglide/runtime";
 import {PUSH_KINDS} from "@/server/notifications";
 
 import {procedure} from "./base";
@@ -49,6 +50,8 @@ export const pushRouter = {
         p256dh: input.p256dh,
         auth: input.auth,
         kinds: [...new Set(input.kinds)],
+        // The language this device's app is in (its request's): what's pushed to it is in it.
+        locale: getLocale(),
       };
       await db
         .insert(schema.pushSubscription)

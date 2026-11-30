@@ -314,7 +314,10 @@ export function PuzzleGuesses({
   // Archived with no guesses: nothing to show, and none can be queued.
   if (isReadOnly && guesses.length === 0) return null;
   return (
-    <section className="flex flex-col gap-1.5 p-3" aria-label={m.ca_guess_guesses()}>
+    <section
+      className="flex flex-col gap-1.5 p-3"
+      aria-label={m.ca_guess_guesses()}
+      data-tour="guesses">
       <h3 className="m-0">
         <button
           type="button"

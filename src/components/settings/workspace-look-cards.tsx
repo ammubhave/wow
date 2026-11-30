@@ -9,7 +9,7 @@ import {IconButton} from "@/components/icon-button";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
-import {ARCHIVED_MESSAGE_START} from "@/lib/archived";
+import {isArchivedError} from "@/lib/archived";
 import {errorMessage} from "@/lib/errors";
 import {orpc} from "@/lib/orpc";
 import {uploadImage} from "@/lib/upload-image";
@@ -107,7 +107,7 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
       onSuccess: (_data, {name}) => toast.success(m.ca_team_emoji_removed({name})),
       // Archived workspaces are reported once by the global handler (router.tsx).
       onError: (error, {name}) => {
-        if (!error.message.startsWith(ARCHIVED_MESSAGE_START)) {
+        if (!isArchivedError(error)) {
           toast.error(errorMessage(error, m.ca_team_emoji_remove_error({name})));
         }
       },

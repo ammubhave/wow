@@ -389,6 +389,8 @@ export const pushSubscription = sqliteTable(
     p256dh: text().notNull(),
     auth: text().notNull(),
     kinds: text({mode: "json"}).$type<string[]>().default([]).notNull(),
+    /** The device's language, for the text pushed to it (null: the base locale). */
+    locale: text(),
   },
   t => [
     uniqueIndex("push_subscription_endpoint_idx").on(t.endpoint),

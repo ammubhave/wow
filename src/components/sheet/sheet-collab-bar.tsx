@@ -50,6 +50,7 @@ export function CollabBar({
         type="button"
         onClick={onOpenTools}
         aria-label={m.cn_sheet_tools_heading()}
+        data-tour="puzzle-tools"
         title={m.cn_sheet_tools_button_title()}
         className="text-foreground hover:bg-default flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium">
         <SquareFunctionIcon className="size-3.5" />

@@ -1,6 +1,6 @@
 import {env} from "cloudflare:workers";
 
-import {ARCHIVED_MESSAGE_START} from "@/lib/archived";
+import {m} from "@/paraglide/messages";
 import {getHeadersSession} from "@/server/request-session";
 import {meter} from "@/server/usage";
 import {puzzleRoomAccess, trackWorkspaceRequest} from "@/server/workspace-access";
@@ -96,7 +96,7 @@ export async function storeImage(
   }
 ) {
   if (archived) {
-    return new Response(`${ARCHIVED_MESSAGE_START}. It is read-only.`, {status: 403});
+    return new Response(m.core_server_archived_files_read_only(), {status: 403});
   }
   const contentType = (request.headers.get("content-type") ?? "")
     .split(";")[0]!

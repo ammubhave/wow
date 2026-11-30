@@ -352,7 +352,7 @@ export function PuzzleInfoPanel({
                   )}
                   items={getPuzzleStatusOptions()}>
                   {getPuzzleStatusGroups().map(group => (
-                    <ListBox.Section key={group.groupLabel} className={group.bgColorNoHover}>
+                    <ListBox.Section key={group.id} className={group.bgColorNoHover}>
                       {group.values.map(option => (
                         <ListBox.Item
                           key={option.value ?? ""}
@@ -465,6 +465,7 @@ export function PuzzleInfoPanel({
         <PuzzleList
           workspaceSlug={workspaceSlug}
           title={m.cn_info_feeder_answers()}
+          tour="feeder-answers"
           copyLabel={m.cn_info_copy_feeder_answers_aria()}
           puzzles={puzzle.childPuzzles}
         />
@@ -576,9 +577,12 @@ function PuzzleList({
   title,
   copyLabel,
   puzzles,
+  tour,
 }: {
   workspaceSlug: string;
   title: string;
+  /** The guided tour's anchor (`data-tour`), if it points at this list. */
+  tour?: string;
   /** The copy button's accessible name. */
   copyLabel: string;
   puzzles: {id: string; name: string; answer: string | null}[];
@@ -586,7 +590,7 @@ function PuzzleList({
   const solved = puzzles.filter(p => p.answer).length;
   const [copied, markCopied] = useCopied();
   return (
-    <section className="flex flex-col gap-1.5 p-3" aria-label={title}>
+    <section className="flex flex-col gap-1.5 p-3" aria-label={title} data-tour={tour}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-muted text-xs font-medium">
           {title}{" "}

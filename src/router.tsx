@@ -8,7 +8,7 @@ import {ErrorPage} from "./components/error-page";
 import {NotFoundPage} from "./components/not-found-page";
 import {PageSkeleton} from "./components/page-skeletons";
 import {animatePageChanges} from "./components/page-transition";
-import {ARCHIVED_MESSAGE_START} from "./lib/archived";
+import {isArchivedError} from "./lib/archived";
 import {fadeInAfterSkeletons} from "./lib/skeleton-fade";
 // Import the generated route tree
 import {routeTree} from "./routeTree.gen";
@@ -27,7 +27,7 @@ export const getRouter = () => {
       // A change refused because the workspace is archived (read-only) says so, once, even where
       // the control forgot to handle it.
       onError: error => {
-        if (error.message.startsWith(ARCHIVED_MESSAGE_START)) {
+        if (isArchivedError(error)) {
           toast.error(error.message, {id: "workspace-archived"});
         }
       },

@@ -7,7 +7,7 @@ import {toast} from "sonner";
 import {IntlProvider} from "use-intl";
 
 import {ThemeProvider, useTheme} from "@/components/theme-provider";
-import {ARCHIVED_MESSAGE_START} from "@/lib/archived";
+import {isArchivedError} from "@/lib/archived";
 
 // oxlint-disable-next-line import/no-unassigned-import -- the pages' stylesheet.
 import "../assets/app.css";
@@ -22,7 +22,7 @@ export const queryClient: QueryClient = new QueryClient({
       if (mutation.meta?.invalidates !== false) void queryClient.invalidateQueries();
     },
     onError: error => {
-      if (error.message.startsWith(ARCHIVED_MESSAGE_START)) {
+      if (isArchivedError(error)) {
         toast.error(error.message, {id: "workspace-archived"});
       }
     },

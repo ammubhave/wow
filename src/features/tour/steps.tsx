@@ -177,7 +177,7 @@ const puzzleViews: TourStep = {
 const puzzleTools: TourStep = {
   id: "puzzle-tools",
   page: "puzzle",
-  target: () => '[aria-label="Puzzle tools"]',
+  target: () => "[data-tour=puzzle-tools]",
   title: () => m.core_tour_puzzle_tools_title(),
   body: () => <Msg message={m.core_tour_puzzle_tools_body} />,
   skip: noPuzzle,
@@ -206,7 +206,7 @@ const iHelped: TourStep = {
 const guesses: TourStep = {
   id: "guesses",
   page: "puzzle",
-  target: () => "section[aria-label=Guesses]",
+  target: () => "[data-tour=guesses]",
   title: () => m.core_tour_guesses_title(),
   body: () => <Msg message={m.core_tour_guesses_body} />,
   skip: ctx => noPuzzle(ctx) || ctx.isPhone,
@@ -354,7 +354,7 @@ const CAPTAIN: TourStep[] = [
   {
     id: "feeder-answers",
     page: "meta",
-    target: () => "section[aria-label='Feeder answers']",
+    target: () => "[data-tour=feeder-answers]",
     title: () => m.core_tour_feeder_answers_title(),
     body: () => <Msg message={m.core_tour_feeder_answers_body} />,
     skip: ctx => ctx.metaId === null,

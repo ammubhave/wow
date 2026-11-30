@@ -1,8 +1,18 @@
 import {m} from "@/paraglide/messages";
 
-const puzzleStatuses = [
+const puzzleStatuses: {
+  id: "active" | "solved" | "warning" | "stuck";
+  readonly groupLabel: string;
+  dotColor: string;
+  bgColor?: string;
+  bgColorNoHover?: string;
+  values: {value: string | null; readonly label: string}[];
+}[] = [
   {
-    groupLabel: "Active",
+    id: "active",
+    get groupLabel() {
+      return m.core_lib_puzzle_status_group_active();
+    },
     dotColor: "bg-accent",
     values: [
       {
@@ -20,7 +30,10 @@ const puzzleStatuses = [
     ],
   },
   {
-    groupLabel: "Solved",
+    id: "solved",
+    get groupLabel() {
+      return m.core_lib_puzzle_status_group_solved();
+    },
     dotColor: "bg-success",
     bgColor: "bg-success-soft hover:bg-success-soft/50",
     bgColorNoHover: "bg-success-soft",
@@ -40,7 +53,10 @@ const puzzleStatuses = [
     ],
   },
   {
-    groupLabel: "Warning",
+    id: "warning",
+    get groupLabel() {
+      return m.core_lib_puzzle_status_group_warning();
+    },
     dotColor: "bg-warning",
     bgColor: "bg-warning-soft hover:bg-warning-soft/50",
     bgColorNoHover: "bg-warning-soft",
@@ -60,7 +76,10 @@ const puzzleStatuses = [
     ],
   },
   {
-    groupLabel: "Stuck",
+    id: "stuck",
+    get groupLabel() {
+      return m.core_lib_puzzle_status_group_stuck();
+    },
     dotColor: "bg-danger",
     bgColor: "bg-danger-soft hover:bg-danger-soft/50",
     bgColorNoHover: "bg-danger-soft",

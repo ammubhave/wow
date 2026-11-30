@@ -1,6 +1,6 @@
 import {ORPCError, os} from "@orpc/server";
 
-import {ARCHIVED_MESSAGE_START} from "@/lib/archived";
+import {ARCHIVED_ERROR_DATA} from "@/lib/archived";
 import {auth} from "@/lib/auth";
 import {m} from "@/paraglide/messages";
 
@@ -104,7 +104,8 @@ export const preauthorize = os
     if (result.status !== "OK") throw new ORPCError(result.status);
     if (result.workspace.archivedAt !== null && !allowedWhenArchived(path.join("."))) {
       throw new ORPCError("FORBIDDEN", {
-        message: `${ARCHIVED_MESSAGE_START}. It is read-only. An owner can unarchive it.`,
+        message: m.core_server_archived_read_only(),
+        data: ARCHIVED_ERROR_DATA,
       });
     }
     recordRequest({

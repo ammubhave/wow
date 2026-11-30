@@ -6,6 +6,7 @@ import {cn} from "tailwind-variants";
 
 import {DangerZoneCard, SessionsCard, SignInMethodsCard} from "@/components/account-settings";
 import {useAppForm} from "@/components/form";
+import {LanguageCard} from "@/components/language-card";
 import {Page, READING_WIDTH} from "@/components/page";
 import {ProfileSkeleton} from "@/components/page-skeletons";
 import {PasskeysCard} from "@/components/passkeys-card";
@@ -27,6 +28,7 @@ function RouteComponent() {
     <Page title={m.pub_profile_title()}>
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
         <ProfileCard user={data.user} />
+        <LanguageCard />
         <SignInMethodsCard email={data.user.email} />
         <PasskeysCard />
         <SessionsCard current={data.session} />

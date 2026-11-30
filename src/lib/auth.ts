@@ -16,12 +16,12 @@ import {trackServerEvent} from "../server/posthog";
 import {authRateLimit} from "./auth-rate-limit";
 import {db} from "./db";
 import * as schema from "./db/schema";
+import {DELETED_USER_ID} from "./deleted-user";
 import {EXTENSION_CLIENT_ID, EXTENSION_ID} from "./extension";
 import {newTourState} from "./tour-state";
 import {workspaceSlugProblem} from "./workspace-slug";
 
 // Owns the activity of accounts that have been deleted (see `user.deleteUser` below).
-const DELETED_USER_ID = "deleted-user";
 /** Workspaces with a Drive folder that an account being deleted was in, from before to after. */
 const driveFoldersOfDeletedUsers = new Map<string, string[]>();
 

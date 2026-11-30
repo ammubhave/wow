@@ -10,7 +10,7 @@ import {IconButton} from "@/components/icon-button";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {track} from "@/lib/analytics";
-import {ARCHIVED_MESSAGE_START} from "@/lib/archived";
+import {isArchivedError} from "@/lib/archived";
 import {errorMessage} from "@/lib/errors";
 import {orpc} from "@/lib/orpc";
 import {type TourKind, type TourState, parseTourState} from "@/lib/tour-state";
@@ -61,7 +61,7 @@ export function TourProvider({
         void client.invalidateQueries({queryKey: memberQuery.queryKey});
         // Archived workspaces are reported once by the global handler (router.tsx); one message
         // however many steps fail.
-        if (!error.message.startsWith(ARCHIVED_MESSAGE_START)) {
+        if (!isArchivedError(error)) {
           toast.error(errorMessage(error, m.core_tour_save_failed()), {id: "tour-save-failed"});
         }
       },

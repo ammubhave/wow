@@ -26,13 +26,18 @@ export default defineConfig({
     "config:resolved": wxt => {
       wxt.config.alias["@"] = resolve(import.meta.dirname, "../src");
     },
+    "build:publicAssets": (_wxt, files) => {
+      files.push(...chromeLocales());
+    },
   },
   // The public half of the key in key.pem (not committed): it fixes the extension's ID, which
   // its OAuth redirect URI and the server's trusted origins name.
   manifest: ({mode}) => ({
-    name: "WOW for puzzle hunts",
+    // Chrome's own translation: the text is in messages/core/<locale>.json (see chromeLocales).
+    name: "__MSG_name__",
     version: "0.1.0",
-    description: "Shows your WOW puzzle next to the hunt page: status, answers, chat and calls.",
+    description: "__MSG_description__",
+    default_locale: "en",
     key: readFileSync(resolve(import.meta.dirname, ".pubkey"), "utf8").trim(),
     permissions: [
       "identity",
@@ -63,6 +68,38 @@ export default defineConfig({
     },
   }),
 });
+
+/**
+ * The manifest's name and description in each of the app's languages, as Chrome's
+ * `_locales/<locale>/messages.json`, from the app's own messages (messages/core/<locale>.json).
+ * Chrome writes locales with an underscore (pt_BR); a language without them falls back to English.
+ */
+function chromeLocales() {
+  const root = resolve(import.meta.dirname, "..");
+  const settings = JSON.parse(
+    readFileSync(resolve(root, "project.inlang/settings.json"), "utf8")
+  ) as {locales: string[]};
+  return settings.locales.flatMap(locale => {
+    let messages: Record<string, unknown>;
+    try {
+      messages = JSON.parse(
+        readFileSync(resolve(root, `messages/core/${locale}.json`), "utf8")
+      ) as Record<string, unknown>;
+    } catch {
+      return [];
+    }
+    const text = (key: string) => (typeof messages[key] === "string" ? messages[key] : undefined);
+    const name = text("core_ext_manifest_name");
+    const description = text("core_ext_manifest_description");
+    if (!name || !description) return [];
+    return [
+      {
+        relativeDest: `_locales/${locale.replace("-", "_")}/messages.json`,
+        contents: JSON.stringify({name: {message: name}, description: {message: description}}),
+      },
+    ];
+  });
+}
 
 /**
  * The website's better-auth client reads the session cookie. In the extension, whoever is signed

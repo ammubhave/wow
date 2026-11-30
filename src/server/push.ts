@@ -6,6 +6,7 @@ import * as schema from "@/lib/db/schema";
 import {describe, notificationUrl} from "@/lib/notification-text";
 import type {PushPayload, WorkspaceNotification} from "@/server/notifications";
 
+import {toAppLocale, withLocale} from "./locale";
 import {sendWebPush} from "./web-push";
 
 /** Who to contact about our pushes, if a push service needs to (RFC 8292 `sub`). */
@@ -52,6 +53,7 @@ export async function pushNotification(workspaceId: string, notification: Worksp
         p256dh: schema.pushSubscription.p256dh,
         auth: schema.pushSubscription.auth,
         kinds: schema.pushSubscription.kinds,
+        locale: schema.pushSubscription.locale,
       })
       .from(schema.pushSubscription)
       .innerJoin(
@@ -73,14 +75,24 @@ export async function pushNotification(workspaceId: string, notification: Worksp
   );
   if (targets.length === 0) return;
 
-  const {title, body} = describe(notification);
-  const payload = JSON.stringify({
-    id: notification.id,
-    title,
-    body: body.length > MAX_BODY ? `${body.slice(0, MAX_BODY - 1)}…` : body,
-    url: notificationUrl(workspace.slug, notification),
-    workspace: workspace.slug,
-  } satisfies PushPayload);
+  // Each device's text in its own language (made once per language).
+  const payloads = new Map<string, string>();
+  const payloadFor = (locale: string | null) => {
+    const key = toAppLocale(locale);
+    let payload = payloads.get(key);
+    if (payload === undefined) {
+      const {title, body} = withLocale(key, () => describe(notification));
+      payload = JSON.stringify({
+        id: notification.id,
+        title,
+        body: body.length > MAX_BODY ? `${body.slice(0, MAX_BODY - 1)}…` : body,
+        url: notificationUrl(workspace.slug, notification),
+        workspace: workspace.slug,
+      } satisfies PushPayload);
+      payloads.set(key, payload);
+    }
+    return payload;
+  };
   const options = {
     ttl: TTL_SECONDS,
     subject: SUBJECT,
@@ -93,12 +105,15 @@ export async function pushNotification(workspaceId: string, notification: Worksp
     // oxlint-disable-next-line eslint/no-await-in-loop -- one batch at a time, on purpose (BATCH).
     await Promise.all(
       targets.slice(i, i + BATCH).map(async target => {
-        const result = await sendWebPush(target, payload, {publicKey, privateKey}, options).catch(
-          (error: unknown) => {
-            console.error("Web Push failed", error);
-            return "failed" as const;
-          }
-        );
+        const result = await sendWebPush(
+          target,
+          payloadFor(target.locale),
+          {publicKey, privateKey},
+          options
+        ).catch((error: unknown) => {
+          console.error("Web Push failed", error);
+          return "failed" as const;
+        });
         if (result === "gone") gone.push(target.id);
       })
     );

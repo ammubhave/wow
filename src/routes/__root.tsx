@@ -23,7 +23,7 @@ import {useServiceWorker} from "@/features/notifications/push";
 import {useAnchorPreload} from "@/hooks/use-anchor-preload";
 import {captureJoinPassword} from "@/lib/join-password";
 import {m} from "@/paraglide/messages";
-import {getLocale} from "@/paraglide/runtime";
+import {getLocale, getTextDirection} from "@/paraglide/runtime";
 
 import appCss from "../styles.css?url";
 
@@ -96,7 +96,7 @@ function RootDocument({children}: {children: React.ReactNode}) {
   useAnchorPreload();
   useServiceWorker(path => router.history.push(path));
   return (
-    <html lang={getLocale()} suppressHydrationWarning>
+    <html lang={getLocale()} dir={getTextDirection()} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>

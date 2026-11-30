@@ -818,7 +818,7 @@ function PuzzleStatusSelect({
             <Select.Popover>
               <ListBox>
                 {getPuzzleStatusGroups().map(group => (
-                  <ListBox.Section key={group.groupLabel} className={group.bgColorNoHover}>
+                  <ListBox.Section key={group.id} className={group.bgColorNoHover}>
                     {group.values.map(option => (
                       <ListBox.Item
                         key={option.value ?? NONE_KEY}

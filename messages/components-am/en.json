@@ -429,5 +429,9 @@
   "ca_chat_message_label": "Chat message",
   "ca_chat_placeholder": "Message… (@ to mention)",
   "ca_chat_mention_member": "Mention a member",
-  "ca_chat_send": "Send message"
+  "ca_chat_send": "Send message",
+  "ca_language_title": "Language",
+  "ca_language_description": "The language of WOW on this device.",
+  "ca_language_label": "Language",
+  "ca_language_automatic": "Browser language ({language})"
 }

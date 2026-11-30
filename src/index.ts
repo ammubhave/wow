@@ -2,6 +2,7 @@ import handler from "@tanstack/react-start/server-entry";
 
 import {syncHuntListings} from "./server/hunt-calendar";
 import {receiveEmail} from "./server/inbound-email";
+import {withRequestLocale} from "./server/locale";
 import {captureServerException} from "./server/posthog";
 import {retryPendingPuzzleCleanups} from "./server/puzzle-cleanup";
 import {costUsage} from "./server/usage-cost";
@@ -23,7 +24,8 @@ export default {
       return new Response("Not found", {status: 404});
     }
     try {
-      const response = await handler.fetch(request);
+      // In the requester's language: the server's own text (errors) comes back in it.
+      const response = await withRequestLocale(request, () => handler.fetch(request));
       // Websocket routes catch their own errors (webSocketRoute), so a 500 here was thrown by the
       // framework after the route returned: say so, since its own log line drops the cause.
       if (
