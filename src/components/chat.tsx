@@ -7,12 +7,13 @@ import {
   ChatMessage,
   EmptyState,
   PromptInput,
+  useChatConversation,
   usePromptInputTokens,
 } from "@heroui-pro/react";
-import {Avatar, Menu, Spinner} from "@heroui/react";
+import {Avatar, Button, Menu, Spinner} from "@heroui/react";
 import {useQuery} from "@tanstack/react-query";
 import {useParams} from "@tanstack/react-router";
-import {MessagesSquareIcon, PinIcon, ReplyIcon, XIcon} from "lucide-react";
+import {ArrowDownIcon, MessagesSquareIcon, PinIcon, ReplyIcon, XIcon} from "lucide-react";
 import {useEffect, useEffectEvent, useRef, useState} from "react";
 import {TokenFieldValue} from "react-aria-components/TokenField";
 import {flushSync} from "react-dom";
@@ -59,6 +60,37 @@ function showMessage(id: string) {
   const element = document.getElementById(`chat-message-${id}`);
   element?.scrollIntoView({behavior: "smooth", block: "center"});
   element?.focus({preventScroll: true});
+}
+
+/**
+ * HeroUI's button back to the newest message (shown while you're scrolled up). When others'
+ * messages arrive while you're up there, it says how many: "3 new messages ↓".
+ */
+function ScrollToNewest({messages, me}: {messages: ChatMessageData[]; me: string | undefined}) {
+  const {isAtBottom, scrollToBottom} = useChatConversation();
+  const newestId = messages.at(-1)?.id ?? "";
+  // The newest message you'd seen: the latest one while you were at the bottom.
+  const [seenId, setSeenId] = useState(newestId);
+  if (isAtBottom && seenId !== newestId) setSeenId(newestId);
+  const unseen = isAtBottom
+    ? 0
+    : messages.filter(m => m.id > seenId && m.userId !== me && !m.deleted).length;
+  if (unseen === 0) {
+    return (
+      <ChatConversation.ScrollButton aria-label="Scroll to newest" tooltip="Scroll to newest" />
+    );
+  }
+  return (
+    <div className="chat-conversation__scroll-button-container">
+      <Button
+        size="sm"
+        className="chat-conversation__scroll-button animate-in fade-in zoom-in-95 rounded-full duration-150 motion-reduce:animate-none"
+        onPress={() => scrollToBottom()}>
+        {unseen} new {unseen === 1 ? "message" : "messages"}
+        <ArrowDownIcon />
+      </Button>
+    </div>
+  );
 }
 
 /** On a reply: who and what it replies to. Pressing it goes to that message, if it's loaded. */
@@ -785,7 +817,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
             </div>
           ))}
         </ChatConversation.Content>
-        <ChatConversation.ScrollButton aria-label="Scroll to newest" tooltip="Scroll to newest" />
+        <ScrollToNewest messages={messages ?? []} me={me} />
       </ChatConversation>
       {isOffline && !isArchived ? (
         <output className="text-warning flex h-5 items-center gap-1.5 px-3 text-xs">

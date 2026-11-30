@@ -141,12 +141,13 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown.SubmenuTrigger>
-            {/* This browser only: pauses pop-ups, desktop notifications and sounds. */}
-            <Dropdown.Item
-              id="do-not-disturb"
-              textValue="Do not disturb"
-              onAction={() => {
-                const on = !doNotDisturb;
+            {/* This browser only: pauses pop-ups, desktop notifications and sounds. A checked
+                item (HeroUI's menu selection), like the theme's. */}
+            <Dropdown.Section
+              selectionMode="multiple"
+              selectedKeys={doNotDisturb ? ["do-not-disturb"] : []}
+              onSelectionChange={keys => {
+                const on = keys === "all" || keys.has("do-not-disturb");
                 setDoNotDisturb(on);
                 toast(on ? "Do not disturb is on" : "Do not disturb is off", {
                   description: on
@@ -154,15 +155,12 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                     : undefined,
                 });
               }}>
-              <BellOffIcon />
-              <Label>Do not disturb</Label>
-              <span
-                className={
-                  doNotDisturb ? "text-accent ms-auto text-xs" : "text-muted ms-auto text-xs"
-                }>
-                {doNotDisturb ? "On" : "Off"}
-              </span>
-            </Dropdown.Item>
+              <Dropdown.Item id="do-not-disturb" textValue="Do not disturb">
+                <BellOffIcon />
+                <Label>Do not disturb</Label>
+                <Dropdown.ItemIndicator />
+              </Dropdown.Item>
+            </Dropdown.Section>
             <Dropdown.Item id="stats" textValue="My stats" href="/stats">
               <BarChart3Icon />
               <Label>My stats</Label>
