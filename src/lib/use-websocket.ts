@@ -146,9 +146,11 @@ const OPEN = 1;
 const keptAlive = new WeakSet<object>();
 
 /**
- * Pings `ws` every HEARTBEAT_INTERVAL_MS; if a ping goes unanswered (nothing at all heard since)
- * for HEARTBEAT_TIMEOUT_MS, the connection is dead (a laptop that slept, a network that changed)
- * though the browser may not notice for minutes: it's dropped and the hooks reconnect.
+ * Pings `ws` every HEARTBEAT_INTERVAL_MS, and at once when the tab comes back into view or the
+ * network comes back (when a dead connection is most likely). If a ping goes unanswered (nothing
+ * at all heard since) for HEARTBEAT_TIMEOUT_MS, the connection is dead (a laptop that slept, a
+ * network that changed) though the browser may not notice for minutes: it's dropped and the hooks
+ * reconnect.
  *
  * Dropping it doesn't wait for the browser's close handshake, which never completes on a dead
  * connection: the library's handlers are detached (so nothing late from the old socket gets
@@ -163,38 +165,57 @@ export function keepAlive(
   keptAlive.add(ws);
   let heardAt = Date.now();
   let pingedAt: number | undefined;
+  let stopped = false;
   ws.addEventListener("message", () => {
     heardAt = Date.now();
   });
+  const waiting = () => pingedAt !== undefined && heardAt < pingedAt;
+  const stop = () => {
+    stopped = true;
+    clearInterval(timer);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("online", onWake);
+    }
+  };
   // Timers are throttled in background tabs, so this judges by when the last ping went out, not
   // by how often it runs.
-  const timer = setInterval(() => {
-    if (ws.readyState !== OPEN) return;
-    const now = Date.now();
-    if (pingedAt !== undefined && heardAt < pingedAt && now - pingedAt >= timeout) {
-      clearInterval(timer);
-      const onclose = ws.onclose;
-      // The library's own handlers, which it sets this way.
-      // oxlint-disable-next-line unicorn/prefer-add-event-listener
-      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
-      try {
-        ws.close(4000, "Heartbeat timed out");
-      } catch {
-        // Already closing.
-      }
-      onclose?.({code: 4000, reason: "Heartbeat timed out", wasClean: false});
-      return;
+  const check = () => {
+    if (stopped || ws.readyState !== OPEN) return;
+    if (!waiting() || Date.now() - pingedAt! < timeout) return;
+    stop();
+    const onclose = ws.onclose;
+    // The library's own handlers, which it sets this way.
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener
+    ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+    try {
+      ws.close(4000, "Heartbeat timed out");
+    } catch {
+      // Already closing.
     }
+    onclose?.({code: 4000, reason: "Heartbeat timed out", wasClean: false});
+  };
+  const ping = () => {
+    if (stopped || ws.readyState !== OPEN) return;
     // Waiting on an answer: don't move the goalposts.
-    if (pingedAt !== undefined && heardAt < pingedAt) return;
+    if (waiting()) return check();
     try {
       ws.send(HEARTBEAT_PING);
-      pingedAt = now;
+      pingedAt = Date.now();
+      setTimeout(check, timeout);
     } catch {
       // Closing; its close handler reconnects.
     }
-  }, interval);
-  ws.addEventListener("close", () => clearInterval(timer));
+  };
+  const onWake = () => {
+    if (typeof document === "undefined" || document.visibilityState === "visible") ping();
+  };
+  const timer = setInterval(ping, interval);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("online", onWake);
+  }
+  ws.addEventListener("close", stop);
 }
 
 /**

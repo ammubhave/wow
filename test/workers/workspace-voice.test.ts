@@ -1,4 +1,4 @@
-import {runDurableObjectAlarm, runInDurableObject} from "cloudflare:test";
+import {runInDurableObject} from "cloudflare:test";
 import {env} from "cloudflare:workers";
 import {afterEach, beforeAll, describe, expect, it, vi} from "vite-plus/test";
 
@@ -211,13 +211,13 @@ describe("voice state over the workspace socket", () => {
     cy.send(inCall("s3"));
     await bob.next(lobbyIs([ada.connectionId, cy.connectionId]));
 
-    // Ada pinged just now: still there.
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    // Ada pinged just now: still there when the room next wakes (here, for anyone's message).
+    bob.sendRaw("wake");
     await expect(bob.next(lobbyIs([cy.connectionId]), 200)).rejects.toThrow();
 
     // Four minutes on, without another ping from her.
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 4 * 60_000);
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    bob.sendRaw("wake");
     expect((await ada.closed).code).toBe(4408);
     await bob.next(lobbyIs([cy.connectionId]));
   });

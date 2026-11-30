@@ -87,8 +87,6 @@ type VoiceSessionRecord = {userId: string; createdAt: number};
 /// A socket in a call whose browser hasn't pinged for this long is taken to be gone (closed
 /// laptop, lost network): it's cut off and leaves the call. Generous, as background tabs ping late.
 const VOICE_STALE_SOCKET_MS = 1000 * 60 * 3;
-/// How often the room checks for those while anyone is in a call.
-const VOICE_STALE_CHECK_MS = 1000 * 60;
 /// The close code for a socket cut off as stale, or replaced by the same tab's new one.
 const STALE_CLOSE_CODE = 4408;
 
@@ -390,7 +388,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
     ctx.storage.sql.exec(INVITATION_EMAIL_SCHEMA);
     ctx.storage.sql.exec(DRIVE_SHARE_SCHEMA);
     // Clients ping to keep their socket alive (see HEARTBEAT_PING); answered without waking the
-    // room, which instead checks when each socket last pinged (see `alarm`).
+    // room, which checks when each socket last pinged whenever it wakes anyway (see `#dropStale`).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
     void ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get<VoiceUsageSample>(VOICE_USAGE_KEY);
@@ -475,6 +473,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
   /// Re-fetches the workspace data and re-broadcasts to all connected clients.
   /// Called by any procedure that modifies workspace data.
   async invalidate(workspaceId: string) {
+    this.#dropStale();
     if (openSockets(this.ctx).length === 0 && !this.#running) {
       // Nobody to broadcast to: drop the cache instead of re-reading D1; the next connection
       // (`initialize`) reloads it.
@@ -504,6 +503,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
     const user: VoiceUser | null = JSON.parse(request.headers.get(WORKSPACE_USER_HEADER) ?? "null");
     // Only the authorizing API route reaches the room, and it always says who's connecting.
     if (!user) return new Response("Missing user", {status: 400});
+    this.#dropStale();
     const {"0": client, "1": server} = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const connectionId = crypto.randomUUID();
@@ -517,6 +517,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
 
   /// Clients only ever send their own call state.
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    this.#dropStale();
     if (typeof message !== "string") return;
     let update;
     try {
@@ -579,7 +580,6 @@ export class WorkspaceRoom extends DurableObject<Env> {
       }
     }
     this.#broadcastVoice();
-    this.#scheduleStaleCheck();
   }
 
   webSocketClose(ws: WebSocket, code: number, reason: string) {
@@ -611,22 +611,12 @@ export class WorkspaceRoom extends DurableObject<Env> {
     if (this.#attachment(ws)?.voice) this.#broadcastVoice(ws);
   }
 
-  /// While anyone is in a call, checks now and then for sockets that stopped pinging (see
-  /// `alarm`). A socket that drops without a goodbye otherwise stays in its call until the
-  /// runtime notices, which can take a long time.
-  #scheduleStaleCheck() {
-    if (Object.keys(this.#voiceState().rooms).length === 0) return;
-    const {storage} = this.ctx;
-    void (async () => {
-      if ((await storage.getAlarm()) === null) {
-        await storage.setAlarm(Date.now() + VOICE_STALE_CHECK_MS);
-      }
-    })();
-  }
-
   /// Cuts off sockets in a call that stopped pinging (see VOICE_STALE_SOCKET_MS), so they leave it.
+  /// A socket that drops without a goodbye otherwise stays in its call until the runtime notices.
+  /// Checked only when the room is awake anyway (a connection, a message, a board change), never on
+  /// a timer, so it costs nothing extra; in a call someone is nearly always speaking or moving.
   /// Ones that never pinged (a client from before heartbeats) are left alone.
-  async alarm() {
+  #dropStale() {
     const now = Date.now();
     let dropped = false;
     for (const ws of openSockets(this.ctx)) {
@@ -638,10 +628,10 @@ export class WorkspaceRoom extends DurableObject<Env> {
       }
     }
     if (dropped) this.#broadcastVoice();
-    if (Object.keys(this.#voiceState().rooms).length > 0) {
-      await this.ctx.storage.setAlarm(now + VOICE_STALE_CHECK_MS);
-    }
   }
+
+  /// An alarm set by an earlier version of this room: nothing to do, and none is set again.
+  async alarm() {}
 
   /// Voice: whether `userId` may create another SFU session now (and counts it if so).
   async allowVoiceSession(userId: string) {

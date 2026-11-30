@@ -197,6 +197,24 @@ describe("keepAlive", () => {
     expect(onmessage).not.toBeNull();
   });
 
+  it("pings at once when the tab comes back into view, and drops it soon if dead", () => {
+    const page = Object.assign(new EventTarget(), {visibilityState: "visible"});
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("window", new EventTarget());
+    try {
+      const socket = aliveSocket();
+      keepAlive(socket, 50_000, 20_000);
+      vi.advanceTimersByTime(10_000);
+      page.dispatchEvent(new Event("visibilitychange"));
+      expect(socket.sent).toEqual([HEARTBEAT_PING]);
+      // A laptop that slept: no answer, dropped after the timeout, not at the next interval.
+      vi.advanceTimersByTime(20_000);
+      expect(socket.closed).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("isn't fooled by throttled timers in a background tab", () => {
     const socket = aliveSocket();
     keepAlive(socket, 20_000, 45_000);
