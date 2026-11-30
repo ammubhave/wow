@@ -1,9 +1,11 @@
 import {ChatMessage, EmojiReactionButton} from "@heroui-pro/react";
 import {Button, Popover, Spinner} from "@heroui/react";
+import NumberFlow from "@number-flow/react";
 import {useParams} from "@tanstack/react-router";
 import {EmojiPicker, type EmojiPickerListComponents} from "frimousse";
 import {SmilePlusIcon} from "lucide-react";
 import {useState} from "react";
+import {cn} from "tailwind-variants";
 
 import {IconButton} from "@/components/icon-button";
 import {customEmojiUrl} from "@/components/settings/workspace-look-cards";
@@ -170,12 +172,18 @@ export function Reactions({
 }) {
   // The most recent burst, keyed so pressing again replays it.
   const [burst, setBurst] = useState<{reaction: string; key: number} | null>(null);
+  // Reactions already there when the message showed: the rest arrived live, and pop in.
+  const [initial] = useState(
+    () => new Set(Object.keys(reactions).filter(reaction => (reactions[reaction] ?? 0) > 0))
+  );
   const present = Object.entries(reactions).filter(([, count]) => count > 0);
   if (present.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-1">
       {present.map(([reaction, count]) => (
-        <span key={reaction} className="relative">
+        <span
+          key={reaction}
+          className={cn("relative", !initial.has(reaction) && "animate-reaction-pop")}>
           <EmojiReactionButton
             size="sm"
             aria-label={`${LEGACY[reaction] ?? reaction}: ${count}`}
@@ -187,7 +195,10 @@ export function Reactions({
             <EmojiReactionButton.Emoji>
               <Glyph reaction={reaction} />
             </EmojiReactionButton.Emoji>
-            <EmojiReactionButton.Count>{count}</EmojiReactionButton.Count>
+            {/* Rolls to the new count as teammates react. */}
+            <EmojiReactionButton.Count>
+              <NumberFlow value={count} />
+            </EmojiReactionButton.Count>
           </EmojiReactionButton>
           {burst?.reaction === reaction && <Burst key={burst.key} reaction={reaction} />}
         </span>

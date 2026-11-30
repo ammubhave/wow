@@ -1,7 +1,8 @@
 import {HoverCard} from "@heroui-pro/react";
 import {Avatar, AvatarGroup, Chip} from "@heroui/react";
 import {sha256} from "js-sha256";
-import {useState} from "react";
+import {useEffect, useState} from "react";
+import {cn} from "tailwind-variants";
 
 import {AwardBadges, AwardsSummary} from "@/features/awards/awards-provider";
 
@@ -83,6 +84,40 @@ export function UserPresenceChip({user}: {user: User}) {
 }
 
 /** Who's working on something, as overlapping avatars (names on hover); compact for table cells. */
+const AVATAR_ENTER =
+  "animate-in fade-in zoom-in-50 slide-in-from-right-1 duration-300 ease-out motion-reduce:animate-none";
+const AVATAR_LEAVE =
+  "animate-out fade-out zoom-out-50 fill-mode-forwards duration-200 ease-in motion-reduce:hidden";
+const LEAVE_MS = 200;
+
+/**
+ * For avatars that come and go live: who was there when the view opened (no entrance for them),
+ * and who just left, kept a moment longer so they can animate out.
+ */
+function useComingAndGoing<T extends {id: string}>(users: readonly T[]) {
+  const key = users.map(user => user.id).join(" ");
+  const [initialIds] = useState(() => new Set(users.map(user => user.id)));
+  const [previous, setPrevious] = useState({key, users});
+  const [leaving, setLeaving] = useState<T[]>([]);
+  // Compared by ids: the list is often a new array with the same people.
+  if (key !== previous.key) {
+    const ids = new Set(users.map(user => user.id));
+    const gone = previous.users.filter(user => !ids.has(user.id));
+    setPrevious({key, users});
+    setLeaving(current => [
+      ...current.filter(user => !ids.has(user.id) && !gone.some(g => g.id === user.id)),
+      ...gone,
+    ]);
+  }
+  useEffect(() => {
+    if (leaving.length === 0) return undefined;
+    const timeout = setTimeout(() => setLeaving([]), LEAVE_MS);
+    return () => clearTimeout(timeout);
+  }, [leaving]);
+  return {initialIds, leaving};
+}
+
+/** Avatars of who's here; teammates arriving pop in, and those leaving shrink away. */
 export function UserPresenceAvatars({
   users,
   max = 4,
@@ -90,17 +125,20 @@ export function UserPresenceAvatars({
   users: readonly (User & {id: string})[];
   max?: number;
 }) {
-  if (users.length === 0) return null;
+  const {initialIds, leaving} = useComingAndGoing(users);
+  if (users.length === 0 && leaving.length === 0) return null;
+  const avatar = (user: User & {id: string}, className?: string) => (
+    <UserHoverCard key={user.id} user={user}>
+      <Avatar size="sm" className={cn("size-6 cursor-default text-[10px]", className)}>
+        <Avatar.Image src={userAvatarSrc(user)} alt={user.name} />
+        <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
+      </Avatar>
+    </UserHoverCard>
+  );
   return (
     <AvatarGroup size="sm" max={max} aria-label={users.map(user => user.name).join(", ")}>
-      {users.map(user => (
-        <UserHoverCard key={user.id} user={user}>
-          <Avatar size="sm" className="size-6 cursor-default text-[10px]">
-            <Avatar.Image src={userAvatarSrc(user)} alt={user.name} />
-            <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
-          </Avatar>
-        </UserHoverCard>
-      ))}
+      {users.map(user => avatar(user, initialIds.has(user.id) ? undefined : AVATAR_ENTER))}
+      {leaving.map(user => avatar(user, AVATAR_LEAVE))}
     </AvatarGroup>
   );
 }

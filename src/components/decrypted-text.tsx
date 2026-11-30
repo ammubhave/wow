@@ -107,3 +107,60 @@ export function BrandTitle({className}: {className?: string}) {
     />
   );
 }
+
+const isScrambled = (char: string) => /[\p{L}\p{N}]/u.test(char);
+
+/** The first frame, picked by position rather than at random, so it can be worked out in render. */
+function firstFrame(value: string) {
+  return Array.from(value, (char, i) =>
+    isScrambled(char) ? CHARACTERS[(i * 7 + char.codePointAt(0)!) % CHARACTERS.length]! : char
+  ).join("");
+}
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * A value that decrypts in place when it changes live (a teammate's answer arriving): for about
+ * half a second returns scrambled text the same length as the new value, its letters locking in
+ * from the start, then null. Never on mount, for an empty value, for reduced motion, or when the
+ * new value is `own` (what you just typed: no point scrambling your own answer back at you). Only
+ * letters and digits scramble, so separators like " · " hold still.
+ */
+export function useDecryptOnChange(value: string, own: string | null = null) {
+  const [previous, setPrevious] = useState(value);
+  const [display, setDisplay] = useState<string | null>(null);
+  // Started while rendering the change, so the real value never shows for a frame first.
+  if (value !== previous) {
+    setPrevious(value);
+    setDisplay(value === "" || value === own || prefersReducedMotion() ? null : firstFrame(value));
+  }
+  const isDecrypting = display !== null;
+
+  useEffect(() => {
+    if (!isDecrypting) return undefined;
+    const chars = Array.from(value);
+    const speed = Math.max(20, Math.min(45, 500 / chars.length));
+    let count = 0;
+    const id = setInterval(() => {
+      count += 1;
+      if (count >= chars.length) {
+        clearInterval(id);
+        setDisplay(null);
+        return;
+      }
+      setDisplay(
+        chars
+          .map((char, i) =>
+            i < count || !isScrambled(char)
+              ? char
+              : CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)]!
+          )
+          .join("")
+      );
+    }, speed);
+    return () => clearInterval(id);
+  }, [value, isDecrypting]);
+
+  return display;
+}

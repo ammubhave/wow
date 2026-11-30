@@ -184,6 +184,18 @@
 /* A reaction's little burst: copies of the emoji pop up and fade (--dx/--dy set per copy). */
 @theme {
   --animate-reaction-burst: reaction-burst 600ms ease-out forwards;
+  /* A reaction a teammate just added: it springs in. */
+  --animate-reaction-pop: reaction-pop 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes reaction-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 @keyframes reaction-burst {
   from {
@@ -198,6 +210,9 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-reaction-burst {
     display: none;
+  }
+  .animate-reaction-pop {
+    animation: none;
   }
 }
 
@@ -374,4 +389,45 @@ html:has(:is(.wow-sheet, .wow-whiteboard)) {
   --color-brand-active: oklch(from var(--accent) calc(l + 0.14) c h);
   --color-surface-primary-container: oklch(from var(--accent) 0.38 0.08 h);
   --color-on-primary-container: oklch(from var(--accent) 0.92 0.05 h);
+}
+
+/* A round on the board whose last puzzle was just solved (_home/index.tsx): a light sweeps once
+   across its name and then its progress bar. At rest (and for reduced motion) they look as usual. */
+@media (prefers-reduced-motion: no-preference) {
+  .wow-shine-text {
+    background: linear-gradient(
+        110deg,
+        var(--foreground) 40%,
+        var(--success) 50%,
+        var(--foreground) 60%
+      )
+      0 0 / 250% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: wow-shine-text 1.2s ease-in-out 2;
+  }
+  .wow-shine-sweep {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.75), transparent);
+    transform: translateX(-100%);
+    animation: wow-shine-sweep 1.2s ease-in-out 0.3s 2;
+  }
+}
+@keyframes wow-shine-text {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes wow-shine-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }

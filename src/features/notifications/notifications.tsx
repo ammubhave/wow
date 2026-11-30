@@ -237,6 +237,17 @@ export function NotificationsWebSocket({
     return (times?.find(t => t.puzzleId === puzzleId)?.seconds ?? 0) >= 60;
   };
 
+  /** The name of the round this solve completes (every puzzle in it solved now), if it does. */
+  const finishesRound = (puzzleId: string) => {
+    const wire = queryClient.getQueryData(workspaceQueryOptions(workspaceSlug).queryKey);
+    const round = wire?.rounds.find(r => r.puzzles.some(p => p.id === puzzleId));
+    if (!round || round.puzzles.length < 2) return null;
+    const solved = round.puzzles.every(
+      p => p.id === puzzleId || p.status === "solved" || p.status === "backsolved"
+    );
+    return solved ? round.name : null;
+  };
+
   const open = (notification: WorkspaceNotification) => {
     if (notification.type === "announcement") return;
     track("notification_clicked", {type: notification.type, from: "popup"});
@@ -320,11 +331,16 @@ export function NotificationsWebSocket({
         }
       }
       if (message.type === "solved") {
-        // The toast must still show if the (lazily loaded) confetti fails.
-        await celebrate().catch(() => {});
         const {puzzleId} = message;
+        const finishedRound = finishesRound(puzzleId);
+        // The toast must still show if the (lazily loaded) confetti fails.
+        await celebrate(message.isMeta ? "meta" : finishedRound ? "round" : "puzzle").catch(
+          () => {}
+        );
         toast.success(title, {
-          description: body || undefined,
+          description: finishedRound
+            ? `${body ? `${body}. ` : ""}That finishes ${finishedRound}!`
+            : body || undefined,
           action:
             me && mightHaveHelped(puzzleId)
               ? {

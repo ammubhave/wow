@@ -25,6 +25,7 @@ import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 
 import {CommentBox} from "@/components/comment-box";
+import {useDecryptOnChange} from "@/components/decrypted-text";
 import {DeletePuzzleDialog} from "@/components/delete-puzzle-dialog";
 import {EditPuzzleDialog} from "@/components/edit-puzzle-dialog";
 import {useAppForm} from "@/components/form";
@@ -100,6 +101,9 @@ export function PuzzleInfoPanel({
   // Each field commits as soon as it's edited. In between, the form is reset (untouched) so it
   // keeps following `puzzle` — this change's overlay, then the server and other solvers' edits —
   // and only a field that is actually being typed into holds on to its own value.
+  // The answer you last saved here, so it doesn't decrypt back at you; a teammate's does.
+  const [committedAnswer, setCommittedAnswer] = useState<string | null>(null);
+  const decryptingAnswer = useDecryptOnChange(puzzle.answer ?? "", committedAnswer);
   const form = useAppForm({
     defaultValues: {
       answer: puzzle.answer ?? "",
@@ -109,6 +113,7 @@ export function PuzzleInfoPanel({
       tags: puzzle.tags,
     },
     onSubmit: ({value}) => {
+      setCommittedAnswer(value.answer.toUpperCase());
       puzzleUpdateMutation.mutate({
         workspaceSlug,
         id: puzzle.id,
@@ -270,7 +275,8 @@ export function PuzzleInfoPanel({
                     <field.InputGroupInputField
                       aria-label="Answer"
                       placeholder="Not solved yet"
-                      readOnly={isReadOnly}
+                      readOnly={isReadOnly || decryptingAnswer !== null}
+                      {...(decryptingAnswer !== null && {value: decryptingAnswer})}
                       className="font-mono whitespace-pre uppercase placeholder:font-sans placeholder:normal-case"
                       onKeyDown={e => {
                         if (e.key === "Enter") e.currentTarget.blur();

@@ -56,11 +56,13 @@ import {AddNewPuzzleDialog} from "@/components/add-new-puzzle-dialog";
 import {AddNewRoundDialog} from "@/components/add-new-round-dialog";
 import {AppSidebar, SidebarDrawerButton, TeamChatDrawerButton} from "@/components/app-sidebar";
 import {AssignUnassignedPuzzlesDialog} from "@/components/assign-unassigned-puzzles-dialog";
+import {useDecryptOnChange} from "@/components/decrypted-text";
 import {DeletePuzzleDialog} from "@/components/delete-puzzle-dialog";
 import {DeleteRoundDialog} from "@/components/delete-round-dialog";
 import {EditPuzzleDialog} from "@/components/edit-puzzle-dialog";
 import {EditRoundDialog} from "@/components/edit-round-dialog";
 import {useAppForm} from "@/components/form";
+import {HuntCountdown} from "@/components/hunt-clock";
 import {IconButton, IconTooltip, NativeTooltip} from "@/components/icon-button";
 import {MovePuzzleDialog} from "@/components/move-puzzle-dialog";
 import {BoardSkeleton} from "@/components/page-skeletons";
@@ -527,18 +529,26 @@ function AnswerInput({
 }) {
   const isReadOnly = useContext(ReadOnlyContext);
   const [draft, setDraft] = useState<string | null>(null);
+  // The answer you last committed here, so it doesn't decrypt back at you.
+  const [committed, setCommitted] = useState<string | null>(null);
   const isMulti = count > 1;
   const commit = () => {
     if (draft === null) return;
     setDraft(null);
     const answer = isMulti ? (parseTypedAnswers(draft) ?? "") : draft.toUpperCase();
-    if (answer !== (value ?? "")) onCommit(answer);
+    if (answer !== (value ?? "")) {
+      setCommitted(isMulti ? formatAnswers(answer) : answer);
+      onCommit(answer);
+    }
   };
   const found = splitAnswers(value).length;
+  const shown = isMulti ? formatAnswers(value) : (value ?? "");
+  // A teammate's answer arriving decrypts into place.
+  const decrypting = useDecryptOnChange(shown, committed);
   if (isReadOnly) {
     return (
       <span className="absolute inset-0 flex items-center px-2 font-mono break-all whitespace-normal uppercase">
-        {isMulti ? formatAnswers(value) : value}
+        {shown}
       </span>
     );
   }
@@ -548,7 +558,7 @@ function AnswerInput({
       className={ANSWER_INPUT_CLASS}
       placeholder={isMulti ? `${found}/${count} answers` : undefined}
       title={isMulti ? `${found} of ${count} answers; separate them with ;` : undefined}
-      value={draft ?? (isMulti ? formatAnswers(value) : (value ?? ""))}
+      value={draft ?? decrypting ?? shown}
       onFocus={() => {
         if (isMulti) setDraft(splitAnswers(value).join("; "));
       }}
@@ -801,10 +811,12 @@ function getRowClassNamesForStatus(status: string | null) {
 
 /** Phones: the answer, under the puzzle's name (the Answer column is desktop-only). */
 function PhoneAnswer({answer}: {answer: string | null}) {
+  const shown = formatAnswers(answer);
+  const decrypting = useDecryptOnChange(shown);
   if (!answer) return null;
   return (
     <span className="text-muted block truncate font-mono text-[11px] font-normal md:hidden">
-      {formatAnswers(answer)}
+      {decrypting ?? shown}
     </span>
   );
 }
@@ -1649,9 +1661,14 @@ function BlackboardPage() {
                   // A new workspace: say what goes here, with the first step one click away.
                   <EmptyState className="py-16">
                     <EmptyState.Header>
-                      <EmptyState.Media variant="icon">
-                        <ListPlusIcon />
-                      </EmptyState.Media>
+                      {/* Before the hunt starts, a countdown to it in place of the icon. */}
+                      <HuntCountdown
+                        fallback={
+                          <EmptyState.Media variant="icon">
+                            <ListPlusIcon />
+                          </EmptyState.Media>
+                        }
+                      />
                       <EmptyState.Title>No rounds yet</EmptyState.Title>
                       {/* How to start, unless nothing can be added. */}
                       {!isReadOnly && (
@@ -1706,6 +1723,15 @@ const BlackboardRound = memo(function BlackboardRound({
   const progress = useContext(RoundProgressContext).get(round.id);
   const solvedCount = progress?.solved ?? 0;
   const puzzleCount = progress?.total ?? 0;
+  // When the round's last puzzle is solved while you watch, its name and progress bar shine once
+  // (styles.css). Not when the board opens on a round that's already done.
+  const isDone = puzzleCount > 0 && solvedCount === puzzleCount;
+  const [wasDone, setWasDone] = useState(isDone);
+  const [shine, setShine] = useState(0);
+  if (isDone !== wasDone) {
+    setWasDone(isDone);
+    if (isDone) setShine(count => count + 1);
+  }
 
   // Metas, then the unassigned puzzles as one group (kept stable so rows aren't rebuilt).
   const children = useMemo<RoundChild[]>(
@@ -1750,7 +1776,14 @@ const BlackboardRound = memo(function BlackboardRound({
         {() => (
           <div className="flex w-full min-w-0 items-center gap-2">
             {round.status === "solved" && <CheckIcon className="text-success size-3.5 shrink-0" />}
-            <span className="text-foreground truncate text-sm font-semibold">{round.name}</span>
+            <span
+              key={shine}
+              className={cn(
+                "text-foreground truncate text-sm font-semibold",
+                shine > 0 && "wow-shine-text"
+              )}>
+              {round.name}
+            </span>
             {/* Locked to the cell's right edge, so every round's progress lines up. */}
             {puzzleCount > 0 && (
               <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -1765,6 +1798,9 @@ const BlackboardRound = memo(function BlackboardRound({
                   <ProgressBar.Track className="w-full">
                     {/* Fills smoothly as puzzles are solved. */}
                     <ProgressBar.Fill className="transition-[width] duration-700 ease-out motion-reduce:transition-none" />
+                    {shine > 0 && (
+                      <span key={shine} className="wow-shine-sweep" aria-hidden="true" />
+                    )}
                   </ProgressBar.Track>
                 </ProgressBar>
                 <span
