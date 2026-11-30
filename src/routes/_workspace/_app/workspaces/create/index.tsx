@@ -23,7 +23,7 @@ import {workspaceSlugProblem} from "@/lib/workspace-slug";
 /** A hunt website: empty, or a web address (https:// is added for you). */
 const HUNT_WEBSITE_SCHEMA = z.union([
   z.literal(""),
-  z.url({protocol: /^https?$/, error: "Enter a web address, like https://hunt.example"}),
+  z.url({protocol: /^https?$/, error: "Enter a web address, like https://hunt.example."}),
 ]);
 
 const TEAM_NAME_SCHEMA = z.string().trim().min(1, "Enter your team's name.");
@@ -88,7 +88,7 @@ function RouteComponent() {
         );
       } catch (error) {
         creating.current = false;
-        toast.error(errorMessage(error, "Couldn't create the workspace. Please try again."), {
+        toast.error(errorMessage(error, "Could not create the workspace. Try again."), {
           id: toastId,
           description,
         });
@@ -109,11 +109,11 @@ function RouteComponent() {
         }
       }
       if (datesSaved) {
-        toast.success("Workspace created", {id: toastId, description});
+        toast.success("Workspace created.", {id: toastId, description});
       } else {
-        toast.warning("Workspace created, but its hunt dates weren't saved", {
+        toast.warning("Workspace created. The hunt dates were not saved.", {
           id: toastId,
-          description: "Add them in the workspace's Settings.",
+          description: "Add them in the workspace settings.",
         });
       }
       void queryClient.invalidateQueries();
@@ -160,8 +160,7 @@ function RouteComponent() {
     <Page title="Create workspace">
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
         <p className="text-muted text-sm">
-          Your team, and the hunt you're playing. Once it's made, invite teammates by email, or
-          share the invitation link and password.
+          Enter your team and the hunt. Then invite your teammates.
         </p>
         <form.AppForm>
           <form.Form>
@@ -176,15 +175,15 @@ function RouteComponent() {
             <form.AppField
               name="eventName"
               validators={{
-                onSubmit: z.string().trim().min(1, "Enter the hunt's name, or pick one."),
+                onSubmit: z.string().trim().min(1, "Enter the hunt name, or select one."),
               }}
               children={field => (
                 <field.SuggestField
                   variant="secondary"
                   label="Event name"
                   isRequired
-                  placeholder="e.g. MIT Mystery Hunt 2027"
-                  description="Start typing to pick an upcoming hunt (it fills in the rest of the hunt details), or enter any name."
+                  placeholder="MIT Mystery Hunt 2027"
+                  description="Type to find an upcoming hunt and fill in its details, or enter any name."
                   suggestions={huntSuggestions}
                   onPick={fillFrom}
                 />
@@ -204,7 +203,7 @@ function RouteComponent() {
                     const starts = fromLocalInput(fieldApi.form.getFieldValue("huntStartsAt"));
                     const ends = fromLocalInput(value);
                     return starts && ends && ends <= starts
-                      ? {message: "The hunt has to end after it starts."}
+                      ? {message: "The end must be after the start."}
                       : undefined;
                   },
                 }}
@@ -232,7 +231,7 @@ function RouteComponent() {
                   label="Hunt website"
                   type="url"
                   placeholder="https://"
-                  description="Linked from the workspace's header."
+                  description="Shows as a link in the workspace header."
                 />
               )}
             />
@@ -258,11 +257,11 @@ function RouteComponent() {
                   variant="secondary"
                   label="Workspace ID"
                   isRequired
-                  placeholder="e.g. myteam2027"
+                  placeholder="myteam2027"
                   autoComplete="off"
                   autoCapitalize="off"
                   autoCorrect="off"
-                  description="Its web address (www.wafflehaus.io/…) and how teammates find it. Suggested from your team's name; change it if you like."
+                  description="The web address (www.wafflehaus.io/…) that teammates use to find the workspace."
                 />
               )}
             />
@@ -275,7 +274,7 @@ function RouteComponent() {
                   variant="secondary"
                   label="Workspace password"
                   isRequired
-                  description="At least 8 characters. Teammates enter it to join."
+                  description="At least 8 characters. Teammates use it to join."
                 />
               )}
             />

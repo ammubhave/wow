@@ -34,7 +34,8 @@ export function LookCard({workspaceSlug}: {workspaceSlug: string}) {
       <Card.Header>
         <Card.Title>Look</Card.Title>
         <Card.Description>
-          The accent colors buttons, progress and highlights; the emoji sits beside your team name.
+          The accent color shows on buttons, progress bars and highlights. The emoji shows next to
+          the team name.
         </Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-4">
@@ -106,7 +107,7 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
       // Archived workspaces are reported once by the global handler (router.tsx).
       onError: (error, {name}) => {
         if (!error.message.startsWith(ARCHIVED_MESSAGE_START)) {
-          toast.error(errorMessage(error, `Couldn't remove :${name}:. Try again.`));
+          toast.error(errorMessage(error, `Could not remove :${name}:. Try again.`));
         }
       },
     })
@@ -133,9 +134,7 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
     <Card>
       <Card.Header>
         <Card.Title>Custom emoji</Card.Title>
-        <Card.Description>
-          Reaction emoji for your team. Anyone in the workspace can add them.
-        </Card.Description>
+        <Card.Description>Reaction emoji for the team. All members can add them.</Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-4">
         {emoji.length > 0 && (
@@ -179,7 +178,9 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
                 choose(null);
                 if (fileRef.current) fileRef.current.value = "";
               } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Couldn't add the emoji.");
+                toast.error(
+                  error instanceof Error ? error.message : "Could not add the emoji. Try again."
+                );
               } finally {
                 setIsUploading(false);
               }

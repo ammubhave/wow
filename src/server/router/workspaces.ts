@@ -63,17 +63,17 @@ const themeColumn = schema.organization.theme;
 const themeJson = sql`(case when json_valid(${themeColumn}) then ${themeColumn} else '{}' end)`;
 
 /** Archived workspaces are read-only, and that includes who's in them. */
-const ARCHIVED_JOIN_MESSAGE = "This workspace is archived, so it isn't taking new members.";
+const ARCHIVED_JOIN_MESSAGE = "This workspace is archived. It does not take new members.";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 /** New invitations one person may send in a day, across all their workspaces. */
 const INVITATIONS_PER_USER_PER_DAY = 300;
 const TOO_MANY_INVITATIONS_MESSAGE =
-  "You've sent too many invitations today. Try again tomorrow, or share the join link instead.";
+  "You sent too many invitations today. Try again tomorrow, or share the join link.";
 const invitationRefusalMessage = (refusal: InvitationEmailRefusal) =>
   refusal === "address"
-    ? "This address has had enough invitation emails today. Try again tomorrow."
-    : "The team has sent too many invitation emails today. Try again tomorrow, or share the join link instead.";
+    ? "This address got too many invitation emails today. Try again tomorrow."
+    : "The team sent too many invitation emails today. Try again tomorrow, or share the join link.";
 
 /** Whether `userId` is a member of the workspace. */
 const isMember = async (workspaceId: string, userId: string) =>
@@ -255,8 +255,7 @@ export const workspacesRouter = {
       ];
       if (context.role !== "owner" && ownerFields.some(value => value !== undefined)) {
         throw new ORPCError("FORBIDDEN", {
-          message:
-            "Only workspace owners can change the team or event name, password, hunt dates and location, or look.",
+          message: "Only owners can change the names, password, hunt dates, location and look.",
         });
       }
       let theme: SQL | undefined;
@@ -347,9 +346,7 @@ export const workspacesRouter = {
     .use(preauthorize)
     .use(requireOwner)
     .handler(async () => {
-      throw new Error(
-        "Workspace deletion has been disabled. Contact support to delete your workspace."
-      );
+      throw new Error("You cannot delete a workspace here. Contact support to delete it.");
     }),
 
   leave: procedure
@@ -373,7 +370,7 @@ export const workspacesRouter = {
         .returning({id: schema.member.id});
       if (left.length === 0) {
         throw new ORPCError("BAD_REQUEST", {
-          message: "You're the only owner. Make someone else an owner first, then leave.",
+          message: "You are the only owner. Make another member an owner, then leave.",
         });
       }
       // Their access to the team's Drive folder goes too, in the background.
@@ -503,7 +500,7 @@ export const workspacesRouter = {
     .handler(async ({context}) => {
       const workspace = context.workspace;
       if (!workspace.googleFolderId) {
-        throw new ORPCError("BAD_REQUEST", {message: "Choose a Google Drive folder first."});
+        throw new ORPCError("BAD_REQUEST", {message: "Choose a Drive folder first."});
       }
       const googleAccessToken = await context.google.getAccessToken(workspace.id);
       if (!googleAccessToken) {
@@ -869,7 +866,7 @@ export const workspacesRouter = {
               ok: false,
               // The plugin's wording, made friendlier for the two common cases.
               message: /already invited/i.test(message)
-                ? "Already invited (resend it from the list below)."
+                ? "Already invited. Resend the invitation from the list below."
                 : /already a member/i.test(message)
                   ? "Already on the team."
                   : message,
@@ -1136,7 +1133,7 @@ export const workspacesRouter = {
           .get();
         if (!isMember) throw new ORPCError("NOT_FOUND");
         throw new ORPCError("BAD_REQUEST", {
-          message: "A workspace needs at least one owner. Make someone else an owner first.",
+          message: "A workspace needs at least one owner. Make another member an owner first.",
         });
       }),
 

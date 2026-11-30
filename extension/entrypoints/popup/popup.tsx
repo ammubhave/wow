@@ -65,7 +65,7 @@ function SignIn() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-muted text-sm">
-        See and update your team's puzzles right beside the hunt's pages.
+        See and update the puzzles of your team next to the hunt pages.
       </p>
       {error && <p className="text-danger text-sm">{error}</p>}
       <Button
@@ -74,7 +74,9 @@ function SignIn() {
           setPending(true);
           setError(undefined);
           signIn()
-            .catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't sign in."))
+            .catch((e: unknown) =>
+              setError(e instanceof Error ? e.message : "Could not sign in. Try again.")
+            )
             .finally(() => setPending(false));
         }}>
         Sign in to WOW
@@ -166,13 +168,13 @@ function SignedIn() {
   if (active.length === 0) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-muted text-sm">You're not in a WOW workspace yet.</p>
+        <p className="text-muted text-sm">You are not in a WOW workspace.</p>
         <a
           className={buttonVariants({variant: "secondary"})}
           href={`${ORIGIN}/workspaces`}
           target="_blank"
           rel="noopener noreferrer">
-          Create or join one
+          Create or join
           <ExternalLinkIcon />
         </a>
       </div>
@@ -227,7 +229,7 @@ function MentionSwitch() {
         <Switch.Control>
           <Switch.Thumb />
         </Switch.Control>
-        <span className="text-sm">Notify me when I'm @mentioned</span>
+        <span className="text-sm">Notify me of @mentions</span>
       </Switch.Content>
     </Switch>
   );
@@ -246,7 +248,7 @@ function ThisPage({workspaceSlug}: {workspaceSlug: string}) {
   if (page.isPending) return null;
   if (!isWebPage) {
     return (
-      <p className="text-muted text-sm">Open a hunt's puzzle page to add it or see it here.</p>
+      <p className="text-muted text-sm">Open a puzzle page on the hunt site to see it here.</p>
     );
   }
   if (match.isPending) return <Spinner className="self-center" />;
@@ -351,14 +353,14 @@ function AddPuzzle({
     return (
       <div className="flex flex-col gap-3">
         <p className="text-muted text-sm">
-          Add a round to the workspace first, then add puzzles to it from here.
+          Add a round to the workspace. Then you can add puzzles from here.
         </p>
         <a
           className={buttonVariants({variant: "secondary"})}
           href={`${ORIGIN}/${workspaceSlug}`}
           target="_blank"
           rel="noopener noreferrer">
-          Open the board
+          Open board
           <ExternalLinkIcon />
         </a>
       </div>

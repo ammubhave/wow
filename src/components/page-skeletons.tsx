@@ -388,7 +388,7 @@ function LoadingLine() {
 /** The board: the search and filter row, the table (header, rows), and the sidebar. */
 export function BoardSkeleton() {
   return (
-    <div className="flex flex-1" aria-busy="true" aria-label="Loading the board">
+    <div className="flex flex-1" aria-busy="true" aria-label="Loading board">
       {/* Fills the space like the board's table does, rather than growing to its rows. */}
       <div className="relative min-w-0 flex-1">
         <div className="absolute inset-0 flex flex-col divide-y overflow-hidden">
@@ -451,7 +451,7 @@ function SidebarSkeleton() {
 /** A puzzle's page: the sheet beside its details and chat (one view at a time on phones). */
 export function PuzzlePageSkeleton() {
   return (
-    <div className="flex flex-1" aria-busy="true" aria-label="Loading the puzzle">
+    <div className="flex flex-1" aria-busy="true" aria-label="Loading puzzle">
       <div className="flex min-w-0 flex-1 flex-col md:w-3/4 md:flex-none">
         <div className="flex h-10 shrink-0 items-center gap-2 border-b px-2">
           <Skeleton className="h-7 w-20" />
@@ -484,7 +484,7 @@ export function PuzzlePageSkeleton() {
 }
 
 /** A spreadsheet while it loads: its toolbar, then a grid of empty cells. */
-export function SheetSkeleton({label = "Loading the sheet"}: {label?: string}) {
+export function SheetSkeleton({label = "Loading sheet"}: {label?: string}) {
   return (
     <div
       className="flex min-h-0 flex-1 flex-col overflow-hidden"

@@ -15,6 +15,7 @@ import {
   type VoiceUpdate,
 } from "@/server/voice";
 
+import {callSoundsOn, playJoinSound, playLeaveSound} from "./call-sounds";
 import type {TrackKind, VoiceEngine} from "./engine";
 import {watchSpeaking} from "./media";
 
@@ -124,6 +125,32 @@ export function VoiceProvider({
   // The engine being created (its code loads lazily), so a double-click doesn't make two.
   const creatingRef = useRef<Promise<VoiceEngine> | null>(null);
 
+  // Chimes as people come and go in your call, and when you join or leave one (call-sounds.ts).
+  // Everyone already in a call you join arrives a moment after you do: that's one chime, not many.
+  const othersInCall = room
+    ? (rooms[room] ?? [])
+        .map(p => p.connectionId)
+        .filter(id => id !== me)
+        .toSorted()
+        .join(" ")
+    : "";
+  const lastCall = useRef({room: null as string | null, others: new Set<string>(), joinedAt: 0});
+  useEffect(() => {
+    const previous = lastCall.current;
+    const others = new Set(othersInCall.split(" ").filter(Boolean));
+    const now = Date.now();
+    lastCall.current = {room, others, joinedAt: room !== previous.room ? now : previous.joinedAt};
+    if (!callSoundsOn()) return;
+    if (room !== previous.room) {
+      if (room) playJoinSound();
+      else playLeaveSound();
+      return;
+    }
+    if (!room || now - previous.joinedAt < 2000) return;
+    if ([...others].some(id => !previous.others.has(id))) playJoinSound();
+    else if ([...previous.others].some(id => !others.has(id))) playLeaveSound();
+  }, [room, othersInCall]);
+
   // Tell the room our state whenever it changes, and again after the socket reconnects (the
   // server forgets a closed socket's call).
   useEffect(() => {
@@ -140,12 +167,15 @@ export function VoiceProvider({
       engine.camera.isBroadcasting$.subscribe(setCamera),
       engine.screenshare.isBroadcasting$.subscribe(setScreen),
       engine.mic.error$.subscribe(() =>
-        toast.error("Couldn't use your microphone. Check the browser's permission for this site.")
+        toast.error("Could not use your microphone. Allow microphone access for this site.")
       ),
-      engine.camera.error$.subscribe(() => toast.error("Couldn't use your camera.")),
+      engine.camera.error$.subscribe(() =>
+        toast.error("Could not use your camera. Allow camera access for this site.")
+      ),
       engine.screenshare.video.error$.subscribe(error => {
         // Cancelling the browser's screen picker isn't an error worth reporting.
-        if (error.name !== "NotAllowedError") toast.error("Couldn't share your screen.");
+        if (error.name !== "NotAllowedError")
+          toast.error("Could not share your screen. Try again.");
       }),
     ];
     return () => subscriptions.forEach(subscription => subscription.unsubscribe());
@@ -229,7 +259,7 @@ export function VoiceProvider({
         return await joinOrThrow(next);
       } catch (error) {
         console.error("Couldn't join the call", error);
-        toast.error("Couldn't join the call. Check your connection and try again.", {
+        toast.error("Could not join the call. Check your connection and try again.", {
           id: "voice-join",
         });
         return null;

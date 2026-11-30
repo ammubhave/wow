@@ -47,7 +47,7 @@ export function GoogleButton({callbackURL, label}: {callbackURL: string; label: 
           ? "/login"
           : `/login?${new URLSearchParams({redirectTo: callbackURL})}`,
     });
-    if (error) toast.error(error.message ?? "Couldn't sign in with Google. Please try again.");
+    if (error) toast.error(error.message ?? "Could not sign in with Google. Try again.");
   };
   return (
     <Button variant="tertiary" fullWidth className="relative" onPress={() => void signIn()}>

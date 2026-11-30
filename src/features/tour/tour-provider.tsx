@@ -61,7 +61,7 @@ export function TourProvider({
         // Archived workspaces are reported once by the global handler (router.tsx); one message
         // however many steps fail.
         if (!error.message.startsWith(ARCHIVED_MESSAGE_START)) {
-          toast.error(errorMessage(error, "Couldn't save your tour progress."), {
+          toast.error(errorMessage(error, "Could not save your tour progress."), {
             id: "tour-save-failed",
           });
         }
@@ -167,7 +167,7 @@ export function TourProvider({
     if (!to) {
       save({...state, status: "done"});
       track("tour_completed", {kind: state.kind});
-      toast.success("That's the tour! Take it again any time from Help.");
+      toast.success("Tour complete. You can start it again from Help.");
       return;
     }
     save({...state, step: to.id});
@@ -181,7 +181,7 @@ export function TourProvider({
     if (!state || !step) return;
     save({...state, status: "dismissed"});
     track("tour_skipped", {kind: state.kind, step: step.id});
-    toast("Tour closed. You can take it again from Help.");
+    toast("Tour closed. You can start it again from Help.");
   };
 
   // A task moves on as soon as it's done (not if it was already done when the step came up, so

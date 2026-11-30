@@ -58,7 +58,7 @@ export function TeamStatsSection({
           <KPIGroup>
             <KPI>
               <KPI.Header>
-                <KPI.Title>Solves an hour</KPI.Title>
+                <KPI.Title>Solves per hour</KPI.Title>
               </KPI.Header>
               <KPI.Content className="items-start">
                 <div className="flex flex-col">
@@ -83,7 +83,7 @@ export function TeamStatsSection({
                   <span className="text-2xl font-semibold tabular-nums">
                     {stats.medianTook === null ? "—" : formatDuration(stats.medianTook)}
                   </span>
-                  <span className="text-muted text-xs">from unlock, not counting backsolves</span>
+                  <span className="text-muted text-xs">from unlock, without backsolves</span>
                 </div>
               </KPI.Content>
             </KPI>
@@ -130,7 +130,7 @@ export function TeamStatsSection({
           )}
           {stats.metas.length > 0 && (
             <SolveList
-              title="Metas, in the order solved"
+              title="Metas in solve order"
               solves={stats.metas}
               workspaceSlug={workspaceSlug}
             />

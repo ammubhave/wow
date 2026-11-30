@@ -40,8 +40,8 @@ export function DeletePuzzleDialog({
           </AlertDialog.Header>
           <AlertDialog.Body>
             <p>
-              Its spreadsheet, whiteboard and chat are deleted for everyone. This can't be undone.
-              {isMetaPuzzle && " Its feeders stay, as unassigned puzzles in the round."}
+              This deletes its sheet, whiteboard and chat for all members. You cannot undo this.
+              {isMetaPuzzle && " Its feeders stay in the round as unassigned puzzles."}
             </p>
           </AlertDialog.Body>
           <AlertDialog.Footer>

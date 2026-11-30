@@ -77,18 +77,17 @@ const toolbar: TourStep = {
   id: "toolbar",
   page: "board",
   target: () => "[data-tour=board-toolbar]",
-  title: "Find puzzles fast",
+  title: "Find puzzles",
   body: ctx => (
     <>
-      Search by name, answer or tag
+      Search by name, answer or tag.
       {ctx.isPhone ? null : (
         <>
           {" "}
-          (press <B>/</B> to jump here)
+          Press <B>/</B> to start a search.
         </>
-      )}
-      . The filters hide solved puzzles, show only your favorites (★ on a row) or one tag. On a big
-      board, these are how you find something to work on.
+      )}{" "}
+      Use the filters to hide solved puzzles or show only favorites or one tag.
     </>
   ),
 };
@@ -97,12 +96,9 @@ const workingOn: TourStep = {
   id: "working-on",
   page: "board",
   target: () => "[data-tour=working-on]",
-  title: "Who's working on what",
+  title: "Who is working on what",
   body: () => (
-    <>
-      Everyone with a puzzle open shows up on its row, live. Look here before starting a puzzle to
-      join the people already on it, or to find one nobody has touched.
-    </>
+    <>Each row shows who has the puzzle open. Use it to join other solvers or find a free puzzle.</>
   ),
   skip: onPhone,
 };
@@ -114,10 +110,9 @@ const teamChat: TourStep = {
   title: "Team chat and the lobby call",
   body: ctx => (
     <>
-      The team chat is for the whole team: who's free, lunch, big news. Above it is the{" "}
-      <B>lobby call</B>: <B>Listen in</B> to hear everyone, <B>Unmute and talk here</B> to speak.
-      {ctx.isPhone ? " Tap this button to open it." : ""} Every puzzle has its own chat and call
-      too.
+      The team chat is for the whole team. Above it is the <B>lobby call</B>.
+      {ctx.isPhone ? " Tap this button to open it." : ""} Each puzzle also has its own chat and
+      call.
     </>
   ),
 };
@@ -126,12 +121,11 @@ const headerTools: TourStep = {
   id: "header-tools",
   page: "any",
   target: () => "[data-tour=lobby]",
-  title: "Up here: calls, alerts and answers",
+  title: "Calls and notifications",
   body: () => (
     <>
-      The <B>headphones</B> join the lobby call from anywhere. Next to them, the <B>bell</B> keeps
-      solves, announcements and @mentions, and the <B>guess queue</B> appears when someone lines up
-      an answer to call in. Press <B>⌘K</B> (Ctrl K) to jump to any puzzle or page.
+      The <B>headphones</B> join the lobby call. The <B>bell</B> shows your notifications. Press{" "}
+      <B>⌘K</B> (Ctrl K) to go to any puzzle or page.
     </>
   ),
 };
@@ -143,12 +137,7 @@ const openPuzzle: TourStep = {
   title: "Open a puzzle",
   body: ctx => {
     const name = allPuzzles(ctx.workspace).find(p => p.id === ctx.puzzleId)?.name;
-    return (
-      <>
-        Click {name ? <B>{name}</B> : "a puzzle's name"} to open its page, where the solving
-        happens.
-      </>
-    );
+    return <>Click {name ? <B>{name}</B> : "the name of a puzzle"} to open it.</>;
   },
   task: {isDone: ctx => ctx.openPuzzleId !== null, doItForMe: "open-puzzle"},
   skip: noPuzzle,
@@ -158,11 +147,10 @@ const puzzleViews: TourStep = {
   id: "puzzle-views",
   page: "puzzle",
   target: () => "[data-tour=puzzle-views]",
-  title: "A sheet and a whiteboard, shared",
+  title: "Sheet and whiteboard",
   body: ctx => (
     <>
-      Every puzzle gets a spreadsheet everyone edits at once (you see each other's cursors) and a
-      whiteboard for drawing things out.
+      Each puzzle has a shared sheet and a shared whiteboard.
       {ctx.isPhone ? (
         <>
           {" "}
@@ -178,11 +166,10 @@ const puzzleTools: TourStep = {
   id: "puzzle-tools",
   page: "puzzle",
   target: () => '[aria-label="Puzzle tools"]',
-  title: "Formulas made for puzzles",
+  title: "Puzzle formulas",
   body: () => (
     <>
-      <B>Puzzle tools</B> lists the sheet's puzzle formulas (letter indexing, anagrams, word
-      matching, ciphers) and inserts an example into the selected cell.
+      <B>Puzzle tools</B> shows formulas for indexing, anagrams, word matching and ciphers.
     </>
   ),
   skip: noPuzzle,
@@ -196,9 +183,8 @@ const puzzleInfo: TourStep = {
   title: "Answer and status",
   body: () => (
     <>
-      Type the answer here once it's confirmed: the puzzle is marked <B>Solved</B> and everyone gets
-      a notification. Until then, set its <B>status</B> (Extraction, Stuck, Needs eyes…) so the team
-      can see how it's going from the board.
+      Type the confirmed answer here. This marks the puzzle <B>Solved</B> and tells the team. Until
+      then, set the <B>status</B>.
     </>
   ),
   skip: ctx => noPuzzle(ctx) || ctx.isPhone,
@@ -211,8 +197,7 @@ const iHelped: TourStep = {
   title: "Take credit",
   body: () => (
     <>
-      Worked on this one? Press <B>I helped</B>. It counts towards your stats and the leaderboard's
-      awards, which no one can work out from who typed the answer.
+      If you worked on this puzzle, press <B>I helped</B>. It counts in your stats and awards.
     </>
   ),
   skip: ctx => noPuzzle(ctx) || ctx.isPhone,
@@ -226,9 +211,8 @@ const guesses: TourStep = {
   title: "The guess queue",
   body: () => (
     <>
-      Got an answer to try? Open <B>Guesses</B> and add it. Whoever is calling answers in sees every
-      queued guess, records what the hunt said, and can wait out a backoff, so nobody repeats a
-      wrong guess.
+      To try an answer, add it in <B>Guesses</B>. The person who calls in answers sees each guess
+      and records the result.
     </>
   ),
   skip: ctx => noPuzzle(ctx) || ctx.isPhone,
@@ -241,11 +225,7 @@ const puzzleVoice: TourStep = {
   target: () => "[data-tour=voice-strip]",
   title: "Talk it through",
   body: () => (
-    <>
-      Here's who's on this puzzle, and its call. <B>Listen in</B> to hear them, then{" "}
-      <B>Unmute and talk here</B> to join in. You stay in the call as you move around the workspace,
-      until you leave it.
-    </>
+    <>This is the call for this puzzle. You stay in the call when you go to other pages.</>
   ),
   skip: ctx => noPuzzle(ctx) || ctx.isPhone,
   optional: true,
@@ -257,10 +237,7 @@ const timer: TourStep = {
   target: () => "[data-tour=timer]",
   title: "Your time on it",
   body: () => (
-    <>
-      This counts your time on the puzzle while its tab is in front of you. It feeds your stats, and
-      it's a nudge to take a break or swap puzzles when you've been stuck a while.
-    </>
+    <>This counts your time on the puzzle while its tab is open. It goes into your stats.</>
   ),
   skip: noPuzzle,
 };
@@ -269,7 +246,7 @@ const wrapUp = (kind: TourKind): TourStep => ({
   id: "done",
   page: "any",
   target: ctx => (ctx.isPhone ? undefined : "[data-tour=sections]"),
-  title: "You're all set",
+  title: "You are ready",
   body: ctx => {
     // The examples "Do it for me" made that are still on the board.
     const {roundId, metaId, puzzleIds = []} = ctx.state.examples ?? {};
@@ -280,24 +257,14 @@ const wrapUp = (kind: TourKind): TourStep => ({
     ].map(item => item.name);
     return (
       <>
-        These tabs lead to <B>Stats</B>, the <B>Activity log</B>,{" "}
+        Use these tabs to open <B>Stats</B>, the <B>Activity log</B>, <B>Settings</B> and{" "}
+        <B>Help</B>.
         {kind === "captain" ? (
-          <>
-            <B>Settings</B> (copy the invitation link for your team, connect Google Drive or
-            Discord){" "}
-          </>
-        ) : (
-          <>
-            <B>Settings</B>{" "}
-          </>
-        )}
-        and <B>Help</B>, where you can take this tour again.
+          <> In Settings, copy the invitation link and connect Drive or Discord.</>
+        ) : null}{" "}
+        You can start this tour again from Help.
         {examples.length > 0 ? (
-          <>
-            {" "}
-            When you're ready, rename or delete the examples ({examples.join(", ")}) from their row
-            menus.
-          </>
+          <> Delete or rename the examples ({examples.join(", ")}) from their row menus.</>
         ) : null}{" "}
         Happy hunting!
       </>
@@ -314,9 +281,8 @@ const CAPTAIN: TourStep[] = [
     title: "Welcome to your workspace",
     body: () => (
       <>
-        Here's a 3-minute tour: you'll add a round, a meta and a puzzle, look around a puzzle page,
-        and see how calls and the guess queue work. You can do each step yourself, or have it done
-        for you.
+        This 3-minute tour shows how to add a round, a meta and a puzzle. You can do each step, or
+        let the tour do it.
       </>
     ),
   },
@@ -329,13 +295,11 @@ const CAPTAIN: TourStep[] = [
     body: ctx =>
       ctx.workspace.rounds.length === 0 ? (
         <>
-          Hunts unlock puzzles in rounds. Click <B>Add a round</B> and give it the round's name.
-          (Later, it's the <B>+</B> at the right end of the board's header row.)
+          Click <B>Add a round</B> and type the name of the round.
         </>
       ) : (
         <>
-          Hunts unlock puzzles in rounds. Click the <B>+</B> at the right end of the board's header
-          row.
+          Click the <B>+</B> at the right end of the header row.
         </>
       ),
     task: {isDone: ctx => ctx.workspace.rounds.length > 0, doItForMe: "round"},
@@ -347,8 +311,8 @@ const CAPTAIN: TourStep[] = [
     title: "Add a meta",
     body: () => (
       <>
-        A round's <B>meta</B> is the puzzle its other puzzles' answers feed into. Click this round's{" "}
-        <B>⋯</B>, then <B>Add a meta</B>.
+        The answers of a round go into its <B>meta</B>. Click <B>⋯</B> on this round, then{" "}
+        <B>Add a meta</B>.
       </>
     ),
     task: {isDone: ctx => allPuzzles(ctx.workspace).some(p => p.isMetaPuzzle), doItForMe: "meta"},
@@ -360,8 +324,8 @@ const CAPTAIN: TourStep[] = [
     title: "Add a puzzle",
     body: () => (
       <>
-        Now a puzzle that feeds the meta: click the meta's <B>⋯</B>, then <B>Add a feeder</B>. Paste
-        the puzzle's link from the hunt site so everyone can open it in one click.
+        Click <B>⋯</B> on the meta, then <B>Add a feeder</B>. Paste the link to the puzzle from the
+        hunt site.
       </>
     ),
     task: {
@@ -378,9 +342,7 @@ const CAPTAIN: TourStep[] = [
     body: ctx => (
       <>
         Change the answer, <B>status</B>
-        {ctx.isPhone ? "" : ", importance and tags"} right here; everyone sees it instantly. Feeders
-        sit under their meta. To reorder rounds and puzzles, or move a puzzle to another meta, use{" "}
-        <B>Arrange</B>.
+        {ctx.isPhone ? "" : ", importance and tags"} here. To change the order, use <B>Arrange</B>.
       </>
     ),
     skip: noPuzzle,
@@ -394,10 +356,9 @@ const CAPTAIN: TourStep[] = [
     title: "Notes, progress and announcements",
     body: ctx => (
       <>
-        The <B>notes</B> are for the whole team: who's calling in answers, the plan, where to meet.
-        Under them, each round's puzzles are squares coloured by status. The <B>megaphone</B> sends
-        an announcement that pops up for everyone.
-        {ctx.isPhone ? " On a phone they're behind this button." : ""}
+        The <B>notes</B> are for the whole team. The squares show the status of each puzzle. The{" "}
+        <B>megaphone</B> sends an announcement to everyone.
+        {ctx.isPhone ? " Tap this button to open them." : ""}
       </>
     ),
   },
@@ -409,8 +370,8 @@ const CAPTAIN: TourStep[] = [
     title: "The rest of the workspace",
     body: () => (
       <>
-        These tabs switch between the blackboard, <B>Stats</B>, the <B>Activity log</B>,{" "}
-        <B>Settings</B> and <B>Help</B>. The puzzle you last opened sits at the end, one click away.
+        Use these tabs to open the board, <B>Stats</B>, the <B>Activity log</B>, <B>Settings</B> and{" "}
+        <B>Help</B>. The last tab is the last puzzle you opened.
       </>
     ),
     skip: onPhone,
@@ -431,10 +392,7 @@ const CAPTAIN: TourStep[] = [
     expandTo: "[role=row]",
     title: "How metas work",
     body: () => (
-      <>
-        Back on the board: a meta's feeders are listed under it. As feeders are solved, their
-        answers collect on the meta's page, ready to use. Let's look.
-      </>
+      <>The feeders of a meta are under it. Their answers show on the page of the meta.</>
     ),
     skip: ctx => ctx.metaId === null,
   },
@@ -445,8 +403,7 @@ const CAPTAIN: TourStep[] = [
     title: "Feeder answers",
     body: () => (
       <>
-        Every feeder's answer, as they come in. <B>Copy table</B> copies them (name, answer) to
-        paste into the sheet, ready for extraction. A feeder's page shows its siblings the same way.
+        This shows the answer of each feeder. <B>Copy table</B> copies them to paste into the sheet.
       </>
     ),
     skip: ctx => ctx.metaId === null,
@@ -462,20 +419,18 @@ const SOLVER: TourStep[] = [
     id: "welcome",
     page: "any",
     title: "Welcome to the team's workspace",
-    body: () => (
-      <>A 2-minute tour of where things are: the board, a puzzle page, calls and the guess queue.</>
-    ),
+    body: () => <>This 2-minute tour shows the board, a puzzle page, calls and the guess queue.</>,
   },
   {
     id: "board",
     page: "board",
     target: ctx =>
       ctx.workspace.rounds.length > 0 ? "[data-tour=board]" : "[data-tour=add-first-round]",
-    title: "The blackboard",
+    title: "The board",
     body: () => (
       <>
-        Every round, meta and puzzle, with its answer and <B>status</B>. Feeders sit under their
-        meta. Edit any of it right here; everyone sees it instantly.
+        The board shows each round and puzzle with its answer and <B>status</B>. You can edit them
+        here.
       </>
     ),
   },

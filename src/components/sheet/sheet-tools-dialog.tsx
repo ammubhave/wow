@@ -29,10 +29,9 @@ export function SheetToolsDialog({
           <Modal.Header>
             <Modal.Heading>Puzzle tools</Modal.Heading>
             <p className="text-muted text-sm">
-              Formulas made for puzzles. Select a cell, then insert an example and change its text
-              to a cell, like A1.
+              Select a cell, then insert an example. Change its text to a cell reference, like A1.
             </p>
-            <HelpLink slug="reference/formulas">Every formula, with all its options</HelpLink>
+            <HelpLink slug="reference/formulas">All formulas and options</HelpLink>
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-5">
             {GROUPS.map(group => (
@@ -72,13 +71,13 @@ export function SheetToolsDialog({
               <ul className="text-muted flex list-disc flex-col gap-1.5 ps-5 text-sm">
                 <li>
                   <span className="text-foreground font-medium">Make crossword grid</span>: select
-                  the grid's cells (e.g. 15 × 15). Type # or . for a black square; clue numbers fill
-                  in by themselves.
+                  the cells for the grid, for example 15 × 15. Type # or . for a black square. WOW
+                  adds the clue numbers.
                 </li>
                 <li>
-                  <span className="text-foreground font-medium">Highlight in my color</span>: tints
-                  the cells in your cursor color, so teammates see what you're working on. Also in
-                  the toolbar.
+                  <span className="text-foreground font-medium">Highlight in my color</span>: colors
+                  the cells in your cursor color. Teammates see which cells you are working on. It
+                  is also in the toolbar.
                 </li>
               </ul>
             </section>

@@ -22,12 +22,13 @@ export const Route = createFileRoute("/api/oauth/google")({
           .safeParse(
             Object.fromEntries(new URLSearchParams(url.searchParams.get("state") ?? "").entries())
           );
-        if (!state.success) return new Response("Invalid OAuth state", {status: 400});
+        if (!state.success)
+          return new Response("The link is not valid. Start again from settings.", {status: 400});
         const {redirectUrl: rawRedirectUrl, workspaceSlug, nonce} = state.data;
         // Only finish a flow this browser started: otherwise a link carrying someone else's
         // authorization code would connect *their* Google account to this workspace.
         if (!isOAuthStateFromThisBrowser(request, nonce)) {
-          return new Response("This Google connection link expired. Start again from settings.", {
+          return new Response("This Google link expired. Start again from settings.", {
             status: 400,
           });
         }
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/api/oauth/google")({
         if (url.searchParams.get("error")) {
           let errorMessage = url.searchParams.get("error")!;
           if (errorMessage === "access_denied") {
-            errorMessage = "Google connection request was denied.";
+            errorMessage = "Google access was denied. Try again and allow access.";
           }
           return redirect({
             href: `${redirectUrl}?${new URLSearchParams({error_message: errorMessage}).toString()}`,

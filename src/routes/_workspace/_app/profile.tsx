@@ -48,7 +48,7 @@ function ProfileCard({
           {name: value.name},
           {
             onSuccess: async () => {
-              toast.success("Profile saved");
+              toast.success("Profile saved.");
             },
             onError: error => {
               result.saved = false;
@@ -62,9 +62,7 @@ function ProfileCard({
           {newEmail: value.email, callbackURL: "/profile"},
           {
             onSuccess: () => {
-              toast.success(
-                "Email change requested. Please check your new email to confirm the change."
-              );
+              toast.success("Check your new email to confirm the change.");
             },
             onError: error => {
               result.saved = false;
@@ -81,7 +79,7 @@ function ProfileCard({
     <Card>
       <Card.Header>
         <Card.Title>Profile</Card.Title>
-        <Card.Description>How you appear to your teammates.</Card.Description>
+        <Card.Description>Your teammates see this.</Card.Description>
       </Card.Header>
       <Card.Content>
         <form.AppForm>
@@ -96,11 +94,11 @@ function ProfileCard({
               <Label>Profile picture</Label>
               <div className="flex items-center gap-4">
                 <Avatar>
-                  <Avatar.Image src={userAvatarSrc(user)} alt="User Avatar" />
+                  <Avatar.Image src={userAvatarSrc(user)} alt="Profile picture" />
                   <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
                 </Avatar>
                 <p className="text-muted text-sm">
-                  To update your profile picture, visit{" "}
+                  To change your profile picture, go to{" "}
                   <Link
                     href="https://gravatar.com/profile"
                     target="_blank"

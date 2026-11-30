@@ -1,6 +1,7 @@
 const puzzleStatuses = [
   {
     groupLabel: "Active",
+    dotColor: "bg-accent",
     values: [
       {value: null, label: "None"},
       {value: "active", label: "Active"},
@@ -8,6 +9,7 @@ const puzzleStatuses = [
   },
   {
     groupLabel: "Solved",
+    dotColor: "bg-success",
     bgColor: "bg-success-soft hover:bg-success-soft/50",
     bgColorNoHover: "bg-success-soft",
     values: [
@@ -17,6 +19,7 @@ const puzzleStatuses = [
   },
   {
     groupLabel: "Warning",
+    dotColor: "bg-warning",
     bgColor: "bg-warning-soft hover:bg-warning-soft/50",
     bgColorNoHover: "bg-warning-soft",
     values: [
@@ -26,6 +29,7 @@ const puzzleStatuses = [
   },
   {
     groupLabel: "Stuck",
+    dotColor: "bg-danger",
     bgColor: "bg-danger-soft hover:bg-danger-soft/50",
     bgColorNoHover: "bg-danger-soft",
     values: [
@@ -67,4 +71,18 @@ export function getBgColorClassNamesForPuzzleStatusNoHover(status: string | null
     return group.bgColorNoHover;
   }
   return undefined;
+}
+
+/**
+ * A small dot in the status's colour, beside it in status menus so they read at a glance. None for
+ * "None".
+ */
+export function StatusDot({status}: {status: string | null}) {
+  const group = status === null ? null : findStatusGroup(status);
+  return (
+    <span
+      aria-hidden
+      className={`size-2 shrink-0 rounded-full ${group?.dotColor ?? "bg-transparent"}`}
+    />
+  );
 }

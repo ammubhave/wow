@@ -121,7 +121,7 @@ async function check(response: Response, what: string): Promise<string | undefin
   }
   // Google no longer accepts WOW's sign-in: retrying won't help until an owner reconnects Drive.
   if (response.status === 401) return DRIVE_DISCONNECTED_DETAIL;
-  const detail = `Google Drive couldn't ${what} (${response.status}): ${message}`;
+  const detail = `Google Drive could not ${what} (${response.status}): ${message}`;
   if (response.status === 429 || response.status >= 500) throw new Error(detail);
   return detail;
 }
@@ -186,6 +186,6 @@ export async function startPuzzleSheet(puzzleId: string) {
   } catch (error) {
     console.error("Couldn't start making a puzzle's Google file", error);
     // Shown as failed rather than "being made" forever, so someone can try again from its page.
-    await save(puzzleId, {failed: "WOW couldn't start making it."});
+    await save(puzzleId, {failed: "WOW could not start to make the sheet."});
   }
 }

@@ -111,7 +111,7 @@ export const MAX_SLUG_LENGTH = 40;
 export function workspaceSlugProblem(slug: string): string | null {
   if (!slug) return "Choose a workspace ID.";
   if (slug.length > MAX_SLUG_LENGTH)
-    return `Keep the ID to ${MAX_SLUG_LENGTH} characters or fewer.`;
+    return `Use ${MAX_SLUG_LENGTH} characters or fewer for the ID.`;
   if (!SHAPE.test(slug)) return "Use only letters, numbers, dashes and underscores.";
   if (RESERVED.has(slug.toLowerCase())) return `"${slug}" is reserved. Choose another ID.`;
   return null;

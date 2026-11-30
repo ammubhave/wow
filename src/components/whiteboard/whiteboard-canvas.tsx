@@ -57,10 +57,10 @@ async function blobToDataUrl(blob: Blob) {
     reader.addEventListener("load", () =>
       typeof reader.result === "string"
         ? resolve(reader.result)
-        : reject(new Error("Couldn't read the file"))
+        : reject(new Error("Could not read the file."))
     );
     reader.addEventListener("error", () =>
-      reject(reader.error ?? new Error("Couldn't read the file"))
+      reject(reader.error ?? new Error("Could not read the file."))
     );
     reader.readAsDataURL(blob);
   });
@@ -210,17 +210,18 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
         if (status === 413 || status === 415) {
           toast.error(
             status === 413
-              ? "That image is too large to share with your teammates (5 MB at most)."
-              : "Teammates can't see that image: that kind of image can't be shared.",
+              ? "The image is too large to share. The maximum is 5 MB."
+              : "Teammates cannot see this type of image. Use a PNG or JPEG image.",
             {id: `whiteboard-upload-${file.id}`}
           );
           return;
         }
         // Tried again with the next change to the board.
         uploadedFiles.current.delete(file.id);
-        toast.error("Couldn't share an image with your teammates. It'll be retried as you draw.", {
-          id: `whiteboard-upload-${file.id}`,
-        });
+        toast.error(
+          "Could not share an image with your teammates. WOW tries again when you draw.",
+          {id: `whiteboard-upload-${file.id}`}
+        );
       })();
     }
   };
@@ -263,7 +264,7 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
       <div className="text-muted flex flex-1 flex-col items-center justify-center gap-3 text-sm">
         {isSlow ? (
           <>
-            <p>Still connecting to the whiteboard… check your connection.</p>
+            <p>Still connecting to the whiteboard. Check your connection.</p>
             <Button size="sm" variant="secondary" onPress={() => window.location.reload()}>
               Reload
             </Button>

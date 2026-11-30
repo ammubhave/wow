@@ -59,7 +59,7 @@ const EVENT_TYPES = [
   {id: "status", label: "Status & importance changes"},
   {id: "answers", label: "Answers"},
   {id: "board", label: "Puzzles & rounds"},
-  {id: "members", label: "Members joining"},
+  {id: "members", label: "New members"},
 ] as const;
 type Filter = "all" | (typeof EVENT_TYPES)[number]["id"];
 
@@ -435,7 +435,7 @@ function ActivityToc({
               {isLoadingAll
                 ? "Loading older activity…"
                 : hasNextPage
-                  ? "Beginning (loads the rest)"
+                  ? "Beginning (load all)"
                   : "Beginning"}
             </span>
           </FloatingToc.Item>
@@ -645,9 +645,7 @@ export function ActivityFeed() {
         {isFetchingNextPage && <Spinner size="sm" />}
         {!isFetchingNextPage && !hasNextPage && days.length === 0 && (
           <span className="text-muted text-sm">
-            {filterCount === 0
-              ? "No activity yet. The calm before the hunt."
-              : "Nothing matches those filters. Sneaky."}
+            {filterCount === 0 ? "No activity yet." : "No activity matches the filters."}
           </span>
         )}
       </div>

@@ -19,7 +19,7 @@ const STATUS = {
   connecting: {icon: LoaderIcon, label: "Connecting…", spin: true},
   saving: {icon: LoaderIcon, label: "Saving…", spin: true},
   saved: {icon: CheckIcon, label: "Saved", spin: false},
-  offline: {icon: CloudOffIcon, label: "Offline: edits will sync when you reconnect", spin: false},
+  offline: {icon: CloudOffIcon, label: "Offline. Your edits sync when you reconnect.", spin: false},
 } as const;
 
 /**
@@ -74,9 +74,7 @@ export function CollabBar({
               type="button"
               onClick={() => onFollow(isFollowed ? null : peer.id)}
               aria-label={isFollowed ? `Stop following ${peer.name}` : `Follow ${peer.name}`}
-              title={
-                isFollowed ? `Stop following ${peer.name}` : `Jump to ${peer.name} and follow along`
-              }
+              title={isFollowed ? `Stop following ${peer.name}` : `Follow ${peer.name}`}
               aria-pressed={isFollowed}
               className="ring-surface flex size-6 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2"
               style={{

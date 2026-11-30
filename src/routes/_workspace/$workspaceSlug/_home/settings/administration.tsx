@@ -35,9 +35,7 @@ function RouteComponent() {
           <Alert.Indicator />
           <Alert.Content>
             <Alert.Title>Only owners can change these settings</Alert.Title>
-            <Alert.Description>
-              Ask an owner (see Members) if something here needs changing.
-            </Alert.Description>
+            <Alert.Description>To change them, ask an owner (see Members).</Alert.Description>
           </Alert.Content>
         </Alert>
       )}
@@ -56,12 +54,12 @@ function DeleteWorkspaceCard() {
       <Card.Header>
         <Card.Title>Delete workspace</Card.Title>
         <Card.Description>
-          This will delete the workspace and all its data. This action is irreversible.
+          Deletes the workspace and all its data. You cannot undo this.
         </Card.Description>
       </Card.Header>
       <Card.Footer>
         <Button variant="danger" isDisabled>
-          Contact support to delete your workspace
+          Contact support to delete
         </Button>
       </Card.Footer>
     </Card>
@@ -80,9 +78,14 @@ function ArchiveWorkspaceCard({isOwner}: {isOwner: boolean}) {
       {
         onSuccess: () => {
           setIsConfirming(false);
-          toast.success(archived ? "The workspace is archived." : "The workspace is back.");
+          toast.success(archived ? "The workspace is archived." : "The workspace is unarchived.");
         },
-        onError: () => toast.error("Couldn't change that. Please try again."),
+        onError: () =>
+          toast.error(
+            archived
+              ? "Could not archive the workspace. Try again."
+              : "Could not unarchive the workspace. Try again."
+          ),
       }
     );
   return (
@@ -98,8 +101,8 @@ function ArchiveWorkspaceCard({isOwner}: {isOwner: boolean}) {
         </Card.Title>
         <Card.Description>
           {isArchived
-            ? "Read-only and hidden from everyone's workspace list. Unarchive it to bring it back."
-            : "Once the hunt is done: makes the workspace read-only and hides it from everyone's workspace list. Nothing is deleted, and you can unarchive it any time."}
+            ? "The workspace is read-only and hidden from all workspace lists. Unarchive it to restore it."
+            : "When the hunt ends, make the workspace read-only and hide it from all workspace lists. No data is deleted. You can unarchive it."}
         </Card.Description>
       </Card.Header>
       <Card.Footer>
@@ -121,8 +124,8 @@ function ArchiveWorkspaceCard({isOwner}: {isOwner: boolean}) {
         status="warning"
         isPending={mutation.isPending}
         onConfirm={() => setArchived(true)}>
-        It becomes read-only for everyone and disappears from their workspace lists. Nothing is
-        deleted, and you can unarchive it here any time.
+        The workspace becomes read-only for all members. It does not show in their workspace lists.
+        No data is deleted, and you can unarchive it here.
       </ConfirmDialog>
     </Card>
   );
@@ -137,7 +140,7 @@ function WorkspacePasswordCard({canEdit}: {canEdit: boolean}) {
     onSubmit: ({value}) => {
       mutation.mutate(
         {workspaceSlug, ...value},
-        {onSuccess: () => toast.success("The workspace password has been updated.")}
+        {onSuccess: () => toast.success("Workspace password saved.")}
       );
       // Untouched again, the form follows the workspace (now showing this change) from here on.
       form.reset(value);
@@ -148,7 +151,9 @@ function WorkspacePasswordCard({canEdit}: {canEdit: boolean}) {
     <Card>
       <Card.Header>
         <Card.Title>Workspace password</Card.Title>
-        <Card.Description>Teammates join with it and the invitation link.</Card.Description>
+        <Card.Description>
+          Members use this password and the invitation link to join.
+        </Card.Description>
       </Card.Header>
       <form.AppForm>
         <Card.Content>

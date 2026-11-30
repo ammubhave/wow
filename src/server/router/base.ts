@@ -103,7 +103,7 @@ export const preauthorize = os
     if (result.status !== "OK") throw new ORPCError(result.status);
     if (result.workspace.archivedAt !== null && !allowedWhenArchived(path.join("."))) {
       throw new ORPCError("FORBIDDEN", {
-        message: `${ARCHIVED_MESSAGE_START}, so it's read-only. An owner can unarchive it.`,
+        message: `${ARCHIVED_MESSAGE_START}. It is read-only. An owner can unarchive it.`,
       });
     }
     recordRequest({
@@ -130,7 +130,7 @@ export const requireOwner = os
   .$context<{role: WorkspaceRole}>()
   .middleware(async ({context, next}) => {
     if (context.role !== "owner") {
-      throw new ORPCError("FORBIDDEN", {message: "Only workspace owners can do this."});
+      throw new ORPCError("FORBIDDEN", {message: "Only owners can do this."});
     }
     return next();
   });

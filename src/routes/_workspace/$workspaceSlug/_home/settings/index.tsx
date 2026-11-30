@@ -45,7 +45,9 @@ function linksToSave(links: {name: string; url: string}[]) {
     // Spaces too: some browsers accept them in a URL where the server doesn't.
     const valid = HUNT_WEBSITE_SCHEMA.safeParse(link.url).success && !/\s/.test(link.url);
     if (!valid || kept[i]!.url === "") {
-      return {error: `Link ${i + 1} isn't a web address, like https://hunt.example.`} as const;
+      return {
+        error: `Link ${i + 1} is not a web address. Use the form https://hunt.example.`,
+      } as const;
     }
   }
   return {links: result} as const;
@@ -64,7 +66,7 @@ async function save(
   } catch {
     return false;
   }
-  toast.success("Your changes have been saved.");
+  toast.success("Changes saved.");
   return true;
 }
 
@@ -88,8 +90,8 @@ function RouteComponent() {
           <Alert.Content>
             <Alert.Title>Only owners can change the details and look</Alert.Title>
             <Alert.Description>
-              Anyone can add custom emoji, links and tags below. Ask an owner (see Members) if
-              something else needs changing.
+              All members can change custom emoji, links and tags. For other changes, ask an owner
+              (see Members).
             </Alert.Description>
           </Alert.Content>
         </Alert>
@@ -128,7 +130,7 @@ function UpdateLinksCard() {
     <Card>
       <Card.Header>
         <Card.Title>Links</Card.Title>
-        <Card.Description>Shown in the header, beside the hunt website.</Card.Description>
+        <Card.Description>The header shows these links next to the hunt website.</Card.Description>
       </Card.Header>
       <form.AppForm>
         <Card.Content>
@@ -238,7 +240,7 @@ function DetailsCard() {
       const huntStartsAt = fromLocalInput(value.huntStartsAt);
       const huntEndsAt = fromLocalInput(value.huntEndsAt);
       if (huntStartsAt && huntEndsAt && huntEndsAt <= huntStartsAt) {
-        toast.error("The hunt has to end after it starts.");
+        toast.error("The hunt must end after it starts.");
         return;
       }
       const {huntWebsite, ...details} = value;
@@ -271,7 +273,7 @@ function DetailsCard() {
       <Card.Header>
         <Card.Title>Details</Card.Title>
         <Card.Description>
-          With dates, the header counts the hunt down and up, and the solves chart covers it.
+          Set the dates to show a hunt timer in the header. The solves chart also uses them.
         </Card.Description>
       </Card.Header>
       <form.AppForm>
@@ -352,7 +354,7 @@ function DetailsCard() {
                   label="Hunt website"
                   type="url"
                   placeholder="https://"
-                  description="The first link in the workspace's header."
+                  description="The first link in the workspace header."
                   isDisabled={!canEdit}
                 />
               )}
@@ -399,9 +401,7 @@ function UpdateTagsCard() {
     <Card>
       <Card.Header>
         <Card.Title>Tags</Card.Title>
-        <Card.Description>
-          The tags a puzzle can be given when it is added or edited.
-        </Card.Description>
+        <Card.Description>The tags that you can give to puzzles.</Card.Description>
       </Card.Header>
       <form.AppForm>
         <Card.Content>

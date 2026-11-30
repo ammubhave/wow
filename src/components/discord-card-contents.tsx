@@ -105,10 +105,10 @@ export function DiscordSetup({
                   </>
                 ) : discordInfo.data?.ok === false ? (
                   <span className="text-danger">
-                    There is a problem with your Discord connection: {discordInfo.data.error}
+                    Discord connection error: {discordInfo.data.error}
                   </span>
                 ) : (
-                  "You need to connect your Discord account."
+                  "Add the WOW bot to your Discord server."
                 )}
               </Stepper.Description>
             </Stepper.Content>

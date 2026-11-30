@@ -60,15 +60,14 @@ function RouteComponent() {
           <div className="flex max-w-2xl flex-col gap-2">
             <h1 className="text-3xl font-bold tracking-tight">Wafflehaüs Puzzle Exchange</h1>
             <p className="text-muted">
-              Every month, Wafflehaüs releases a small number of approachable, short, Hunt-length
-              puzzles written by team members, as well as spotlighting puzzles from other hunts.
+              Short, hunt-style puzzles from Wafflehaüs and other hunts, released each month.
             </p>
           </div>
           {isAdmin && (
             <AddNewExchangeHuntDialog>
               <Button>
                 <PlusIcon />
-                Create Hunt
+                Add hunt
               </Button>
             </AddNewExchangeHuntDialog>
           )}
@@ -119,7 +118,7 @@ function PuzzleSearch({value, onChange}: {value: string; onChange: (value: strin
       onChange={onChange}>
       <SearchField.Group>
         <SearchField.SearchIcon />
-        <SearchField.Input ref={inputRef} placeholder="Search puzzles by title or month…" />
+        <SearchField.Input ref={inputRef} placeholder="Search by title or month…" />
         <SearchField.ClearButton />
         {!value && (
           <Kbd className="me-2 hidden sm:inline-flex" aria-hidden="true">
@@ -296,11 +295,11 @@ function Invitations() {
     <div className="grid gap-8 md:grid-cols-2">
       <section className="flex flex-col items-start gap-4">
         <div className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">Interested in solving?</h2>
+          <h2 className="text-lg font-semibold">Solve with others</h2>
           <p className="text-muted text-sm">
-            Solve by yourself or with friends, then react to the puzzle's Discord message! To solve
-            as a team, use the shared WPE workspace (password <Code>sumhint</Code>). Please be
-            courteous: you're sharing it with the whole team.
+            Solve alone or with friends. Then react to the puzzle message on Discord. To solve as a
+            team, use the shared WPE workspace. The password is <Code>sumhint</Code>. Be polite: the
+            whole team uses it.
           </p>
         </div>
         <a
@@ -313,15 +312,15 @@ function Invitations() {
       </section>
       <section className="flex flex-col items-start gap-4">
         <div className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">Interested in writing?</h2>
+          <h2 className="text-lg font-semibold">Write puzzles</h2>
           <p className="text-muted text-sm">
-            We'd love more puzzles. Reach out to Allen on Discord!
+            We want more puzzles. Send a message to Allen on Discord.
           </p>
         </div>
         <Link
           to="/exchange/writing"
           className={buttonVariants({variant: "secondary", className: "mt-auto"})}>
-          Learn about writing WPE puzzles
+          How to write puzzles
         </Link>
       </section>
     </div>

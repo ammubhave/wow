@@ -61,7 +61,7 @@ function MethodRow({
 
 async function connectGoogle() {
   const {error} = await authClient.linkSocial({provider: "google", callbackURL: "/profile"});
-  if (error) toast.error(authErrorMessage(error, "Couldn't connect Google."));
+  if (error) toast.error(authErrorMessage(error, "Could not connect Google."));
 }
 
 /** Password and Google sign-in; passkeys have their own card. */
@@ -78,7 +78,7 @@ export function SignInMethodsCard({email}: {email: string}) {
     if (!accountId) return;
     const {error} = await authClient.unlinkAccount({accountId});
     if (error) {
-      toast.error(authErrorMessage(error, "Couldn't disconnect Google."));
+      toast.error(authErrorMessage(error, "Could not disconnect Google."));
       return;
     }
     toast.success("Google disconnected");
@@ -89,7 +89,6 @@ export function SignInMethodsCard({email}: {email: string}) {
     <Card>
       <Card.Header>
         <Card.Title>Sign-in methods</Card.Title>
-        <Card.Description>The ways you can log in to WOW.</Card.Description>
       </Card.Header>
       <Card.Content>
         {providers.isPending ? (
@@ -162,10 +161,10 @@ function ChangePasswordDialog({
         revokeOtherSessions: true,
       });
       if (result.error) {
-        setError(authErrorMessage(result.error, "Couldn't change your password."));
+        setError(authErrorMessage(result.error, "Could not change your password."));
         return;
       }
-      toast.success("Password changed. Other devices have been signed out.");
+      toast.success("Password changed. Other devices are signed out.");
       form.reset();
       onOpenChange(false);
       await queryClient.invalidateQueries({queryKey: SESSIONS_KEY});
@@ -257,7 +256,7 @@ function SetPasswordDialog({
     setIsSending(false);
     if (result.error) {
       turnstileRef.current?.reset();
-      setError(authErrorMessage(result.error, "Couldn't send the email."));
+      setError(authErrorMessage(result.error, "Could not send the email."));
       return;
     }
     toast.success(`Check ${email} for a link to set your password.`);
@@ -275,8 +274,8 @@ function SetPasswordDialog({
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-4">
             <p className="text-muted text-sm">
-              We'll email a link to <span className="text-foreground">{email}</span> to choose a
-              password, so you can also log in without Google.
+              We will email a link to <span className="text-foreground">{email}</span>. Use it to
+              set a password and log in without Google.
             </p>
             <Captcha ref={turnstileRef} onToken={setToken} />
             <FormError error={error} />
@@ -348,12 +347,12 @@ export function SessionsCard({current}: {current: Session}) {
 
   const revoke = async (token: string) => {
     const {error} = await authClient.revokeSession({token});
-    if (error) toast.error(authErrorMessage(error, "Couldn't sign out that device."));
+    if (error) toast.error(authErrorMessage(error, "Could not sign out the device."));
     await refresh();
   };
   const revokeOthers = async () => {
     const {error} = await authClient.revokeOtherSessions();
-    if (error) toast.error(authErrorMessage(error, "Couldn't sign out the other devices."));
+    if (error) toast.error(authErrorMessage(error, "Could not sign out the other devices."));
     else toast.success("Signed out of all other devices");
     await refresh();
   };
@@ -367,7 +366,7 @@ export function SessionsCard({current}: {current: Session}) {
       <Card.Header>
         <Card.Title>Sessions</Card.Title>
         <Card.Description>
-          Devices where you're logged in. Sign out any you don't recognise, or that you used at hunt
+          Devices where you are logged in. Sign out of unknown devices and devices you used at hunt
           HQ.
         </Card.Description>
       </Card.Header>
@@ -453,12 +452,12 @@ export function DangerZoneCard() {
         const message = result.error.message ?? "";
         setError(
           /fresh|expired|re-?auth/i.test(message)
-            ? "For your security, log out and back in, then try again."
-            : authErrorMessage(result.error, "Couldn't delete your account.")
+            ? "Log out and log in again. Then try again."
+            : authErrorMessage(result.error, "Could not delete your account.")
         );
         return;
       }
-      toast.success("Your account has been deleted.");
+      toast.success("Account deleted.");
       await router.navigate({to: "/"});
     },
   });
@@ -467,8 +466,8 @@ export function DangerZoneCard() {
       <Card.Header>
         <Card.Title>Delete account</Card.Title>
         <Card.Description>
-          Permanently delete your account and leave all your workspaces. Your past activity in them
-          stays, shown as "Deleted user". This can't be undone.
+          Delete your account and leave all your workspaces. Your past activity stays and shows as
+          "Deleted user". You cannot undo this.
         </Card.Description>
       </Card.Header>
       <Card.Footer>
@@ -498,7 +497,7 @@ export function DangerZoneCard() {
               <form.AppForm>
                 <form.Form onChange={() => setError(null)}>
                   <p className="text-muted text-sm">
-                    You'll be signed out and removed from every workspace. This can't be undone.
+                    We will sign you out and remove you from all workspaces. You cannot undo this.
                   </p>
                   {hasPassword && (
                     <form.AppField name="password">

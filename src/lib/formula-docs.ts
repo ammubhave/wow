@@ -63,7 +63,7 @@ export const PUZZLE_FORMULA_GROUPS: {title: string; formulas: FormulaDoc[]}[] = 
         example: '=CAESAR("HAL", 1)',
         gives: "IBM",
         details: [
-          "Keeps upper and lower case; anything that isn't a letter is left alone. A negative shift goes backwards.",
+          "Keeps upper and lower case. Characters that are not letters do not change. A negative shift goes backwards.",
         ],
       },
       {
@@ -107,7 +107,7 @@ export const PUZZLE_FORMULA_GROUPS: {title: string; formulas: FormulaDoc[]}[] = 
         example: '=NTH("Puzzle hunt", 7)',
         gives: "h",
         details: [
-          "Counts letters only, as puzzle extraction does. Blank when there's no such letter.",
+          "Counts letters only, as puzzle extraction does. Blank when there is no such letter.",
           "Given ranges, it works row by row: =NTH(A1:A10, B1:B10) takes a letter from each row.",
         ],
       },
@@ -135,7 +135,7 @@ export const GOOGLE_FORMULAS: {name: string; signature: string; what: string}[] 
   {
     name: "ARRAYFORMULA",
     signature: "ARRAYFORMULA(formula)",
-    what: "An array formula's values across cells (arrays work anywhere here, so it just passes them through).",
+    what: "The values of an array formula across cells. Arrays work anywhere here, so it returns its argument unchanged.",
   },
   {
     name: "ISO.CEILING",

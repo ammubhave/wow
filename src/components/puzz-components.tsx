@@ -193,7 +193,7 @@ export function PuzzSolution({
         </div>
       </div>
       <Button className="mr-10" onPress={() => setSolutionHidden(!solutionHidden)}>
-        <span className="min-w-10">{solutionHidden ? "Show Solution" : "Hide Solution"}</span>
+        <span className="min-w-10">{solutionHidden ? "Show solution" : "Hide solution"}</span>
       </Button>
       {!solutionHidden && <div className="prose flex max-w-full flex-col">{children}</div>}
     </PuzzCard>

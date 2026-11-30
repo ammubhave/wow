@@ -17,7 +17,7 @@ export function openHelpChat(place: HelpChatPlace) {
     posthog.conversations.open();
   } else {
     // Support turned off in PostHog, or PostHog blocked in this browser.
-    toast.error("The help chat didn't load. Try turning off your ad blocker for this site.");
+    toast.error("The help chat did not load. Turn off your ad blocker for this site.");
   }
 }
 

@@ -121,7 +121,7 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                         notificationsDisabled: selected === "disabled",
                       });
                       if (error) {
-                        toast.error("Couldn't change your email notifications. Please try again.");
+                        toast.error("Could not change your email notifications. Try again.");
                         return;
                       }
                       await queryClient.invalidateQueries();

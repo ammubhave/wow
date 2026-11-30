@@ -84,8 +84,8 @@ export async function shareDriveFolder(
       blocked: true,
       blockingFileId,
       detail: blockingFileId
-        ? "A file in the folder was added outside WOW, which stops WOW sharing the folder. Move that file out of the folder, then share with everyone again from Settings → Administration."
-        : "A file in the folder was added outside WOW, which stops WOW sharing the folder. Move files WOW didn't create out of the folder, then share with everyone again from Settings → Administration.",
+        ? "A file added outside WOW stops WOW from sharing the folder. Move that file out of the folder. Then share again from Settings → Administration."
+        : "A file added outside WOW stops WOW from sharing the folder. Move the files that WOW did not make out of the folder. Then share again from Settings → Administration.",
     };
   }
   return {
@@ -100,7 +100,7 @@ const isRetryable = (status: number) => status === 429 || status >= 500;
 
 /** Said when WOW has no working Google connection to share with. */
 export const DRIVE_DISCONNECTED_DETAIL =
-  "WOW's connection to Google Drive has expired. Reconnect it in Settings → Administration, then share with everyone again there.";
+  "The connection to Google Drive expired. Reconnect Drive in Settings → Administration, then share again.";
 
 const permissionsSchema = z.object({
   permissions: z

@@ -28,7 +28,7 @@ export function ArchivedBanner() {
           onPress={() =>
             unarchive.mutate(
               {workspaceSlug: slug, archived: false},
-              {onError: () => toast.error("Couldn't unarchive it. Please try again.")}
+              {onError: () => toast.error("Could not unarchive the workspace. Try again.")}
             )
           }>
           Unarchive

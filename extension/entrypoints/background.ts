@@ -67,7 +67,7 @@ export default defineBackground(() => {
           pushStatus = undefined;
           return {user: await signIn()};
         } catch (error) {
-          return {error: error instanceof Error ? error.message : "Couldn't sign in."};
+          return {error: error instanceof Error ? error.message : "Could not sign in. Try again."};
         }
       case "signOut":
         puzzles.clear();

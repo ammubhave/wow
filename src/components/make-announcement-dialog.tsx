@@ -54,7 +54,7 @@ export function MakeAccouncementDialog({
           }
         )
         .catch(() => {
-          toast.error("Couldn't send the announcement. Please try again.");
+          toast.error("Could not send the announcement. Try again.");
         }),
   });
 
@@ -67,9 +67,7 @@ export function MakeAccouncementDialog({
           </IconTooltip>
           <Modal.Header>
             <Modal.Heading>Make an announcement</Modal.Heading>
-            <p className="text-muted text-sm">
-              Everyone in the workspace gets it as a pop-up and in their notifications.
-            </p>
+            <p className="text-muted text-sm">All members get it as a pop-up and a notification.</p>
           </Modal.Header>
           <Modal.Body>
             <form.AppForm>
@@ -91,7 +89,7 @@ export function MakeAccouncementDialog({
                     name="channelId"
                     children={field => {
                       const items = [
-                        {value: "", label: "Don't post it to Discord"},
+                        {value: "", label: "Do not post to Discord"},
                         ...discordTextChannels.data!.map(c => ({
                           value: c.id,
                           label: `#${c.name ?? c.id}`,
@@ -100,7 +98,7 @@ export function MakeAccouncementDialog({
                       return (
                         <field.SelectField
                           variant="secondary"
-                          label="Also post it to Discord"
+                          label="Also post to Discord"
                           items={items}>
                           {items.map(item => (
                             <ListBox.Item key={item.value} id={item.value} textValue={item.label}>

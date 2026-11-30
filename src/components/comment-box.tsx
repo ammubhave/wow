@@ -174,11 +174,11 @@ export function CommentBox({
                 <Alert.Indicator />
                 <Alert.Content>
                   <Alert.Title>
-                    {commentUpdatedBy ?? "A teammate"} changed these notes while you were editing
+                    {commentUpdatedBy ?? "A member"} changed the notes while you were editing
                   </Alert.Title>
                   <Alert.Description>
-                    Saving yours would replace theirs. Keep theirs (your draft is dropped), or
-                    overwrite them with yours.
+                    If you save, your notes replace theirs. If you keep theirs, your draft is
+                    discarded.
                   </Alert.Description>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Button size="sm" variant="secondary" onPress={takeTheirs}>
@@ -217,7 +217,7 @@ export function CommentBox({
               setIsConfirmingDiscard(false);
               setIsEditing(false);
             }}>
-            Your edits to the {title.toLowerCase()} haven't been saved.
+            Your changes to the {title.toLowerCase()} are not saved.
           </ConfirmDialog>
         </form.AppForm>
       ) : comment ? (

@@ -57,7 +57,7 @@ function RouteComponent() {
         }
       },
       onError: () => {
-        toast.error("Couldn't check your answer. Please try again.");
+        toast.error("Could not check your answer. Try again.");
       },
     })
   );
@@ -90,7 +90,7 @@ function RouteComponent() {
       />
       <ExchangeTopBar>
         <Breadcrumbs>
-          <Breadcrumbs.Item href="/exchange">Hunts</Breadcrumbs.Item>
+          <Breadcrumbs.Item href="/exchange">Puzzle Exchange</Breadcrumbs.Item>
           <Breadcrumbs.Item href={`/exchange/hunts/${puzzle.hunts.id}`}>
             {puzzle.hunts.name}
           </Breadcrumbs.Item>
@@ -159,7 +159,7 @@ function RouteComponent() {
               </form.AppField>
               <InputGroup.Suffix className="pe-0">
                 <Button type="submit" isPending={submitAnswer.isPending}>
-                  Submit Answer
+                  Submit answer
                 </Button>
               </InputGroup.Suffix>
             </InputGroup>
@@ -172,7 +172,7 @@ function RouteComponent() {
               <Spinner size="sm" />
             </Alert.Indicator>
             <Alert.Content>
-              <Alert.Title>Checking answer...</Alert.Title>
+              <Alert.Title>Checking answer…</Alert.Title>
             </Alert.Content>
           </Alert>
         ) : (

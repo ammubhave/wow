@@ -23,7 +23,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "One live board for every round and puzzle, with a shared spreadsheet, voice call and chat for each puzzle, and who's working on what.",
+          "A live board for every round and puzzle. Each puzzle gets a sheet, a voice call and a chat.",
       },
     ],
   }),
@@ -65,8 +65,8 @@ function Hero() {
             </span>
           </h1>
           <p className="text-muted max-w-lg text-lg text-pretty">
-            A live board for every round and puzzle. Each puzzle gets its own spreadsheet, voice
-            call and chat as soon as you add it.
+            A live board for every round and puzzle. Each puzzle gets a sheet, a voice call and a
+            chat.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link to="/workspaces/create" className={buttonVariants({size: "lg"})}>
@@ -86,33 +86,33 @@ function Hero() {
 const FEATURES = [
   {
     Icon: LayoutListIcon,
-    title: "A live blackboard",
-    text: "Every round, meta and puzzle, with its answer, status and who's on it. Changes show up for everyone at once.",
+    title: "A live board",
+    text: "Every round, meta and puzzle, with its answer, status and solvers. Everyone sees changes live.",
   },
   {
     Icon: SheetIcon,
     title: "A page per puzzle",
-    text: "A shared spreadsheet with puzzle formulas, a whiteboard and a chat, ready the moment the puzzle is added.",
+    text: "A shared sheet with puzzle formulas, a whiteboard and a chat.",
   },
   {
     Icon: HeadphonesIcon,
     title: "Calls built in",
-    text: "A lobby call for the team and one on every puzzle. Your call follows you around the workspace.",
+    text: "A lobby call for the team and a call on every puzzle. Your call stays on when you move around.",
   },
   {
     Icon: ListChecksIcon,
     title: "A guess queue",
-    text: "Line up answers to call in, record what the hunt said, wait out backoffs, and never repeat a wrong guess.",
+    text: "Queue answers to submit and record each result. Never repeat a wrong guess.",
   },
   {
     Icon: TrophyIcon,
     title: "A live leaderboard",
-    text: "Standings and awards while you hunt, and a recap card to share when it's over.",
+    text: "Live standings and awards. Share a recap card after the hunt.",
   },
   {
     Icon: CalendarDaysIcon,
     title: "Every upcoming hunt",
-    text: "Puzzle hunts from the community calendar in one list. Set up a workspace for one in a click.",
+    text: "All hunts from the community calendar in one list. Make a workspace for a hunt in one click.",
   },
 ];
 
@@ -120,7 +120,7 @@ function Features() {
   return (
     <section aria-labelledby="features" className="mx-auto max-w-7xl px-6 pt-4 pb-8">
       <h2 id="features" className="text-2xl font-bold tracking-tight">
-        What's in a workspace
+        What is in a workspace
       </h2>
       <ul className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
         {FEATURES.map(({Icon, title, text}) => (
@@ -149,8 +149,8 @@ function ExchangeTeaser() {
           </span>
           <h2 className="text-2xl font-bold tracking-tight">The Wafflehaüs Puzzle Exchange</h2>
           <p className="text-muted max-w-2xl">
-            Every month Wafflehaüs releases a few short, approachable, hunt-style puzzles written by
-            team members, and spotlights puzzles from other hunts. Solve them alone or with friends.
+            Short, hunt-style puzzles from Wafflehaüs and other hunts, released each month. Solve
+            them alone or with friends.
           </p>
         </div>
         <Link to="/exchange" className={buttonVariants({variant: "secondary"})}>

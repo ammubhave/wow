@@ -26,7 +26,8 @@ export const Route = createFileRoute("/_workspace/_app/workspaces/invite/$invita
   errorComponent: () => (
     <InviteFrame title="Invitation not found">
       <p className="text-muted text-sm">
-        This invitation link doesn't work. Check you copied all of it, or ask for a new one.
+        This invitation link is not valid. Make sure that you copied all of it, or ask for a new
+        one.
       </p>
       <Link to="/workspaces" className="text-accent text-sm underline-offset-4 hover:underline">
         Go to My workspaces
@@ -66,11 +67,11 @@ function RouteComponent() {
     orpc.workspaces.invitations.accept.mutationOptions({
       onSuccess: ({slug}) => {
         workspaceMembershipChanged(queryClient, slug);
-        toast.success(`Welcome to ${invite.teamName ?? "the team"}!`);
+        toast.success(`Welcome to ${invite.teamName ?? "the team"}.`);
         void router.navigate({to: "/$workspaceSlug", params: {workspaceSlug: slug}});
       },
       onError: error =>
-        toast.error(errorMessage(error, "Couldn't accept the invitation. Please try again.")),
+        toast.error(errorMessage(error, "Could not accept the invitation. Try again.")),
     })
   );
   const team = (
@@ -91,7 +92,7 @@ function RouteComponent() {
 
   if (invite.isMember) {
     return (
-      <InviteFrame title="You're already on the team">
+      <InviteFrame title="You are already on the team">
         {team}
         {goToWorkspace}
       </InviteFrame>
@@ -109,8 +110,7 @@ function RouteComponent() {
         }>
         {team}
         <p className="text-muted text-sm">
-          Ask {invite.inviterName} (or another owner) to invite you again, or for the workspace
-          password.
+          Ask {invite.inviterName} or another owner for a new invitation or the workspace password.
         </p>
       </InviteFrame>
     );
@@ -120,9 +120,9 @@ function RouteComponent() {
       <InviteFrame title="This invitation is for someone else">
         {team}
         <p className="text-muted text-sm">
-          {invite.inviterName} invited <strong>{invite.email}</strong>, but you're signed in as{" "}
-          <strong>{invite.signedInAs}</strong>. Sign out and sign in (or sign up) with the invited
-          address, or ask {invite.inviterName} to invite this one.
+          {invite.inviterName} invited <strong>{invite.email}</strong>. You are signed in as{" "}
+          <strong>{invite.signedInAs}</strong>. Sign in with the invited address, or ask{" "}
+          {invite.inviterName} to invite this one.
         </p>
         <Button
           variant="secondary"
@@ -146,10 +146,8 @@ function RouteComponent() {
     );
   }
   return (
-    <InviteFrame title="You're invited">
-      <p className="text-muted text-sm">
-        {invite.inviterName} invited you to join the team's workspace.
-      </p>
+    <InviteFrame title="You are invited">
+      <p className="text-muted text-sm">{invite.inviterName} invited you to the team workspace.</p>
       {team}
       <Button fullWidth isPending={accept.isPending} onPress={() => accept.mutate({invitationId})}>
         <MailIcon />

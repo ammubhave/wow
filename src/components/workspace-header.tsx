@@ -28,7 +28,7 @@ import {WorkspaceCommandDialog} from "./workspace-command-dialog";
 // width keeps each icon in the same place on every page. Hunt links and the current puzzle are
 // what solvers reach for, so those get the labels and the space.
 const SECTIONS = [
-  {routeId: "/$workspaceSlug/", path: "", label: "Blackboard", Icon: TableIcon},
+  {routeId: "/$workspaceSlug/", path: "", label: "Board", Icon: TableIcon},
   {routeId: "/$workspaceSlug/settings", path: "/settings", label: "Settings", Icon: SettingsIcon},
   {
     routeId: "/$workspaceSlug/activity-log",
@@ -172,7 +172,7 @@ export function WorkspaceHeader() {
               key={`${link.name}\n${link.url}`}
               href={link.url}
               // Phones: in the menu instead (they'd crowd out everything else).
-              className="text-foreground hidden min-w-0 md:flex">
+              className="text-foreground wow-external-nudge hidden min-w-0 md:flex">
               {/* Long or many links give way (truncate) before the clock and buttons do. */}
               <Navbar.Label className="max-w-32 truncate">{link.name}</Navbar.Label>
               <ExternalLinkIcon data-slot="icon" />

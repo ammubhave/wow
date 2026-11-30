@@ -27,7 +27,7 @@ export function AddNewExchangeHuntDialog({children}: {children: React.ReactEleme
           }
         )
         .catch(() => {
-          toast.error("Couldn't add the hunt. Please try again.");
+          toast.error("Could not add the hunt. Try again.");
         }),
   });
 
@@ -39,7 +39,7 @@ export function AddNewExchangeHuntDialog({children}: {children: React.ReactEleme
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Add new hunt</Modal.Heading>
+            <Modal.Heading>Add hunt</Modal.Heading>
           </Modal.Header>
           <form.AppForm>
             <Modal.Body>

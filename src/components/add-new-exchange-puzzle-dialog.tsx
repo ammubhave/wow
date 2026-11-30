@@ -33,7 +33,7 @@ export function AddNewExchangePuzzleDialog({
           }
         )
         .catch(() => {
-          toast.error("Couldn't add the puzzle. Please try again.");
+          toast.error("Could not add the puzzle. Try again.");
         }),
   });
 
@@ -45,7 +45,7 @@ export function AddNewExchangePuzzleDialog({
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Add new puzzle</Modal.Heading>
+            <Modal.Heading>Add puzzle</Modal.Heading>
           </Modal.Header>
           <form.AppForm>
             <Modal.Body>

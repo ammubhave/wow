@@ -219,14 +219,14 @@ export function TourCard({
                 <span className="bg-accent relative inline-flex size-2 rounded-full" />
               </span>
             )}
-            {isDone ? "Done" : "Waiting for you…"}
+            {isDone ? "Done" : "Waiting for you"}
           </p>
         )}
         <div className="flex items-center gap-2">
           {isFirst ? (
             // A plain way out (not just the ✕), so the tour never feels like a trap.
             <Button size="sm" variant="ghost" className="-ms-2" onPress={onClose}>
-              Skip the tour
+              Skip tour
             </Button>
           ) : (
             <Button size="sm" variant="ghost" className="-ms-2" onPress={onBack}>
@@ -241,7 +241,7 @@ export function TourCard({
               </Button>
             ) : (
               <Button size="sm" onPress={onNext}>
-                {isLast ? "Finish" : isFirst ? "Let's go" : "Next"}
+                {isLast ? "Finish" : isFirst ? "Start" : "Next"}
                 {!isLast && <ArrowRightIcon />}
               </Button>
             )}

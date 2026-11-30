@@ -26,6 +26,7 @@ import {useTour} from "@/features/tour/tour-provider";
 import {useVoice} from "@/features/voice/voice-provider";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
+import {useSlidingHighlight} from "@/lib/sliding-highlight";
 import {VOICE_LOBBY} from "@/server/voice";
 
 /** Every word typed appears somewhere, in any order ("feeder keeper" finds "Add a feeder to Keeper's Log"). */
@@ -68,6 +69,8 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
     setOpen(false);
   };
   const inLobby = voice.room === VOICE_LOBBY;
+  // The highlight slides between results as you arrow through them.
+  useSlidingHighlight(open, ".command__list");
   // Keyboard-only, like Spotlight: ⌘K / Ctrl+K opens it; there's deliberately no visible trigger.
   return (
     <Command>
@@ -75,13 +78,13 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
         <Command.Container>
           <Command.Dialog filter={matchesEveryWord}>
             <Command.InputGroup>
-              <Command.InputGroup.Input placeholder="Type a command or search..." />
+              <Command.InputGroup.Input placeholder="Type a command or search…" />
               <Command.InputGroup.ClearButton />
             </Command.InputGroup>
             <Command.List
               renderEmptyState={() => (
                 <div className="text-muted flex h-12 items-center justify-center text-sm">
-                  No results. Maybe it was a red herring?
+                  No results.
                 </div>
               )}>
               {/* Things to do, not just places to go. Searchable: "add tide", "feeder keeper". */}
@@ -157,13 +160,13 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
               </Command.Group>
               <Command.Group heading="Workspace">
                 <Command.Item
-                  textValue="Blackboard home board"
+                  textValue="Board home blackboard"
                   onAction={() => {
                     void navigate({to: "/$workspaceSlug", params: {workspaceSlug}});
                     setOpen(false);
                   }}>
                   <TableIcon />
-                  <span>Blackboard</span>
+                  <span>Board</span>
                 </Command.Item>
                 <Command.Item
                   textValue="Stats leaderboard recap standings awards solve rate"

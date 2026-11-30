@@ -54,9 +54,7 @@ function RouteComponent() {
           <Card.Title className="text-lg font-semibold">
             {name} wants to use your WOW account
           </Card.Title>
-          <Card.Description>
-            It will be able to see and change what you can in WOW.
-          </Card.Description>
+          <Card.Description>It can see and change everything that you can in WOW.</Card.Description>
         </Card.Header>
         {scopes.length > 0 && (
           <Card.Content>

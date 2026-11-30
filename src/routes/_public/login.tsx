@@ -64,7 +64,7 @@ function RouteComponent() {
           onSuccess: onSignedIn,
           onError: context => {
             turnstileRef.current?.reset();
-            setError(authErrorMessage(context.error, "Couldn't log in. Please try again."));
+            setError(authErrorMessage(context.error, "Could not log in. Try again."));
           },
         },
       });
@@ -76,7 +76,7 @@ function RouteComponent() {
     if (result.data) await onSignedIn();
     // Autofill is a background offer the user may ignore; only a pressed button reports failure.
     else if (!autoFill && result.error)
-      setError(authErrorMessage(result.error, "Couldn't log in with a passkey."));
+      setError(authErrorMessage(result.error, "Could not log in with a passkey. Try again."));
   };
 
   // Offer saved passkeys in the email field's autofill, where the browser supports it.
@@ -98,7 +98,7 @@ function RouteComponent() {
       <Card>
         <Card.Header>
           <Card.Title className="text-lg font-semibold">Welcome back</Card.Title>
-          <Card.Description>Log in to get back to your team's hunt.</Card.Description>
+          <Card.Description>Log in to continue.</Card.Description>
         </Card.Header>
         <Card.Content className="gap-4">
           <div className="flex flex-col gap-2">

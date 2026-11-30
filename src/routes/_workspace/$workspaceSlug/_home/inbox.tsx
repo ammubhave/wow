@@ -58,7 +58,7 @@ const copyAddress = (address: string) =>
       return true;
     },
     () => {
-      toast.error("Couldn't copy. Select it and copy it yourself.");
+      toast.error("Could not copy. Select the address and copy it.");
       return false;
     }
   );
@@ -110,7 +110,7 @@ function RouteComponent() {
           <AddressLine workspaceSlug={workspaceSlug} />
         </div>
         <SearchField
-          aria-label="Search the inbox"
+          aria-label="Search Inbox"
           name="inbox-search"
           value={search}
           onChange={setSearch}>
@@ -134,8 +134,8 @@ function RouteComponent() {
               </p>
               <p className="text-muted max-w-[240px] text-xs">
                 {query
-                  ? "Nothing loaded matches that. Older emails aren't searched until they're shown."
-                  : "Emails to the workspace's address will land here."}
+                  ? "No loaded email matches. Show older emails to search them too."
+                  : "Emails to the workspace address show here."}
               </p>
             </div>
           ) : (
@@ -195,7 +195,7 @@ function AddressLine({workspaceSlug}: {workspaceSlug: string}) {
       <IconButton
         size="sm"
         variant="ghost"
-        label="Copy the email address"
+        label="Copy email address"
         className="size-6 min-w-6"
         onPress={() => void copyAddress(address).then(ok => ok && markCopied())}>
         <CopiedIcon copied={copied} className="[&_svg]:size-3.5" />
@@ -259,9 +259,9 @@ function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmai
       <div className="flex flex-col gap-1">
         <h2 className="text-base font-semibold">{hasEmails ? "Nothing open" : "No emails yet"}</h2>
         <p className="text-muted max-w-[360px] text-sm">
-          Emails to <span className="text-foreground font-medium">{address}</span> land in this
-          inbox, and everyone in the workspace gets a notification. Give it to the hunt as your
-          team's contact email.
+          Emails to <span className="text-foreground font-medium">{address}</span> come to this
+          Inbox, and all members get a notification. Give this address to the hunt as the team
+          contact email.
         </p>
       </div>
       <Button
@@ -428,7 +428,7 @@ function EmailDetail({
             <IconButton
               size="sm"
               variant="ghost"
-              label="Back to the inbox"
+              label="Back to Inbox"
               onPress={() => open(undefined)}
               className={cn(TOOL, "lg:hidden")}>
               <ChevronLeftIcon className="size-4" />
@@ -446,7 +446,7 @@ function EmailDetail({
                 size="sm"
                 variant="ghost"
                 className={TOOL}
-                label="Download the email (.eml), attachments and all"
+                label="Download email (.eml) with attachments"
                 onPress={() => {
                   // Sent as an attachment, so the browser saves it and stays on this page.
                   window.location.href = `/api/workspaces/${encodeURIComponent(workspaceSlug)}/emails/${encodeURIComponent(id)}`;
@@ -458,7 +458,7 @@ function EmailDetail({
               <IconButton
                 size="sm"
                 variant="ghost"
-                label={plain ? "Show it formatted" : "Show it as plain text"}
+                label={plain ? "Show formatted" : "Show plain text"}
                 aria-pressed={plain}
                 onPress={() => setPlain(on => !on)}
                 className={cn(TOOL, plain && "text-foreground bg-default")}>
@@ -516,7 +516,9 @@ function EmailDetail({
               </div>
             </div>
           ) : !data ? (
-            <p className="text-danger py-10 text-center text-sm">Couldn't load this email.</p>
+            <p className="text-danger py-10 text-center text-sm">
+              Could not load the email. Reload the page.
+            </p>
           ) : (
             <div className="flex flex-col gap-6 pb-5">
               <h2 className="text-base leading-normal font-semibold">
@@ -584,7 +586,7 @@ const formatSize = (bytes: number) =>
 /** The page's own layout (list column beside the reading pane), so nothing moves when it loads. */
 function InboxSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading the inbox" className={INBOX_FRAME}>
+    <div aria-busy="true" aria-label="Loading Inbox" className={INBOX_FRAME}>
       <div className={cn(INBOX_LIST, "flex flex-1")}>
         <div className="flex flex-col gap-1">
           <div className="flex min-h-9 items-center">

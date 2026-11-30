@@ -20,10 +20,9 @@ export function NotFoundPage({className}: {className?: string}) {
         </FuzzyText>
       </div>
       <div className="flex max-w-md flex-col gap-2">
-        <h1 className="text-xl font-semibold">This page is a red herring</h1>
+        <h1 className="text-xl font-semibold">Page not found</h1>
         <p className="text-muted text-sm">
-          Nothing lives at this address. The workspace or puzzle may have been renamed or deleted,
-          or the link has a typo.
+          The workspace or puzzle was renamed or deleted, or the link is wrong.
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">

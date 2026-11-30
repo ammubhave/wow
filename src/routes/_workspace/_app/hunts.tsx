@@ -334,7 +334,7 @@ function CalendarView({month, hunts, now}: {month: Date; hunts: Hunt[] | undefin
       <div className="text-muted flex flex-wrap items-center gap-4 text-xs">
         <span className="flex items-center gap-1.5">
           <span className="bg-accent/40 size-2.5 rounded-sm" aria-hidden="true" />
-          Online (or online too)
+          Online or hybrid
         </span>
         <span className="flex items-center gap-1.5">
           <span className="bg-default size-2.5 rounded-sm" aria-hidden="true" />
@@ -477,7 +477,7 @@ function RouteComponent() {
         <HuntListingsSkeleton />
       ) : hunts.length === 0 ? (
         <EmptyState className="border-separator border border-dashed py-12">
-          No hunts match. Try another search, or All.
+          No hunts match. Change the search or the filter.
         </EmptyState>
       ) : (
         <ListView hunts={hunts} now={now} />
@@ -491,7 +491,7 @@ function RouteComponent() {
           className="hover:text-foreground underline">
           Puzzle Hunt Calendar
         </a>
-        , refreshed every few hours. Running a hunt? Send it to them to be listed.
+        , updated every few hours. To list your hunt, send it to them.
       </p>
     </Page>
   );

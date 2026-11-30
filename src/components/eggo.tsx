@@ -29,12 +29,12 @@ function EggoLine({children}: {children: React.ReactNode}) {
 function EggoHelpText() {
   return (
     <div>
-      <EggoHeader>Available commands:</EggoHeader>
+      <EggoHeader>Commands:</EggoHeader>
       <EggoLine>
         <b>!stuck</b> - Get a random hint.
       </EggoLine>
       <EggoLine>
-        <b>!help</b> - Get help from your friendly neighborhood Eggö bot.
+        <b>!help</b> - Show this help.
       </EggoLine>
     </div>
   );
@@ -44,24 +44,24 @@ function EggoHelpText() {
 // and https://www.alexirpan.com/2024/04/30/puzzlehunting-201.html
 const hints = [
   "CHECK YOUR WORK!",
-  "Ask someone else to look. Don't over-explain!",
-  "Re-check and search for other ways to explain clues.",
-  "Pretend you know nothing about the subject matter. Can you interpret the data differently?",
-  "Mark the uncertain parts and ask for confirmation.",
-  "Re-read the puzzle. Did you use everything?",
-  "Make sure you've copied everything from the puzzle correctly.",
-  "Re-read the puzzle title and flavor text. Are there allusions, hinted encodings, wordplays, literal interpretations, or misdirections?",
+  "Ask someone else to look. Do not over-explain.",
+  "Check again. Look for other ways to read the clues.",
+  "Pretend you know nothing about the subject. Read the data in a different way.",
+  "Mark the parts you are not sure of. Ask others to check them.",
+  "Read the puzzle again. Make sure you used everything.",
+  "Make sure you copied everything from the puzzle correctly.",
+  "Read the title and flavor text again. Look for allusions, encodings, wordplay, literal meanings and misdirection.",
   "CHECK YOUR WORK!",
   "Tell the chat ALL of your bad ideas.",
-  "Paste random parts of the puzzle into a search engine. Try adding theme keywords from the puzzle. Try quotes for exact matches.",
-  "Ask AI. It might hallucinate correctly!",
-  "Is there a given order? If not, what's the correct order?",
-  "If you were writing a puzzle like this, what would you do? How is it constrained?",
-  "Skip a step! What would you do after this step?",
+  "Search for parts of the puzzle. Add theme words from the puzzle. Use quotes for exact matches.",
+  "Ask an AI.",
+  "Look for an order. If the puzzle does not give one, find it.",
+  "Think like the puzzle author. Find the constraints.",
+  "Skip a step. Do what comes after this step.",
   "Read down the first letters.",
-  "Try cleaning up your sheet. Organization can help you see patterns.",
+  "Clean up your sheet. Order helps you see patterns.",
   "Index numbers into words.",
-  "Have words but don't have indexes? Enter it into nutrimatic! [first][second][third]...",
+  "If you have words but no indexes, use nutrimatic: [first][second][third]...",
   "Look for patterns in lengths of words or numbers.",
   "Use positions of items as indexes.",
   "CHECK YOUR WORK!",
@@ -69,15 +69,15 @@ const hints = [
   "Categorize if you can.",
   "Read in row-order, column-order, or diagonally.",
   "Convert letters to numbers (or vice versa).",
-  "Count everything, then add everything. Do any numbers match? Are there multiples?",
+  "Count everything, then add everything. Look for numbers that match or are multiples.",
   "Look for coinciding letters.",
-  "Go deeper! Recurse - do what you did, but again.",
+  "Go deeper. Do the same step again on the result.",
   "CHECK YOUR WORK!",
-  "~random anagram~ Try anagramming with uncertain letters (https://util.in/solver).",
-  "Try drawing out what you have into 2D or 3D. Use creative mappings - maps, graphs, globes, keyboards, etc.",
-  "Read out loud everything that you've found so far.",
-  "Ask around to see if there's a reference you're missing.",
-  "Take a break! Do something else.",
+  "~random anagram~ Anagram the uncertain letters (https://util.in/solver).",
+  "Draw what you have in 2D or 3D. Try maps, graphs, globes, keyboards and other layouts.",
+  "Read aloud everything that you found.",
+  "Ask others if you are missing a reference.",
+  "Take a break. Do something else.",
   "CHECK YOUR WORK!",
   "Check the puzzle presentation and formatting.",
 ];
@@ -101,7 +101,7 @@ function EggoStuckText() {
   };
   return (
     <div>
-      <EggoHeader>Try this!</EggoHeader>
+      <EggoHeader>Try this</EggoHeader>
       <EggoLine>
         #{eggoNum + 1} - {hints[eggoNum]}
       </EggoLine>

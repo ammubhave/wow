@@ -66,8 +66,8 @@ export function HelpedToggle({
       </Tooltip.Trigger>
       <Tooltip.Content>
         {helped
-          ? "You're credited for helping solve this. Press to undo."
-          : "Mark yourself if you helped solve this puzzle (honor code)."}
+          ? "You get credit for this solve. Press to undo."
+          : "Press if you helped solve this puzzle. This uses the honor code."}
       </Tooltip.Content>
     </Tooltip>
   );

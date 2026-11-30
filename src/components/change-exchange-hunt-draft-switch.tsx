@@ -14,7 +14,7 @@ export function ChangeExchangeHuntDraftSwitch({huntId}: {huntId: string}) {
       onChange={checked =>
         mutation.mutate(
           {huntId, draft: !checked},
-          {onError: () => toast.error("Couldn't change that. Please try again.")}
+          {onError: () => toast.error("Could not change the status. Try again.")}
         )
       }>
       <Switch.Content>

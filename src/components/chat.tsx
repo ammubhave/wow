@@ -378,7 +378,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
               requestOlder(oldest.id);
             } else {
               pendingJump.current = null;
-              toast("Couldn't find that message.");
+              toast("Could not find the message.");
             }
           } else if (message.hasMore && oldest && log && log.scrollTop < LOAD_OLDER_WITHIN_PX) {
             // Still near the top (a short page, or a fast scroll): the next one.
@@ -490,7 +490,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
       post(text, ids);
       sending.forEach(image => URL.revokeObjectURL(image.src));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't upload the image.");
+      toast.error(
+        error instanceof Error ? error.message : "Could not upload the image. Try again."
+      );
       // Put the unsent message back, ahead of whatever was added since, so nothing is lost.
       setImages(current => {
         const next = [...sending, ...current];
@@ -581,9 +583,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                 <EmptyState.Media variant="icon">
                   <MessagesSquareIcon />
                 </EmptyState.Media>
-                <EmptyState.Title>Quiet in here</EmptyState.Title>
+                <EmptyState.Title>No messages yet</EmptyState.Title>
                 <EmptyState.Description>
-                  Say hi, @mention a teammate, or send !help for Eggö's commands.
+                  Type @ to mention a member. Send !help to see Eggö's commands.
                 </EmptyState.Description>
               </EmptyState.Header>
             </EmptyState>
@@ -728,7 +730,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
               </p>
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span>
-                  {isOffline ? "Not sent yet: it'll send when you're back online." : "Sending…"}
+                  {isOffline ? "Not sent. It will send when you are online again." : "Sending…"}
                 </span>
                 <button
                   type="button"
@@ -809,7 +811,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                         isOpen={tokens.isOpen && mentionable.length > 0}
                         placement="top start"
                         tokens={tokens}>
-                        <Menu aria-label="Mention someone" items={mentionable}>
+                        <Menu aria-label="Mention a member" items={mentionable}>
                           {user => (
                             <Menu.Item
                               id={user.id}

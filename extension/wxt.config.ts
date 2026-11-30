@@ -32,8 +32,7 @@ export default defineConfig({
   manifest: ({mode}) => ({
     name: "WOW for puzzle hunts",
     version: "0.1.0",
-    description:
-      "Your WOW puzzle beside the hunt's own page: status, answers, chat, calls and who's there.",
+    description: "Shows your WOW puzzle next to the hunt page: status, answers, chat and calls.",
     key: readFileSync(resolve(import.meta.dirname, ".pubkey"), "utf8").trim(),
     permissions: [
       "identity",

@@ -92,11 +92,11 @@ export const puzzlesRouter = {
                 .get()
             )?.roundId;
       if (!roundId) {
-        throw new ORPCError("NOT_FOUND", {message: "Round not found"});
+        throw new ORPCError("NOT_FOUND", {message: "Round not found."});
       }
       // A deleted puzzle's id stays retired: its stored data may still be on its way out.
       if (input.id && (await isDeletedPuzzleId(input.id))) {
-        throw new ORPCError("CONFLICT", {message: "That puzzle id is taken. Try again."});
+        throw new ORPCError("CONFLICT", {message: "That puzzle ID is in use. Try again."});
       }
 
       const link = input.link.trim();
@@ -252,7 +252,7 @@ export const puzzlesRouter = {
       let roundId = undefined;
       if (input.parentPuzzleId !== undefined && input.parentPuzzleId !== null) {
         if (input.parentPuzzleId === puzzle.id) {
-          throw new ORPCError("BAD_REQUEST", {message: "A puzzle can't be its own parent."});
+          throw new ORPCError("BAD_REQUEST", {message: "A puzzle cannot be its own parent."});
         }
         const [targetRound, workspacePuzzles] = await Promise.all([
           db
@@ -289,12 +289,12 @@ export const puzzlesRouter = {
           }
           if (isWithin(id => byId.get(id)?.parentPuzzleId, targetParent.id, puzzle.id)) {
             throw new ORPCError("BAD_REQUEST", {
-              message: "A meta can't feed a puzzle that feeds it.",
+              message: "A meta cannot feed a puzzle that feeds it.",
             });
           }
           roundId = targetParent.roundId;
         } else {
-          throw new ORPCError("NOT_FOUND", {message: "Round or parent puzzle not found"});
+          throw new ORPCError("NOT_FOUND", {message: "Round or parent puzzle not found."});
         }
       }
 
@@ -451,12 +451,11 @@ export const puzzlesRouter = {
       let parentPuzzleId: string | null;
       if ("metaId" in input.to) {
         const meta = byId.get(input.to.metaId);
-        if (!meta?.isMetaPuzzle)
-          throw new ORPCError("NOT_FOUND", {message: "Meta puzzle not found"});
+        if (!meta?.isMetaPuzzle) throw new ORPCError("NOT_FOUND", {message: "Meta not found."});
         // Not onto itself or anything feeding it (that would make a loop).
         if (isWithin(id => byId.get(id)?.parentPuzzleId, meta.id, puzzle.id)) {
           throw new ORPCError("BAD_REQUEST", {
-            message: "A meta can't feed a puzzle that feeds it.",
+            message: "A meta cannot feed a puzzle that feeds it.",
           });
         }
         roundId = meta.roundId;
@@ -469,7 +468,7 @@ export const puzzlesRouter = {
             and(eq(schema.round.id, input.to.roundId), eq(schema.round.workspaceId, workspaceId))
           )
           .get();
-        if (!round) throw new ORPCError("NOT_FOUND", {message: "Round not found"});
+        if (!round) throw new ORPCError("NOT_FOUND", {message: "Round not found."});
         roundId = round.id;
         parentPuzzleId = null;
       }

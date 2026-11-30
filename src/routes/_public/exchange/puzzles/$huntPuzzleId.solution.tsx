@@ -40,7 +40,7 @@ function RouteComponent() {
     <div className="flex flex-1 flex-col gap-4">
       <ExchangeTopBar>
         <Breadcrumbs>
-          <Breadcrumbs.Item href="/exchange">Hunts</Breadcrumbs.Item>
+          <Breadcrumbs.Item href="/exchange">Puzzle Exchange</Breadcrumbs.Item>
           <Breadcrumbs.Item href={`/exchange/hunts/${puzzle.hunt.id}`}>
             {puzzle.hunt.name}
           </Breadcrumbs.Item>

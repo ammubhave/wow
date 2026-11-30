@@ -16,7 +16,7 @@ export function ChangeExchangePuzzleDraftSwitch({huntPuzzleId}: {huntPuzzleId: s
       onChange={checked =>
         mutation.mutate(
           {huntPuzzleId, draft: !checked},
-          {onError: () => toast.error("Couldn't change that. Please try again.")}
+          {onError: () => toast.error("Could not change the status. Try again.")}
         )
       }>
       <Switch.Content>

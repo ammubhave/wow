@@ -131,8 +131,8 @@ function StatsBody({stats}: {stats: Stats}) {
   if (s.total === 0 && s.solved === 0) {
     return (
       <p className="text-muted py-8 text-center text-sm">
-        Nothing here yet. Open a puzzle and start solving: your time on puzzles and the puzzles you
-        mark &ldquo;I helped&rdquo; show up here.
+        No stats yet. Your time on puzzles and the puzzles you mark &ldquo;I helped&rdquo; show
+        here.
       </p>
     );
   }

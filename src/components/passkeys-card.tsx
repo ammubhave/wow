@@ -8,7 +8,7 @@ import {authClient} from "@/lib/auth-client";
 
 async function removePasskey(id: string) {
   const {error} = await authClient.passkey.deletePasskey({id});
-  if (error) toast.error(error.message || "Couldn't remove the passkey.");
+  if (error) toast.error(error.message || "Could not remove the passkey. Try again.");
   else toast.success("Passkey removed");
 }
 
@@ -24,11 +24,11 @@ export function PasskeysCard() {
     if (result?.error) {
       // Dismissing the browser prompt isn't an error worth shouting about.
       if (!("code" in result.error) || result.error.code !== "REGISTRATION_CANCELLED") {
-        toast.error(result.error.message || "Couldn't add the passkey.");
+        toast.error(result.error.message || "Could not add the passkey. Try again.");
       }
       return;
     }
-    toast.success("Passkey added. Next time, log in with one tap.");
+    toast.success("Passkey added. Use it to log in next time.");
   };
 
   return (
@@ -70,7 +70,7 @@ export function PasskeysCard() {
       <Card.Footer>
         <Button variant="secondary" isPending={isAdding} onPress={() => void addPasskey()}>
           <PlusIcon />
-          Add a passkey
+          Add passkey
         </Button>
       </Card.Footer>
     </Card>

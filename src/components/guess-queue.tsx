@@ -96,7 +96,7 @@ function useGuessActions(workspaceSlug: string) {
   const set = (guess: Guess, change: {status?: Status; retryAt?: number | null}) =>
     updateGuess(
       {workspaceSlug, id: guess.id, ...change},
-      {onError: () => toast.error("Couldn't update that guess.")}
+      {onError: () => toast.error("Could not update the guess. Try again.")}
     );
   const markCorrect = (guess: Guess) => {
     const puzzle = workspace.rounds.flatMap(r => r.puzzles).find(p => p.id === guess.puzzleId);
@@ -160,7 +160,7 @@ function GuessRow({
         {waitLeft > 0 && (
           <span
             className="text-warning flex shrink-0 items-center gap-1 text-xs tabular-nums"
-            title="Waiting out the hunt's backoff">
+            title="Waiting for the hunt's backoff to end">
             <HourglassIcon className="size-3" aria-hidden="true" />
             {countdown(waitLeft)}
           </span>
@@ -202,7 +202,7 @@ function GuessRow({
         )}
         {!isReadOnly && (
           <Dropdown>
-            <IconButton size="sm" variant="ghost" label={`More for ${guess.answer}`}>
+            <IconButton size="sm" variant="ghost" label={`More actions for ${guess.answer}`}>
               <EllipsisIcon />
             </IconButton>
             <Dropdown.Popover placement="bottom end">
@@ -300,7 +300,10 @@ export function PuzzleGuesses({
     if (!answer.trim()) return;
     add(
       {workspaceSlug, puzzleId, answer},
-      {onSuccess: () => setAnswer(""), onError: () => toast.error("Couldn't queue that guess.")}
+      {
+        onSuccess: () => setAnswer(""),
+        onError: () => toast.error("Could not queue the guess. Try again."),
+      }
     );
   };
   // Archived with no guesses: nothing to show, and none can be queued.
@@ -412,16 +415,16 @@ export function GuessQueueButton({workspaceSlug}: {workspaceSlug: string}) {
           <div>
             <h2 className="text-sm font-semibold">Guess queue</h2>
             <p className="text-muted text-xs">
-              Answers to call in, oldest first. Queue one from a puzzle&apos;s page.
+              Guesses to submit, oldest first. Queue a guess on the puzzle page.
             </p>
             <HelpLink slug="guides/guess-queue">How the guess queue works</HelpLink>
           </div>
           {pending.length === 0 ? (
-            <p className="text-muted py-4 text-center text-sm">Nothing waiting. Go guess!</p>
+            <p className="text-muted py-4 text-center text-sm">No guesses waiting.</p>
           ) : (
             <div className="flex min-h-0 flex-col gap-3 overflow-auto">
               {[
-                ["To call in", queued],
+                ["To submit", queued],
                 ["Waiting on the hunt", submitted],
               ].map(
                 ([title, list]) =>

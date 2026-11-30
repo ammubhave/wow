@@ -46,7 +46,7 @@ export function ConnectionBanner({isOpen}: {isOpen: boolean}) {
         <>
           <Spinner size="sm" />
           {state === "reconnecting"
-            ? "Reconnecting… teammates' changes will appear once you're back online."
+            ? "Reconnecting… Changes from other members show when you are online again."
             : "Connecting…"}
         </>
       )}

@@ -39,9 +39,7 @@ function RouteComponent() {
           },
           onError: context => {
             turnstileRef.current?.reset();
-            setError(
-              authErrorMessage(context.error, "Couldn't send the reset email. Please try again.")
-            );
+            setError(authErrorMessage(context.error, "Could not send the reset email. Try again."));
           },
         },
       });
@@ -53,9 +51,7 @@ function RouteComponent() {
       <Card>
         <Card.Header>
           <Card.Title className="text-lg font-semibold">Forgot your password?</Card.Title>
-          <Card.Description>
-            Enter your email and we'll send you a link to set a new one.
-          </Card.Description>
+          <Card.Description>We will send you a link to set a new password.</Card.Description>
         </Card.Header>
         <Card.Content>
           <form.AppForm>

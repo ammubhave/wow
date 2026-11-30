@@ -132,7 +132,9 @@ export function AwardBadges({
             <span className="font-semibold">
               {badge.emoji} {badge.title}
             </span>
-            <span className="text-muted">{capitalize(badge.stat)}, the most on the team.</span>
+            <span className="text-muted">
+              {capitalize(badge.stat)}. This is the most on the team.
+            </span>
           </Tooltip.Content>
         </Tooltip>
       ))}

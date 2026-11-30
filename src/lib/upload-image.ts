@@ -17,7 +17,7 @@ async function fitImage(file: File, maxBytes: number, maxSide: number): Promise<
   canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   const blob = await canvas.convertToBlob({type: "image/webp", quality: 0.85});
-  if (blob.size > maxBytes) throw new Error("That image is too large.");
+  if (blob.size > maxBytes) throw new Error("The image is too large. Use a smaller image.");
   return blob;
 }
 
@@ -35,6 +35,6 @@ export async function uploadImage(
     headers: {"Content-Type": blob.type, ...apiAuthHeaders()},
     body: blob,
   });
-  if (!response.ok) throw new Error("Couldn't upload the image.");
+  if (!response.ok) throw new Error("Could not upload the image. Try again.");
   return id;
 }

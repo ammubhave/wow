@@ -77,7 +77,7 @@ function extraExtensions(huntPuzzleId: string) {
         handleImageUpload(huntPuzzleId, file, onProgress, abortSignal),
       onError: error => {
         console.error("Upload failed:", error);
-        toast.error(`Upload failed: ${error.message}`);
+        toast.error(`Could not upload. ${error.message}`);
       },
     }),
   ];
@@ -504,7 +504,7 @@ async function pasteFromClipboard(editor: Editor) {
     editor.chain().focus().insertContent(text).run();
   } catch {
     // Browsers may refuse clipboard reads from a menu; the keyboard shortcut always works.
-    toast(`Use ${isMac ? "⌘" : "Ctrl"}+V to paste`);
+    toast(`Use ${isMac ? "⌘" : "Ctrl"}+V to paste.`);
   }
 }
 

@@ -149,7 +149,7 @@ function PuzzlePane() {
   if (!puzzle.data) {
     return (
       <Centered>
-        <p className="text-muted text-sm">This puzzle isn't in the workspace any more.</p>
+        <p className="text-muted text-sm">This puzzle is not in the workspace.</p>
         {collapseButton}
       </Centered>
     );
@@ -280,7 +280,7 @@ function SolveOffer({
         )}
         <div className="mt-2 flex gap-2">
           <Button size="sm" onPress={accept}>
-            {adding ? "Add answer" : replacing ? "Use the hunt's answer" : "Mark solved"}
+            {adding ? "Add answer" : replacing ? "Use hunt answer" : "Mark solved"}
           </Button>
           <Button size="sm" variant="ghost" onPress={dismiss}>
             Dismiss
@@ -297,7 +297,7 @@ function WorkspaceError({error}: ErrorComponentProps) {
   return (
     <Centered>
       <p className="text-muted text-sm">
-        {forbidden ? "You're not in this workspace any more." : "Couldn't load the workspace."}
+        {forbidden ? "You are not a member of this workspace." : "Could not load the workspace."}
       </p>
       <Button size="sm" variant="secondary" onPress={() => location.reload()}>
         Try again
@@ -311,7 +311,7 @@ function SignedOut() {
   const [error, setError] = useState<string>();
   return (
     <Centered>
-      <p className="text-sm">Sign in to WOW to see this puzzle here.</p>
+      <p className="text-sm">Sign in to WOW to see this puzzle.</p>
       {error && <p className="text-danger text-xs">{error}</p>}
       <div className="flex gap-2">
         <Button
@@ -322,7 +322,9 @@ function SignedOut() {
             setError(undefined);
             signIn()
               .then(() => queryClient.invalidateQueries())
-              .catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't sign in."))
+              .catch((e: unknown) =>
+                setError(e instanceof Error ? e.message : "Could not sign in. Try again.")
+              )
               .finally(() => setPending(false));
           }}>
           Sign in

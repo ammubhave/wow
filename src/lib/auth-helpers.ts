@@ -36,11 +36,11 @@ export const loginSearch = redirectToSearch.extend({error: z.string().optional()
 export function socialSignInErrorMessage(code: string) {
   if (code === "account_not_linked") {
     return (
-      "There's already a WOW account with this email. Log in with your email and password " +
-      "(use “Forgot password?” if you don't know it), then connect Google from your profile."
+      "A WOW account with this email already exists. Log in with your email and password, " +
+      "then connect Google from your profile. If you forgot your password, reset it."
     );
   }
-  return "Couldn't sign in with Google. Please try again.";
+  return "Could not sign in with Google. Try again.";
 }
 
 /** A better-auth error, as a message to show beside the form. */

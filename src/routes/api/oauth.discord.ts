@@ -47,13 +47,14 @@ export const Route = createFileRoute("/api/oauth/discord")({
           .safeParse(
             Object.fromEntries(new URLSearchParams(url.searchParams.get("state") ?? "").entries())
           );
-        if (!state.success) return new Response("Invalid OAuth state", {status: 400});
+        if (!state.success)
+          return new Response("The link is not valid. Start again from settings.", {status: 400});
         const {redirectUrl: rawRedirectUrl, workspaceSlug, nonce} = state.data;
         // `redirectUrl` comes from the (client-controlled) state: only allow same-origin paths.
         const redirectUrl = safeRedirectPath(rawRedirectUrl, request.url);
         // Only finish a flow this browser started (see oauth-state.ts).
         if (!isOAuthStateFromThisBrowser(request, nonce)) {
-          return new Response("This Discord connection link expired. Start again from settings.", {
+          return new Response("This Discord link expired. Start again from settings.", {
             status: 400,
           });
         }
@@ -67,7 +68,7 @@ export const Route = createFileRoute("/api/oauth/discord")({
         if (url.searchParams.get("error")) {
           let errorMessage = url.searchParams.get("error")!;
           if (errorMessage === "access_denied") {
-            errorMessage = "Discord connection request was denied.";
+            errorMessage = "Discord access was denied. Try again and allow access.";
           }
           return fail(errorMessage);
         }
@@ -86,7 +87,7 @@ export const Route = createFileRoute("/api/oauth/discord")({
             ? await guildFromCode(code, `${url.origin}${url.pathname}`)
             : null;
           if (verifiedGuildId !== guildId) {
-            return fail("Couldn't confirm the bot was added to that Discord server. Try again.");
+            return fail("Could not confirm that the bot is on that Discord server. Try again.");
           }
         }
         // ...and never take over a server another workspace is already using (its channels would

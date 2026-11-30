@@ -135,7 +135,7 @@ function PuzzleTimer({puzzleId}: {puzzleId: string}) {
           </Chip>
         </Tooltip.Trigger>
         <Tooltip.Content>
-          Your time on this puzzle. It counts while this tab is the one in front of you.
+          Your time on this puzzle. It counts only while this tab is visible.
         </Tooltip.Content>
       </Tooltip>
     </div>
@@ -281,20 +281,20 @@ function GoogleFileJobPanel({puzzleId, job}: {puzzleId: string; job: GoogleFileJ
     mutationFn: () => client.puzzles.retrySheet({workspaceSlug, id: puzzleId}),
     // The room broadcasts the job going back to "creating".
     meta: {invalidates: false},
-    onError: error => toast.error(errorMessage(error, `Couldn't try again. Please try again.`)),
+    onError: error => toast.error(errorMessage(error, `Could not create the ${what}. Try again.`)),
   });
   if (job.status === "creating") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
         <Spinner aria-label={`Creating the ${what}`} />
         <p className="text-muted text-sm">Creating the {what}…</p>
-        <p className="text-muted text-xs">It opens here as soon as it's ready.</p>
+        <p className="text-muted text-xs">It opens here when it is ready.</p>
       </div>
     );
   }
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-      <p className="text-sm font-medium">Couldn't create the {what}</p>
+      <p className="text-sm font-medium">Could not create the {what}</p>
       {job.detail && <p className="text-muted max-w-md text-xs">{job.detail}</p>}
       {!isReadOnly && (
         <Button
@@ -343,7 +343,7 @@ function WorksheetFrame({title, src, openHref}: {title: string; src: string; ope
           <SheetSkeleton />
           <div className="absolute inset-x-0 top-1/3 flex flex-col items-center gap-3 p-6 text-center">
             <p className="text-muted bg-background px-2 text-sm">
-              {slow ? "Google is taking a while…" : "Loading the sheet…"}
+              {slow ? "Google is slow to respond…" : "Loading the sheet…"}
             </p>
             {slow && (
               <div className="flex gap-2">

@@ -15,7 +15,7 @@ export function PresencesCard({id}: {id: string}) {
       {/* Hover, focus or a tap: touch screens have no hover. */}
       <HoverCard.Trigger
         tabIndex={0}
-        aria-label={`${presences.length} online: show who`}
+        aria-label={`Show who is online (${presences.length})`}
         onClick={() => setIsOpen(true)}>
         <Chip color="success" variant="soft" size="sm" className="cursor-default text-nowrap">
           <svg viewBox="0 0 6 6" aria-hidden="true" className="size-1.5 shrink-0 fill-current">

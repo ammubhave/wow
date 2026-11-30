@@ -91,10 +91,10 @@ function SupportCard({
       <Card.Header className="flex-row items-start gap-3">
         <HeartIcon className="text-accent mt-0.5 size-5 shrink-0" aria-hidden="true" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <Card.Title>Glad you hunted with WOW?</Card.Title>
+          <Card.Title>Support WOW</Card.Title>
           <Card.Description>
             {teamName} solved {solves} {solves === 1 ? "puzzle" : "puzzles"} here. WOW is free and
-            made by Team Wafflehaüs. If you'd like to chip in, any amount helps keep it that way.
+            made by Team Wafflehaüs. Any amount helps keep it free.
           </Card.Description>
         </div>
         <IconButton size="sm" variant="ghost" label="Not now" onPress={dismiss}>
@@ -113,7 +113,7 @@ function SupportCard({
         </a>
         <Button size="sm" variant="secondary" onPress={onShare}>
           <DownloadIcon />
-          Save the recap to share
+          Save recap image
         </Button>
       </Card.Footer>
     </Card>
@@ -183,7 +183,7 @@ function Standings({
     <section aria-label="Standings" className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">
-          {isLive ? "The race so far" : isOver ? "Final standings" : "Standings so far"}
+          {isLive ? "Live standings" : isOver ? "Final standings" : "Standings so far"}
         </h2>
         <span className="flex items-center gap-3">
           {isLive && <span className="text-muted text-xs">Updates every minute</span>}
@@ -203,7 +203,7 @@ function Standings({
               </Card.Header>
               <Card.Content>
                 {standing.ranked.length === 0 ? (
-                  <p className="text-muted text-sm">Up for grabs.</p>
+                  <p className="text-muted text-sm">No one yet.</p>
                 ) : (
                   <ol className="flex flex-col gap-0.5">
                     {standing.ranked.slice(0, TOP).map((entry, i) => (
@@ -286,7 +286,7 @@ function RouteComponent() {
       link.click();
       track("recap_image_saved");
     } catch {
-      toast.error("Couldn't make the image. Try a screenshot instead!");
+      toast.error("Could not make the image. Take a screenshot.");
     }
   };
 
@@ -405,7 +405,7 @@ function RouteComponent() {
           </Card.Header>
           {myTopPuzzles.length > 0 && (
             <Card.Content>
-              <p className="text-muted mb-2 text-xs">Where your time went</p>
+              <p className="text-muted mb-2 text-xs">Your top puzzles by time</p>
               <ol className="flex flex-col gap-1.5 text-sm">
                 {myTopPuzzles.map(t => (
                   <li key={t.puzzleId} className="flex items-center gap-3">

@@ -53,20 +53,20 @@ export function GoogleDriveSetup({
                     loading: "Selecting folder…",
                     success: "Folder selected",
                     error: (error: unknown) =>
-                      errorMessage(error, "Couldn't use that folder. Please try again."),
+                      errorMessage(error, "Could not use the folder. Try again."),
                   }
                 : {
                     loading: "Selecting template…",
                     success: "Template selected",
                     error: (error: unknown) =>
-                      errorMessage(error, "Couldn't use that file. Please try again."),
+                      errorMessage(error, "Could not use the file. Try again."),
                   }
             );
           }}
           onCanceled={() => setOpenPicker(null)}
           onOauthError={() => {
             setOpenPicker(null);
-            toast.error("Couldn't connect to Google Drive. Please try again.");
+            toast.error("Could not connect to Drive. Try again.");
           }}>
           {openPicker === "folder" ? (
             <DrivePickerDocsView
@@ -119,7 +119,7 @@ export function GoogleDriveSetup({
                       </Link>
                     </>
                   ) : (
-                    "Choose the folder to put all your puzzles in."
+                    "Select the folder for all puzzle files."
                   )}
                 </Stepper.Description>
               </Stepper.Content>
@@ -127,7 +127,7 @@ export function GoogleDriveSetup({
                 isDisabled={isDisabled || state.data.state < 1}
                 variant={state.data.state === 1 ? "primary" : "secondary"}
                 onPress={handleOpenFolderPicker}>
-                {state.data.state >= 2 ? "Reselect Folder" : "Select Folder"}
+                {state.data.state >= 2 ? "Change folder" : "Select folder"}
               </Button>
               <Stepper.Separator />
             </Stepper.Step>
@@ -145,7 +145,7 @@ export function GoogleDriveSetup({
                       </Link>
                     </>
                   ) : (
-                    "Select the template file to use for new puzzles."
+                    "Select the template for new puzzle sheets."
                   )}
                 </Stepper.Description>
               </Stepper.Content>
@@ -153,7 +153,7 @@ export function GoogleDriveSetup({
                 isDisabled={isDisabled || state.data.state < 2}
                 variant={state.data.state === 2 ? "primary" : "secondary"}
                 onPress={handleOpenFilePicker}>
-                {state.data.state >= 3 ? "Reselect File" : "Select File"}
+                {state.data.state >= 3 ? "Change file" : "Select file"}
               </Button>
             </Stepper.Step>
           </Stepper>
@@ -226,8 +226,8 @@ function ShareWithMembers({workspaceSlug}: {workspaceSlug: string}) {
     <div className="border-separator mt-4 flex flex-col gap-2 border-t pt-4">
       <div className="flex items-center justify-between gap-4">
         <p className="text-muted text-sm">
-          Everyone gets edit access to the folder when they join. If a teammate can&apos;t open the
-          sheets, share the folder with everyone again.
+          Members get edit access to the folder when they join. If a member cannot open the sheets,
+          share the folder again.
         </p>
         <Button
           variant="secondary"
@@ -236,7 +236,10 @@ function ShareWithMembers({workspaceSlug}: {workspaceSlug: string}) {
           onPress={() =>
             share.mutate(
               {workspaceSlug},
-              {onError: error => toast.error(error.message || "Couldn't share the folder.")}
+              {
+                onError: error =>
+                  toast.error(error.message || "Could not share the folder. Try again."),
+              }
             )
           }>
           <UsersIcon />

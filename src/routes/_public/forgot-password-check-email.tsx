@@ -18,8 +18,8 @@ function RouteComponent() {
         <Card.Header>
           <Card.Title className="text-lg font-semibold">Check your email</Card.Title>
           <Card.Description>
-            If an account exists for that address, we've sent a link to reset your password. It may
-            take a minute to arrive; check your spam folder too.
+            If an account exists for that address, we sent it a reset link. If you do not see it,
+            look in your spam folder.
           </Card.Description>
         </Card.Header>
       </Card>

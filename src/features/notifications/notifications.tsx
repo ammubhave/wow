@@ -20,6 +20,7 @@ import {useLocalStorage} from "usehooks-ts";
 import {RelativeTime} from "@/components/activity-log";
 import {DecryptedText} from "@/components/decrypted-text";
 import {IconButton} from "@/components/icon-button";
+import {useCallSounds} from "@/features/voice/call-sounds";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {track} from "@/lib/analytics";
 import {useMountedAt} from "@/lib/arrivals";
@@ -94,7 +95,9 @@ function DevicePush({prefs}: {prefs: Prefs}) {
       .catch((error: unknown) => {
         console.warn("Couldn't change push notifications", error);
         toast.error(
-          on ? "Couldn't turn on notifications for this device." : "Couldn't turn them off."
+          on
+            ? "Could not turn on notifications for this device."
+            : "Could not turn off notifications for this device."
         );
       })
       .finally(() => setPending(false));
@@ -107,25 +110,25 @@ function DevicePush({prefs}: {prefs: Prefs}) {
             <Switch.Control>
               <Switch.Thumb />
             </Switch.Control>
-            <span className="text-sm">Notify this device even when WOW is closed</span>
+            <span className="text-sm">Notify this device when WOW is closed</span>
           </Switch.Content>
         </Switch>
       )}
       {push.status === "needsInstall" && (
         <p className="text-muted text-xs">
-          To get notifications on this iPhone or iPad, add WOW to your Home Screen: tap Share, then{" "}
-          <strong>Add to Home Screen</strong>. Open WOW from there and turn them on here.
+          To get notifications on an iPhone or iPad, tap Share, then{" "}
+          <strong>Add to Home Screen</strong>. Then open WOW from the Home Screen.
         </p>
       )}
       {push.status === "blocked" && (
         <p className="text-muted text-xs">
-          Notifications are blocked for WOW. Allow them in your browser's site settings to get them
-          when WOW is closed.
+          Your browser blocks notifications for WOW. Allow them in the site settings of your
+          browser.
         </p>
       )}
       {install && (
         <Button size="sm" variant="secondary" onPress={() => void install()}>
-          Install WOW as an app
+          Install app
         </Button>
       )}
     </>
@@ -380,7 +383,8 @@ export function NotificationsWebSocket({
           description: finishedRound ? (
             <>
               {answer}
-              {answer && ". "}That finishes {finishedRound}!
+              {answer && ". "}
+              {finishedRound} is complete!
             </>
           ) : (
             answer || undefined
@@ -395,9 +399,7 @@ export function NotificationsWebSocket({
               : undefined,
         });
         if (milestone) {
-          toast(`${milestone} solves! 🎉`, {
-            description: `That's ${milestone} puzzles down for the team. Keep going!`,
-          });
+          toast(`${milestone} solves! 🎉`, {description: `The team solved ${milestone} puzzles.`});
         }
       } else if (message.type === "announcement") {
         toast.info(title, {
@@ -492,6 +494,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
   const [tab, setTab] = useState<"all" | "mentions">("all");
   const [showSettings, setShowSettings] = useState(false);
   const [prefs, setPrefs] = usePrefs();
+  const [callSounds, setCallSounds] = useCallSounds();
   const navigate = useNavigate();
   // Your own solve is news to the team, not to you: it's listed, but never unread.
   const isUnread = (n: WorkspaceNotification) =>
@@ -647,7 +650,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
               {(
                 [
                   ["solves", "A puzzle is solved"],
-                  ["announcements", "There's an announcement"],
+                  ["announcements", "There is an announcement"],
                   ["mentions", "Someone mentions you"],
                   ["emails", "The workspace gets an email"],
                   ["favorites", "A puzzle you starred changes"],
@@ -671,20 +674,28 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
                   <Switch.Control>
                     <Switch.Thumb />
                   </Switch.Control>
-                  <span className="text-sm">Desktop notifications when the tab is hidden</span>
+                  <span className="text-sm">Show desktop notifications when the tab is hidden</span>
                 </Switch.Content>
               </Switch>
               <DevicePush prefs={prefs} />
+              <Switch size="sm" isSelected={callSounds} onChange={setCallSounds}>
+                <Switch.Content>
+                  <Switch.Control>
+                    <Switch.Thumb />
+                  </Switch.Control>
+                  <span className="text-sm">Play a sound when people join or leave a call</span>
+                </Switch.Content>
+              </Switch>
             </div>
           )}
           <ul className="min-h-0 flex-1 overflow-y-auto py-1" aria-label="Notifications">
             {shown.length === 0 && (
               <li className="text-muted px-3 py-8 text-center text-sm">
                 {!showAll && ofTab.length > 0
-                  ? "You're all caught up."
+                  ? "No unread notifications."
                   : tab === "mentions"
-                    ? "No mentions yet. Nobody's @-ed you. Suspiciously quiet."
-                    : "All quiet. The puzzles are still winning."}
+                    ? "No mentions yet."
+                    : "No notifications yet."}
               </li>
             )}
             {shown.map(notification => {

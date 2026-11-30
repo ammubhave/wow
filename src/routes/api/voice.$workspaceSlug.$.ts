@@ -34,7 +34,8 @@ async function handle(request: Request, workspaceSlug: string) {
   if (authz.response) return authz.response;
   const appId = process.env.SFU_APP_ID;
   const token = process.env.SFU_APP_TOKEN;
-  if (!appId || !token) return new Response("Voice isn't set up on this server", {status: 503});
+  if (!appId || !token)
+    return new Response("Voice calls are not configured on this server.", {status: 503});
 
   const prefix = `/api/voice/${workspaceSlug}`;
   const path = new URL(request.url).pathname.slice(prefix.length);
@@ -61,7 +62,7 @@ async function handle(request: Request, workspaceSlug: string) {
     if (response.ok) {
       const {sessionId}: {sessionId?: unknown} = await response.clone().json();
       if (typeof sessionId !== "string") {
-        return sfuError(502, "bad_gateway", "Couldn't start a voice session.");
+        return sfuError(502, "bad_gateway", "Could not start a voice session. Try again.");
       }
       // Recorded before the browser learns the id, so its presence update can be checked.
       await room.registerVoiceSession(sessionId, userId);
@@ -76,7 +77,7 @@ async function handle(request: Request, workspaceSlug: string) {
         .json()
         .catch(() => null)
     );
-    if (!body.success) return sfuError(400, "bad_request", "Malformed track request.");
+    if (!body.success) return sfuError(400, "bad_request", "The track request is not valid.");
     const pulls = body.data.tracks.filter(track => track.location === "remote");
     if (pulls.length > 0) {
       const wanted = pulls.flatMap(({sessionId, trackName}) =>

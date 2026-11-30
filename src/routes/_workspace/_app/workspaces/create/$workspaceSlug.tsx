@@ -34,8 +34,7 @@ function RouteComponentInner() {
               Your workspace is ready
             </h2>
             <p className="text-muted text-sm">
-              Open the blackboard to add your first round (a short tour shows you around), and
-              invite your team by email or with the link and password.
+              Open the board to add your first round. Then invite your team.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -43,7 +42,7 @@ function RouteComponentInner() {
               to="/$workspaceSlug"
               params={{workspaceSlug}}
               className={buttonVariants({variant: "primary"})}>
-              Go to blackboard
+              Go to board
               <ArrowRightIcon />
             </Link>
             <Link

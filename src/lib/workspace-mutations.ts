@@ -108,7 +108,7 @@ function optimistic<TInput extends {workspaceSlug: string}>(apply: Recipe<TInput
   return {
     meta: {optimistic: apply as Recipe<never>, invalidates: false as const},
     onError: (error: unknown) => {
-      toast.error("Couldn't save your change", {
+      toast.error("Could not save your change", {
         description: error instanceof Error ? error.message : undefined,
       });
     },
@@ -449,7 +449,7 @@ export function setFavoritesMutationOptions() {
     },
     onError: (_error, _input, onMutateResult, {client}) => {
       if (onMutateResult) client.setQueryData(onMutateResult.queryKey, onMutateResult.previous);
-      toast.error("Couldn't update your favorites");
+      toast.error("Could not update your favorites. Try again.");
     },
     onSettled: (_data, _error, _input, onMutateResult, {client}) => {
       // Refetching while another toggle is in flight would briefly show a stale list.

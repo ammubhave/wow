@@ -10,7 +10,7 @@ function RouteComponent() {
     <div className="flex max-w-5xl flex-1 flex-col items-stretch justify-center gap-4">
       <ExchangeTopBar>
         <Breadcrumbs>
-          <Breadcrumbs.Item href="/exchange">Hunts</Breadcrumbs.Item>
+          <Breadcrumbs.Item href="/exchange">Puzzle Exchange</Breadcrumbs.Item>
           <Breadcrumbs.Item>Writing</Breadcrumbs.Item>
         </Breadcrumbs>
       </ExchangeTopBar>

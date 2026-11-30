@@ -38,8 +38,8 @@ export function DeleteRoundDialog({
           <AlertDialog.Body>
             <p>
               {puzzleCount === 0
-                ? "This can't be undone."
-                : `Its ${puzzleCount === 1 ? "puzzle disappears" : `${puzzleCount} puzzles disappear`} from the board too. This can't be undone.`}
+                ? "You cannot undo this."
+                : `This also removes ${puzzleCount === 1 ? "its puzzle" : `its ${puzzleCount} puzzles`} from the board. You cannot undo this.`}
             </p>
           </AlertDialog.Body>
           <AlertDialog.Footer>

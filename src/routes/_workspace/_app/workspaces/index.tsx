@@ -210,8 +210,8 @@ function RouteComponent() {
     onSubmit: ({value}) => {
       toast.promise(joinWorkspaceMutation.mutateAsync(value), {
         loading: "Joining workspace…",
-        success: "You're in",
-        error: (error: unknown) => errorMessage(error, "Couldn't join. Please try again."),
+        success: "You joined the workspace.",
+        error: (error: unknown) => errorMessage(error, "Could not join. Try again."),
       });
     },
   });
@@ -271,8 +271,8 @@ function RouteComponent() {
             <div className="flex flex-col gap-1">
               <p className="text-foreground font-semibold">No workspaces yet</p>
               <p className="text-muted max-w-sm text-sm">
-                Captain? Create one for your team's next hunt. Joining a team? Open the invitation
-                link or email you were sent, or use <strong>Join a workspace</strong>.
+                Create a workspace for your team. To join a team, open your invitation, or use{" "}
+                <strong>Join a workspace</strong>.
               </p>
             </div>
             <Link className={buttonVariants({variant: "primary"})} to="/workspaces/create">
@@ -317,7 +317,7 @@ function RouteComponent() {
                       id={JOIN_INPUT_ID}
                       variant="secondary"
                       label="Workspace ID"
-                      placeholder="e.g. myteam2027"
+                      placeholder="myteam2027"
                       type="text"
                       autoComplete="off"
                       autoCorrect="off"

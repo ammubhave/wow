@@ -350,7 +350,7 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
         } else {
           track("sheet_offline_edits_rebased");
           toast.warning(
-            "Edits you made while offline were redone on your team's latest sheet. Check they're where you meant.",
+            "WOW applied your offline edits to the latest sheet. Make sure they are in the correct cells.",
             {id: "sheet-offline-rebased"}
           );
         }
@@ -359,8 +359,8 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
         track("sheet_edit_too_big", {reverted});
         toast.error(
           reverted
-            ? "That's too big to share with your team (over 30 MB), so it was undone."
-            : "That's too big to share with your team (over 30 MB). Only you can see it: reload to drop it.",
+            ? "The edit is too large to share (more than 30 MB). WOW undid it."
+            : "The edit is too large to share (more than 30 MB). Only you can see it. Reload to remove it.",
           // One message, however many parts of the edit were too big.
           {id: "sheet-too-big"}
         );

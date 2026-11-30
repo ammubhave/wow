@@ -14,8 +14,8 @@ function describeFavorite(change: Extract<WorkspaceNotification, {type: "favorit
       return `Guess queued: ${change.answer}`;
     case "guessResult":
       return change.result === "partial"
-        ? `${change.answer}: keep going (partial)`
-        : `${change.answer} was wrong`;
+        ? `${change.answer} is partly correct`
+        : `${change.answer} is wrong`;
     default:
       return change satisfies never;
   }
@@ -51,18 +51,18 @@ export function describe(notification: WorkspaceNotification) {
     case "favorite":
       return {
         title: `${notification.puzzleName}: ${describeFavorite(notification.change)}`,
-        body: `By ${notification.by.name} · you starred it`,
+        body: `By ${notification.by.name} · Starred`,
       };
     case "driveShareFailed":
       // What to do first: the bell shows only two lines.
       return notification.access === "unshare"
         ? {
-            title: `Couldn't remove ${notification.member.name} from the Google Drive folder`,
-            body: `Stop sharing it with ${notification.member.email} in Google Drive. ${notification.detail}`,
+            title: `Could not remove ${notification.member.name} from the Drive folder`,
+            body: `Stop sharing it with ${notification.member.email} in Drive. ${notification.detail}`,
           }
         : {
-            title: `Couldn't share the Google Drive folder with ${notification.member.name}`,
-            body: `Share it with ${notification.member.email} in Google Drive. ${notification.detail}`,
+            title: `Could not share the Drive folder with ${notification.member.name}`,
+            body: `Share it with ${notification.member.email} in Drive. ${notification.detail}`,
           };
     default:
       return notification satisfies never;

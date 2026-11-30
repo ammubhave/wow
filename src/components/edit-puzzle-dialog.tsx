@@ -119,7 +119,7 @@ export function EditPuzzleDialog({
                         label="Answer"
                         className="font-mono"
                         autoComplete="off"
-                        description="Several? Put ; between them."
+                        description="Put ; between answers."
                       />
                     )}
                   />
@@ -132,7 +132,7 @@ export function EditPuzzleDialog({
                         type="number"
                         min={1}
                         max={20}
-                        description="Answers it has."
+                        description="Number of answers."
                       />
                     )}
                   />
@@ -186,7 +186,7 @@ export function EditPuzzleDialog({
                     <field.TextField
                       variant="secondary"
                       label="Link"
-                      description="Link to this puzzle on the hunt website."
+                      description="The puzzle page on the hunt site."
                       type="url"
                       autoComplete="off"
                     />
@@ -195,7 +195,7 @@ export function EditPuzzleDialog({
                 <form.AppField
                   name="isMetaPuzzle"
                   children={field => (
-                    <field.CheckboxField variant="secondary" label="It's a meta" />
+                    <field.CheckboxField variant="secondary" label="It is a meta" />
                   )}
                 />
               </form.Form>

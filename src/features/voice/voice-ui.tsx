@@ -79,7 +79,7 @@ function CallControls({room}: {room: string}) {
         <IconButton label="Listen in" onPress={() => void voice.join(room)}>
           <HeadphonesIcon />
         </IconButton>
-        <IconButton label="Unmute and talk here" onPress={() => void voice.unmute(room)}>
+        <IconButton label="Join and talk" onPress={() => void voice.unmute(room)}>
           <MicOffIcon />
         </IconButton>
       </div>
@@ -94,13 +94,13 @@ function CallControls({room}: {room: string}) {
         {voice.muted ? <MicOffIcon /> : <MicIcon className="text-success" />}
       </IconButton>
       <IconButton
-        label={voice.camera ? "Turn camera off" : "Turn camera on"}
+        label={voice.camera ? "Turn off camera" : "Turn on camera"}
         onPress={voice.toggleCamera}
         isActive={voice.camera}>
         {voice.camera ? <VideoIcon className="text-success" /> : <VideoOffIcon />}
       </IconButton>
       <IconButton
-        label={voice.screen ? "Stop sharing" : "Share your screen"}
+        label={voice.screen ? "Stop sharing" : "Share screen"}
         onPress={voice.toggleScreen}
         isActive={voice.screen}>
         <MonitorUpIcon className={cn(voice.screen && "text-success")} />
@@ -147,7 +147,7 @@ function PersonChip({
           size="sm"
           className={cn(
             "size-4 text-[8px] transition-shadow",
-            isSpeaking && "ring-success ring-offset-surface ring-2 ring-offset-1"
+            isSpeaking && "ring-success ring-offset-surface animate-speaking ring-2 ring-offset-1"
           )}>
           <Avatar.Image src={userAvatarSrc(user)} alt="" />
           <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
@@ -221,8 +221,8 @@ export function LobbyButton() {
   const tooltip = isHere
     ? "Leave the lobby"
     : participants.length > 0
-      ? `Listen in the lobby · ${names}`
-      : "Listen in the lobby";
+      ? `Listen to the lobby · ${names}`
+      : "Listen to the lobby";
   return (
     <Badge.Anchor>
       <Tooltip delay={300}>
@@ -276,7 +276,7 @@ export function VoiceRoomBadge({room}: {room: string}) {
             "text-success inline-flex shrink-0 items-center gap-0.5",
             anyoneTalking && "animate-pulse"
           )}
-          aria-label={`In voice: ${names}`}>
+          aria-label={`In the call: ${names}`}>
           <HeadphonesIcon className="size-3.5" />
           <span className="text-xs tabular-nums">{participants.length}</span>
         </span>
@@ -390,7 +390,7 @@ export function CallBar() {
         )}
         {voice.talkingWhileMuted && (
           <output className="bg-overlay text-warning pointer-events-auto rounded-full px-3 py-1 text-xs shadow-md">
-            You're muted
+            You are muted
           </output>
         )}
         {(showControls || hasMedia) && (
@@ -406,7 +406,7 @@ export function CallBar() {
                   size="sm"
                   className={cn(
                     "ring-surface size-6 ring-2 transition-shadow",
-                    voice.speaking.has(p.connectionId) && "ring-success"
+                    voice.speaking.has(p.connectionId) && "ring-success animate-speaking"
                   )}>
                   <Avatar.Image src={userAvatarSrc(p.user)} alt={p.user.name} />
                   <Avatar.Fallback>{userInitials(p.user.name)}</Avatar.Fallback>

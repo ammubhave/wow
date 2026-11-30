@@ -94,7 +94,7 @@ function AlreadyOnBoard({
   if (!match) return null;
   return (
     <output className="bg-warning-soft text-warning-soft-foreground block px-3 py-2 text-sm">
-      {byLink ? "This puzzle is already on the board: " : "There's already a puzzle called "}
+      {byLink ? "This puzzle is already on the board: " : "There is already a puzzle called "}
       <Link
         to="/$workspaceSlug/puzzles/$puzzleId"
         params={{workspaceSlug, puzzleId: match.puzzle.id}}
@@ -102,7 +102,7 @@ function AlreadyOnBoard({
         className="font-medium underline">
         {match.puzzle.name}
       </Link>{" "}
-      in {match.round.name}.{byLink ? "" : " Check it isn't the same one."}
+      in {match.round.name}.{byLink ? "" : " Make sure it is not the same puzzle."}
     </output>
   );
 }
@@ -139,9 +139,7 @@ export function AddNewPuzzleDialog({
         showAlreadyAddedToast(workspaceSlug, {id: duplicate.puzzleId, name: duplicate.name});
         return;
       }
-      toast.error("Couldn't add the puzzle", {
-        description: errorMessage(error, "Please try again."),
-      });
+      toast.error("Could not add the puzzle", {description: errorMessage(error, "Try again.")});
     },
   });
   const form = useAppForm({
@@ -224,7 +222,7 @@ export function AddNewPuzzleDialog({
                       label="Link"
                       type="url"
                       autoComplete="off"
-                      description="Link to this puzzle on the hunt website."
+                      description="The puzzle page on the hunt site."
                     />
                   )}
                 />
@@ -241,7 +239,7 @@ export function AddNewPuzzleDialog({
                 {/* Without Drive, every puzzle gets the built-in sheet and whiteboard. */}
                 {!workspace.googleConnected && (
                   <p className="text-muted text-sm">
-                    Each puzzle gets a built-in spreadsheet and whiteboard your team edits together.
+                    Each puzzle gets a sheet and a whiteboard that the team shares.
                   </p>
                 )}
               </form.Form>

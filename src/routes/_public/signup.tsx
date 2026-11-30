@@ -36,7 +36,7 @@ function RouteComponent() {
     onSubmit: async ({value}) => {
       setError(null);
       if (["simhunt", "eggö", "admin"].includes(value.name.trim().toLowerCase())) {
-        setError("That name is reserved. Please choose a different name.");
+        setError("That name is reserved. Use a different name.");
         return;
       }
       await authClient.signUp.email({
@@ -48,14 +48,12 @@ function RouteComponent() {
           headers: captchaHeaders(value.token),
           // Sign-up also signs in, so go straight on to where they were headed.
           onSuccess: async () => {
-            toast.success("Welcome to WOW!");
+            toast.success("Welcome to WOW.");
             await router.navigate({href: redirectTo, reloadDocument: leavesApp(redirectTo)});
           },
           onError: context => {
             turnstileRef.current?.reset();
-            setError(
-              authErrorMessage(context.error, "Couldn't create your account. Please try again.")
-            );
+            setError(authErrorMessage(context.error, "Could not create your account. Try again."));
           },
         },
       });
@@ -66,7 +64,7 @@ function RouteComponent() {
       <Card>
         <Card.Header>
           <Card.Title className="text-lg font-semibold">Create your account</Card.Title>
-          <Card.Description>Join your team's workspace and start solving.</Card.Description>
+          <Card.Description>Join your team and start to solve.</Card.Description>
         </Card.Header>
         <Card.Content className="gap-4">
           <GoogleButton callbackURL={redirectTo} label="Sign up with Google" />
@@ -80,7 +78,7 @@ function RouteComponent() {
                   <field.TextField
                     variant="secondary"
                     label="Name"
-                    description="Shown to your teammates"
+                    description="Your teammates see this name."
                     autoComplete="name"
                     autoFocus
                   />
@@ -93,7 +91,7 @@ function RouteComponent() {
                   <field.TextField
                     variant="secondary"
                     label="Email"
-                    description="Used for Google Drive sharing and password resets"
+                    description="We use it for Drive sharing and password resets."
                     type="email"
                     autoComplete="email"
                   />

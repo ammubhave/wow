@@ -40,11 +40,11 @@ function RouteComponent() {
       const join = joinWorkspaceMutation.mutateAsync(value);
       toast.promise(join, {
         loading: "Joining workspace…",
-        success: "You're in",
+        success: "You joined the workspace.",
         error: (error: unknown) =>
           error instanceof ORPCError && error.code === "FORBIDDEN"
-            ? "That password isn't right."
-            : errorMessage(error, "Couldn't join. Please try again."),
+            ? "The password is not correct. Try again."
+            : errorMessage(error, "Could not join. Try again."),
       });
       await join.catch((error: unknown) => {
         // The link's password is out of date (or mistyped): forget it and ask for the real one.
@@ -103,7 +103,7 @@ function RouteComponent() {
           {workspace.archived ? (
             <Card.Content>
               <p className="text-muted text-center text-sm">
-                This workspace is archived, so it isn&apos;t taking new members.
+                This workspace is archived. It does not accept new members.
               </p>
             </Card.Content>
           ) : (

@@ -23,7 +23,7 @@ Both work well for hunting. The choice is mostly about what your team is used to
 
 ## Connect Google Drive <OwnerOnly />
 
-You can do this on the **Set up your workspace** page right after creating the workspace, or any time in <UiPath path="Settings > Administration" />. Under **Puzzle spreadsheets**, choose **Google Sheets** instead of **Built-in sheets**, and three steps appear below.
+You can do this on the **Set up your workspace** page right after creating the workspace, or any time in <UiPath path="Settings > Administration" />. Under **Puzzle sheets**, choose **Google Sheets** instead of **Built-in sheets**, and three steps appear below.
 
 <Steps>
 
@@ -54,7 +54,7 @@ The template is optional. Without one, each puzzle gets a blank Google Sheet. Wi
 
 Once Drive is connected, every new puzzle and meta gets a copy of your template, or a blank Google Sheet if you have no template.
 
-The file is named after the puzzle and saved in your folder. The puzzle page then shows the Google file where the built-in sheet would be. If Google is slow to load, use **Retry**, or **Open in a new tab** to work on it directly in Google. The **Open spreadsheet in a new tab** icon in the puzzle's info panel does the same any time.
+The file is named after the puzzle and saved in your folder. The puzzle page then shows the Google file where the built-in sheet would be. If Google is slow to load, use **Retry**, or **Open in a new tab** to work on it directly in Google. The **Open in Google Sheets** icon in the puzzle's info panel does the same any time.
 
 <Callout type="note">
   Puzzles only get a Google file if Drive is connected when they're added. Puzzles added earlier
@@ -75,7 +75,7 @@ WOW shares the Drive folder with each member, so the sheets inside open for them
 Sharing again with someone who already has access does nothing, so it's always safe to click.
 
 <Callout type="note">
-  Members who aren't owners see the **Puzzle spreadsheets** card in{" "}
+  Members who aren't owners see the **Puzzle sheets** card in{" "}
   <UiPath path="Settings > Administration" />, with its steps and the folder and template names, but
   the buttons are disabled for them and **Share with everyone** is hidden.
 </Callout>
@@ -87,7 +87,7 @@ To change the connection:
 - **Reconnect** with a different Google account, or with the same one if WOW's access expired. New puzzles' files then go through that account.
 - **Reselect Folder** to send new puzzles' files to a different folder.
 
-- **Built-in sheets**, under **Puzzle spreadsheets**, gives new puzzles the built-in spreadsheet. It doesn't disconnect Drive, so puzzles that already have a Google Sheet keep working, and choosing **Google Sheets** again picks up where you left off.
+- **Built-in sheets**, under **Puzzle sheets**, gives new puzzles the built-in spreadsheet. It doesn't disconnect Drive, so puzzles that already have a Google Sheet keep working, and choosing **Google Sheets** again picks up where you left off.
 
 Puzzles that already have a Google file keep it whatever you change. Their files stay wherever they were created.
 
@@ -101,7 +101,7 @@ This usually means they're signed in to Google in their browser with a different
 
 <Steps>
 
-1. In the puzzle's info panel, click **Open spreadsheet in a new tab**.
+1. In the puzzle's info panel, click **Open in Google Sheets**.
 2. In the Google tab, click the avatar at the top right and switch to the account that matches their WOW email.
 3. Come back to WOW and reload the puzzle.
 
@@ -119,7 +119,7 @@ The Google connection needs renewing. An owner should click **Reconnect** on the
 
 ### New puzzles aren't getting Google Sheets
 
-Check the **Puzzle spreadsheets** card in <UiPath path="Settings > Administration" />. If the first step isn't marked as connected, the connection has lapsed: click **Reconnect**.
+Check the **Puzzle sheets** card in <UiPath path="Settings > Administration" />. If the first step isn't marked as connected, the connection has lapsed: click **Reconnect**.
 
 More fixes are on the [Troubleshooting](/docs/help/troubleshooting) page.
 

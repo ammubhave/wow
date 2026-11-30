@@ -100,9 +100,7 @@ function useFileUpload(options: UploadOptions) {
 
   const uploadFile = async (file: File): Promise<string | null> => {
     if (file.size > options.maxSize) {
-      const error = new Error(
-        `File size exceeds maximum allowed (${options.maxSize / 1024 / 1024}MB)`
-      );
+      const error = new Error(`The file is larger than ${options.maxSize / 1024 / 1024} MB.`);
       options.onError?.(error);
       return null;
     }
@@ -136,7 +134,7 @@ function useFileUpload(options: UploadOptions) {
         abortController.signal
       );
 
-      if (!url) throw new Error("Upload failed: No URL returned");
+      if (!url) throw new Error("The server did not return a URL.");
 
       if (!abortController.signal.aborted) {
         setFileItems(prev =>
@@ -154,7 +152,7 @@ function useFileUpload(options: UploadOptions) {
         setFileItems(prev =>
           prev.map(item => (item.id === fileId ? {...item, status: "error", progress: 0} : item))
         );
-        options.onError?.(error instanceof Error ? error : new Error("Upload failed"));
+        options.onError?.(error instanceof Error ? error : new Error("Try again."));
       }
       return null;
     } finally {
@@ -164,13 +162,13 @@ function useFileUpload(options: UploadOptions) {
 
   const uploadFiles = async (files: File[]): Promise<string[]> => {
     if (!files || files.length === 0) {
-      options.onError?.(new Error("No files to upload"));
+      options.onError?.(new Error("There are no files to upload."));
       return [];
     }
 
     if (options.limit && files.length > options.limit) {
       options.onError?.(
-        new Error(`Maximum ${options.limit} file${options.limit === 1 ? "" : "s"} allowed`)
+        new Error(`Upload a maximum of ${options.limit} file${options.limit === 1 ? "" : "s"}.`)
       );
       return [];
     }
@@ -405,7 +403,7 @@ const DropZoneContent: React.FC<{maxSize: number; limit: number}> = ({maxSize}) 
       <span className="tiptap-image-upload-text">
         <em>Click to upload</em> or drag and drop
       </span>
-      <span className="tiptap-image-upload-subtext">Maximum {maxSize / 1024 / 1024}MB.</span>
+      <span className="tiptap-image-upload-subtext">Maximum {maxSize / 1024 / 1024} MB.</span>
     </div>
   </>
 );
@@ -460,7 +458,7 @@ export const ImageUploadNode: React.FC<NodeViewProps> = props => {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) {
-      extension.options.onError?.(new Error("No file selected"));
+      extension.options.onError?.(new Error("Select a file."));
       return;
     }
     void handleUpload(Array.from(files));

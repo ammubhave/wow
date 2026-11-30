@@ -47,12 +47,12 @@ class SheetErrorBoundary extends Component<
     if (this.state.failed) {
       return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <p className="text-muted text-sm">The spreadsheet ran into a problem.</p>
+          <p className="text-muted text-sm">Could not show the sheet.</p>
           <Button
             size="sm"
             variant="secondary"
             onPress={() => this.setState(s => ({failed: false, attempt: s.attempt + 1}))}>
-            Reload the sheet
+            Reload sheet
           </Button>
         </div>
       );
@@ -70,7 +70,7 @@ class SheetErrorBoundary extends Component<
 export function PuzzleSheet({puzzleId}: {puzzleId: string}) {
   return (
     <SheetErrorBoundary>
-      <Suspense fallback={<SheetSkeleton label="Loading spreadsheet" />}>
+      <Suspense fallback={<SheetSkeleton label="Loading sheet" />}>
         <SheetCanvas puzzleId={puzzleId} />
       </Suspense>
     </SheetErrorBoundary>

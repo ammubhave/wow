@@ -96,7 +96,7 @@ export async function storeImage(
   }
 ) {
   if (archived) {
-    return new Response(`${ARCHIVED_MESSAGE_START}, so it's read-only.`, {status: 403});
+    return new Response(`${ARCHIVED_MESSAGE_START}. It is read-only.`, {status: 403});
   }
   const contentType = (request.headers.get("content-type") ?? "")
     .split(";")[0]!

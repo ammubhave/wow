@@ -69,7 +69,7 @@ function RouteComponent() {
             <AddNewExchangePuzzleDialog huntId={huntId}>
               <Button size="sm">
                 <PlusIcon />
-                Create Puzzle
+                Add puzzle
               </Button>
             </AddNewExchangePuzzleDialog>
           </div>
@@ -118,7 +118,7 @@ function RouteComponent() {
       )}
 
       <p className="text-muted text-sm">
-        Solving with friends? Use the shared{" "}
+        To solve with friends, use the shared{" "}
         <a
           href="https://www.wafflehaus.io/wpe"
           target="_blank"
@@ -126,8 +126,7 @@ function RouteComponent() {
           className="text-foreground underline underline-offset-4">
           WPE workspace
         </a>{" "}
-        (password <Code>sumhint</Code>), and react to the puzzle's Discord message once you've
-        solved it.
+        (password <Code>sumhint</Code>). When you solve the puzzle, react to its message on Discord.
       </p>
 
       {(newer || older) && (

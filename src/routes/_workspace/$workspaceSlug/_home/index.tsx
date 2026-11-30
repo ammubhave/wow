@@ -86,6 +86,7 @@ import {
   getBgColorClassNamesForPuzzleStatus,
   getPuzzleStatusGroups,
   getPuzzleStatusOptions,
+  StatusDot,
 } from "@/lib/puzzleStatuses";
 import {setFavoritesMutationOptions, workspaceMutations} from "@/lib/workspace-mutations";
 import {WorkspaceRoomState} from "@/server/do/workspace";
@@ -492,6 +493,35 @@ function useToggleFavorite(workspaceSlug: string) {
 }
 
 /** True while this row's optimistic create hasn't been confirmed (it can't be edited yet). */
+/**
+ * On a row you just added (it mounts while it's still being created): the board scrolls it into
+ * view, and once it's saved it glows a moment, so you see where it landed. Teammates' new rows
+ * have TeammateChangeFlash instead.
+ */
+function JustAdded({isBeingCreated}: {isBeingCreated: boolean}) {
+  const [wasMine] = useState(isBeingCreated);
+  const [saved, setSaved] = useState(false);
+  if (wasMine && !isBeingCreated && !saved) setSaved(true);
+  const marker = useRef<HTMLSpanElement>(null);
+  // Once, as the row appears.
+  useEffect(() => {
+    if (!wasMine) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    marker.current?.scrollIntoView({block: "nearest", behavior: reduced ? "auto" : "smooth"});
+  }, [wasMine]);
+  if (!wasMine) return null;
+  return (
+    <span
+      ref={marker}
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-0",
+        saved && "animate-just-added bg-success/20 motion-reduce:hidden"
+      )}
+    />
+  );
+}
+
 function useIsBeingCreated(
   id: string,
   mutationKey: readonly unknown[] = orpc.puzzles.create.mutationKey()
@@ -558,7 +588,7 @@ function AnswerInput({
       aria-label={`Answer for ${puzzleName}`}
       className={ANSWER_INPUT_CLASS}
       placeholder={isMulti ? `${found}/${count} answers` : undefined}
-      title={isMulti ? `${found} of ${count} answers; separate them with ;` : undefined}
+      title={isMulti ? `${found} of ${count} answers. Separate the answers with ";".` : undefined}
       value={draft ?? decrypting ?? shown}
       onFocus={() => {
         if (isMulti) setDraft(splitAnswers(value).join("; "));
@@ -778,6 +808,7 @@ function PuzzleStatusSelect({
                         key={option.value ?? NONE_KEY}
                         id={option.value ?? NONE_KEY}
                         textValue={option.label}>
+                        <StatusDot status={option.value} />
                         {option.label}
                         <ListBox.ItemIndicator />
                       </ListBox.Item>
@@ -1569,8 +1600,9 @@ function BlackboardPage() {
               <div className="contents">
                 {isArranging && (
                   <p className="bg-accent-soft text-accent-soft-foreground px-3 py-2 text-xs">
-                    Drag rows by their handles to reorder them. Drop a puzzle on a meta to make it a
-                    feeder, or on a round to move it there. Filters are paused while arranging.
+                    Drag a row by its handle to move it. Drop a puzzle on a meta to make it a
+                    feeder. Drop it on a round to move it to that round. Filters are off while you
+                    arrange.
                   </p>
                 )}
                 <ReadOnlyContext value={isReadOnly}>
@@ -1613,7 +1645,7 @@ function BlackboardPage() {
                                 <Table.ScrollContainer className="h-full overflow-visible">
                                   <Table.Content
                                     ref={boardScrollRef}
-                                    aria-label="Blackboard"
+                                    aria-label="Board"
                                     className="h-full overflow-auto text-xs"
                                     treeColumn="tree"
                                     expandedKeys={expandedKeys}
@@ -1737,7 +1769,8 @@ function BlackboardPage() {
                   </SearchContext>
                 </ReadOnlyContext>
                 {nothingMatches && (
-                  <EmptyState className="py-16">
+                  // In the middle of the space under the table.
+                  <EmptyState className="min-h-0 flex-1 justify-center py-16">
                     <EmptyState.Header>
                       <EmptyState.Media variant="icon">
                         <SearchXIcon />
@@ -1745,10 +1778,10 @@ function BlackboardPage() {
                       <EmptyState.Title>No puzzles match</EmptyState.Title>
                       <EmptyState.Description>
                         {query && filterCount > 0
-                          ? "Nothing matches your search with these filters on."
+                          ? "Your search and filters hide all puzzles."
                           : query
-                            ? `Nothing matches “${search.trim()}”.`
-                            : "Every puzzle is hidden by the filters."}
+                            ? `No puzzle matches “${search.trim()}”.`
+                            : "The filters hide all puzzles."}
                       </EmptyState.Description>
                     </EmptyState.Header>
                     <EmptyState.Content>
@@ -1768,8 +1801,9 @@ function BlackboardPage() {
                   </EmptyState>
                 )}
                 {workspace.rounds.length === 0 && (
-                  // A new workspace: say what goes here, with the first step one click away.
-                  <EmptyState className="py-16">
+                  // A new workspace: say what goes here, with the first step one click away. In the
+                  // middle of the board.
+                  <EmptyState className="min-h-0 flex-1 justify-center py-16">
                     <EmptyState.Header>
                       {/* Before the hunt starts, a countdown to it in place of the icon. */}
                       <HuntCountdown
@@ -1783,9 +1817,7 @@ function BlackboardPage() {
                       {/* How to start, unless nothing can be added. */}
                       {!isReadOnly && (
                         <EmptyState.Description>
-                          Puzzles are grouped by round, like on the hunt site. Add a round when it
-                          unlocks, then its puzzles with Add puzzle. Everyone sees them here as soon
-                          as they're added.
+                          Add a round when the hunt unlocks one. Then add its puzzles.
                         </EmptyState.Description>
                       )}
                     </EmptyState.Header>
@@ -1886,6 +1918,7 @@ const BlackboardRound = memo(function BlackboardRound({
         {() => (
           <div className="flex w-full min-w-0 items-center gap-2">
             <TeammateChangeFlash key={round.id} roundId={round.id} />
+            <JustAdded isBeingCreated={isBeingCreated} />
             {round.status === "solved" && <CheckIcon className="text-success size-3.5 shrink-0" />}
             <span
               key={shine}
@@ -2222,6 +2255,7 @@ const BlackboardMetaPuzzle = memo(function BlackboardMetaPuzzle({
         {state => (
           <>
             <TeammateChangeFlash key={metaPuzzle.id} puzzleId={metaPuzzle.id} />
+            <JustAdded isBeingCreated={isBeingCreated} />
             <NameIndent lines={lines.slice(1)} />
             {lines.length > 0 && (
               <span className="me-1 flex w-6 shrink-0 justify-center">{chevron(state)}</span>
@@ -2489,6 +2523,7 @@ const BlackboardPuzzle = memo(function BlackboardPuzzle({
       <Table.Cell className={TREE_CELL}>{lines[0] && <TreeLine {...lines[0]} />}</Table.Cell>
       <Table.Cell className={cn(CELL, "relative")} textValue={puzzle.name}>
         <TeammateChangeFlash key={puzzle.id} puzzleId={puzzle.id} />
+        <JustAdded isBeingCreated={isBeingCreated} />
         <NameIndent lines={lines.slice(1)} />
         <div className="flex min-w-0 items-center gap-2">
           <Link

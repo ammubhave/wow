@@ -26,12 +26,12 @@ export function DisconnectDiscordDialog({
           </IconTooltip>
           <AlertDialog.Header>
             <AlertDialog.Icon status="danger" />
-            <AlertDialog.Heading>Are you absolutely sure?</AlertDialog.Heading>
+            <AlertDialog.Heading>Disconnect Discord?</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             <p>
-              This action cannot be undone. This will disconnect Discord from this workspace and
-              delete all associated voice channels.
+              This disconnects Discord from the workspace and deletes all its voice channels. You
+              cannot undo this.
             </p>
           </AlertDialog.Body>
           <AlertDialog.Footer>
@@ -53,12 +53,12 @@ export function DisconnectDiscordDialog({
                   ),
                   {
                     loading: "Disconnecting Discord…",
-                    success: "Discord was disconnected.",
-                    error: "Couldn't disconnect Discord. Please try again.",
+                    success: "Discord disconnected.",
+                    error: "Could not disconnect Discord. Try again.",
                   }
                 );
               }}>
-              Delete
+              Disconnect
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>

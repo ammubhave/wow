@@ -56,7 +56,7 @@ export function registerSheetMenus(
     api.createMenu({
       id,
       title: "Highlight in my color",
-      tooltip: "Highlight in my color: shows teammates which cells you're working on",
+      tooltip: "Highlight in my color. Teammates see which cells you are working on.",
       icon: "PaintBucketDoubleIcon",
       action: () => {
         const userId = currentUserId();
@@ -82,18 +82,22 @@ export function registerSheetMenus(
         const rows = range.endRow - range.startRow + 1;
         const cols = range.endColumn - range.startColumn + 1;
         if (rows < 2 || cols < 2) {
-          toast.info("Select the cells for the grid first (e.g. 15 × 15).", {id: "crossword"});
+          toast.info("Select the cells for the grid first, for example 15 × 15.", {
+            id: "crossword",
+          });
           return;
         }
         if (rows > MAX_GRID_SIDE || cols > MAX_GRID_SIDE) {
-          toast.info(`A grid can be at most ${MAX_GRID_SIDE} × ${MAX_GRID_SIDE}.`, {
+          toast.info(`The maximum grid size is ${MAX_GRID_SIDE} × ${MAX_GRID_SIDE}.`, {
             id: "crossword",
           });
           return;
         }
         makeCrosswordGrid(api, current.sheet, range);
         track("sheet_crossword_created", {rows, cols});
-        toast.success("Crossword grid ready. Type # or . for a black square.", {id: "crossword"});
+        toast.success("The crossword grid is ready. Type # or . for a black square.", {
+          id: "crossword",
+        });
       },
     })
     .appendTo(CELL_MENU);

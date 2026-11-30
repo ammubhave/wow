@@ -172,7 +172,7 @@ export function PublicFooter() {
             <span className="font-semibold">Wafflehaüs Organized Workspaces</span>
           </Link>
           <p className="text-muted max-w-xs text-sm">
-            The shared workspace for puzzle hunt teams. Made by Team Wafflehaüs.
+            The workspace for puzzle hunt teams. Made by Team Wafflehaüs.
           </p>
           <a
             className={buttonVariants({variant: "secondary", size: "sm"})}

@@ -80,7 +80,7 @@ export function AddNewMetaPuzzleDialog({
                       variant="secondary"
                       label="Link"
                       type="url"
-                      description="Link to this puzzle on the hunt website."
+                      description="The meta page on the hunt site."
                     />
                   )}
                 />

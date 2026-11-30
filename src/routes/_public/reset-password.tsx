@@ -36,7 +36,7 @@ function RouteComponent() {
             setError(
               authErrorMessage(
                 context.error,
-                "Couldn't reset your password. The link may have expired."
+                "Could not reset your password. Request a new reset link."
               )
             );
           },
@@ -49,7 +49,6 @@ function RouteComponent() {
       <Card>
         <Card.Header>
           <Card.Title className="text-lg font-semibold">Set a new password</Card.Title>
-          <Card.Description>Choose a new password for your account.</Card.Description>
         </Card.Header>
         <Card.Content>
           <form.AppForm>

@@ -46,6 +46,7 @@ import {
   getBgColorClassNamesForPuzzleStatusNoHover,
   getPuzzleStatusGroups,
   getPuzzleStatusOptions,
+  StatusDot,
 } from "@/lib/puzzleStatuses";
 import {workspaceMutations} from "@/lib/workspace-mutations";
 
@@ -154,7 +155,8 @@ export function PuzzleInfoPanel({
                 className={buttonVariants({
                   variant: "secondary",
                   size: "sm",
-                  className: "shrink-0",
+                  // The arrow nudges out on hover: it opens a new tab (styles.css).
+                  className: "wow-external-nudge shrink-0",
                 })}
                 href={puzzle.link}
                 target="_blank"
@@ -166,7 +168,7 @@ export function PuzzleInfoPanel({
         {puzzle.googleSpreadsheetId && (
           <PanelLink
             href={`https://docs.google.com/spreadsheets/d/${puzzle.googleSpreadsheetId}/${isReadOnly ? "preview" : "edit"}`}
-            label="Open spreadsheet in a new tab"
+            label="Open in Google Sheets"
             icon={<TableIcon />}
           />
         )}
@@ -191,7 +193,7 @@ export function PuzzleInfoPanel({
                 onAction={() =>
                   void navigator.clipboard.writeText(shareUrl).then(
                     () => toast.success("Link copied"),
-                    () => toast.error("Couldn't copy. Copy the address from the address bar.")
+                    () => toast.error("Could not copy. Copy the URL from the address bar.")
                   )
                 }>
                 <LinkIcon />
@@ -321,6 +323,7 @@ export function PuzzleInfoPanel({
                           key={option.value ?? ""}
                           id={option.value ?? ""}
                           textValue={option.label}>
+                          <StatusDot status={option.value} />
                           {option.label}
                           <ListBox.ItemIndicator />
                         </ListBox.Item>
@@ -556,8 +559,8 @@ function PuzzleList({
             const copying = copyPuzzlesTable(puzzles);
             copying.then(markCopied, () => {});
             toast.promise(copying, {
-              success: `Copied a table of ${puzzles.length} ${puzzles.length === 1 ? "puzzle" : "puzzles"}: paste it into a sheet or doc`,
-              error: "Couldn't copy to the clipboard",
+              success: `Copied ${puzzles.length} ${puzzles.length === 1 ? "puzzle" : "puzzles"}. Paste into a sheet or doc.`,
+              error: "Could not copy. Try again.",
             });
             track("feeder_table_copied", {rows: puzzles.length});
           }}>

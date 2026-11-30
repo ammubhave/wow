@@ -44,10 +44,10 @@ function RouteComponent() {
   const mutation = useMutation(
     orpc.exchange.puzzles.update.mutationOptions({
       onSuccess: () => {
-        toast.success("Puzzle updated successfully");
+        toast.success("Puzzle saved.");
       },
       onError: e => {
-        toast.error("Failed to update puzzle: " + e.message);
+        toast.error("Could not save the puzzle. " + e.message);
       },
     })
   );
@@ -59,7 +59,7 @@ function RouteComponent() {
         void navigate({to: "/exchange/hunts/$huntId", params: {huntId: puzzle.hunts.id}});
       },
       onError: e => {
-        toast.error("Failed to delete puzzle: " + e.message);
+        toast.error("Could not delete the puzzle. " + e.message);
       },
     })
   );
@@ -111,7 +111,7 @@ function RouteComponent() {
     <div className="flex flex-1 flex-col gap-4">
       <ExchangeTopBar>
         <Breadcrumbs>
-          <Breadcrumbs.Item href="/exchange">Hunts</Breadcrumbs.Item>
+          <Breadcrumbs.Item href="/exchange">Puzzle Exchange</Breadcrumbs.Item>
           <Breadcrumbs.Item href={`/exchange/hunts/${puzzle.hunts.id}`}>
             {puzzle.hunts.name}
           </Breadcrumbs.Item>
@@ -126,7 +126,7 @@ function RouteComponent() {
           <div className="flex items-center gap-2">
             <div className="flex-1">
               <form.AppField name="title">
-                {field => <field.TextField aria-label="Title" placeholder="Enter puzzle title" />}
+                {field => <field.TextField aria-label="Title" placeholder="Puzzle title" />}
               </form.AppField>
             </div>
             <form.SubmitButton>Save</form.SubmitButton>
@@ -221,7 +221,7 @@ function RouteComponent() {
                                       field.pushValue({answer: "", message: ""});
                                     }}>
                                     <PlusIcon />
-                                    Add
+                                    Add partial
                                   </Button>
                                 </td>
                               </tr>
@@ -292,7 +292,7 @@ function RouteComponent() {
                                       field.pushValue({title: "", message: ""});
                                     }}>
                                     <PlusIcon />
-                                    Add
+                                    Add hint
                                   </Button>
                                 </td>
                               </tr>
@@ -360,7 +360,7 @@ function RouteComponent() {
               <AlertDialog.Heading>Delete “{puzzle.hunt_puzzles.title}”?</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
-              <p>The puzzle, its hints and its solution will be deleted. This can't be undone.</p>
+              <p>This deletes the puzzle, its hints and its solution. You cannot undo this.</p>
             </AlertDialog.Body>
             <AlertDialog.Footer>
               <Button slot="close" variant="tertiary">
@@ -397,7 +397,7 @@ function RouteComponent() {
               <AlertDialog.Heading>Leave without saving?</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
-              <p>Your changes to “{puzzle.hunt_puzzles.title}” haven't been saved.</p>
+              <p>Your changes to “{puzzle.hunt_puzzles.title}” are not saved.</p>
             </AlertDialog.Body>
             <AlertDialog.Footer>
               <Button variant="tertiary" onPress={() => blocker.reset?.()}>

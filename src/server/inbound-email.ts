@@ -44,11 +44,11 @@ export async function receiveEmail(message: ForwardableEmailMessage) {
     .where(sql`lower(${schema.organization.slug}) = ${slug}`)
     .get();
   if (!workspace) {
-    message.setReject("There's no WOW workspace with this address.");
+    message.setReject("No WOW workspace has this address.");
     return;
   }
   if (workspace.archivedAt) {
-    message.setReject("This WOW workspace is archived and no longer takes email.");
+    message.setReject("This WOW workspace is archived. It does not take email.");
     return;
   }
   if (message.rawSize > MAX_RAW_BYTES) {

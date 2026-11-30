@@ -63,7 +63,7 @@ export const auth = betterAuth({
         subject: "Reset your WOW password",
         intro: [`Someone asked to reset the password for ${user.email}.`],
         action: {label: "Reset password", url},
-        outro: ["If it wasn't you, you can ignore this email: your password stays the same."],
+        outro: ["If you did not ask for this, ignore this email. Your password does not change."],
       });
     },
   },
@@ -83,7 +83,7 @@ export const auth = betterAuth({
         intro: [`Confirm that ${user.email} is your email address for WOW.`],
         action: {label: "Verify email", url},
         outro: [
-          "If you didn't sign up for WOW (or change your email to this one), ignore this email.",
+          "If you did not sign up for WOW or change your email to this address, ignore this email.",
         ],
       });
     },
@@ -195,15 +195,15 @@ export const auth = betterAuth({
           to: email,
           subject: `${inviterName} invited you to ${team} on WOW`,
           intro: [
-            `${inviterName} invited you to join ${team}${event ? ` for ${event}` : ""} on WOW, the team's workspace for the hunt: the puzzles, sheets, chat and calls.`,
+            `${inviterName} invited you to join ${team}${event ? ` for ${event}` : ""} on WOW. WOW is the workspace where the team solves the hunt.`,
           ],
           action: {
             label: "Join the team",
             url: `${process.env.BETTER_AUTH_URL ?? "https://www.wafflehaus.io"}/workspaces/invite/${id}`,
           },
           outro: [
-            `Sign in (or sign up) with ${email} to accept. The invitation expires in ${INVITATION_DAYS} days.`,
-            "Not expecting this? You can ignore this email.",
+            `To accept, sign in or sign up with ${email}. The invitation expires in ${INVITATION_DAYS} days.`,
+            "If you did not expect this invitation, ignore this email.",
           ],
         });
       },
@@ -247,7 +247,7 @@ export const auth = betterAuth({
           for (const name of [org.name, fields.teamName, fields.eventName]) {
             if (typeof name === "string" && name.length > WORKSPACE_NAME_MAX) {
               throw new APIError("BAD_REQUEST", {
-                message: `Keep the team and event names under ${WORKSPACE_NAME_MAX} characters.`,
+                message: `Use fewer than ${WORKSPACE_NAME_MAX} characters for the team and event names.`,
               });
             }
           }

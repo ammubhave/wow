@@ -47,14 +47,12 @@ export function AssignUnassignedPuzzlesDialog({
             <Modal.Body>
               <form.Form>
                 {metas.length === 0 ? (
-                  <p className="text-muted text-sm">
-                    This round has no metas yet. Add a meta first, then assign these puzzles to it.
-                  </p>
+                  <p className="text-muted text-sm">This round has no metas. Add a meta first.</p>
                 ) : (
                   <form.AppField
                     name="parentPuzzleId"
                     children={field => (
-                      <field.SelectField variant="secondary" label="Make them all feed">
+                      <field.SelectField variant="secondary" label="Meta">
                         {metas.map(meta => (
                           <ListBox.Item key={meta.id} id={meta.id} textValue={meta.name}>
                             {meta.name}

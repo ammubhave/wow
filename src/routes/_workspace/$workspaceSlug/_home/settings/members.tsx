@@ -79,7 +79,7 @@ function RouteComponent() {
           setIsSteppingDown(false);
           toast.success(
             userId === me
-              ? "You're now a member."
+              ? "You are now a member."
               : role === "owner"
                 ? `${name} is now an owner.`
                 : `${name} is now a member.`
@@ -87,7 +87,7 @@ function RouteComponent() {
         },
         onError: error => {
           setIsSteppingDown(false);
-          toast.error(errorMessage(error, "Couldn't change the role. Please try again."));
+          toast.error(errorMessage(error, "Could not change the role. Try again."));
         },
       }
     );
@@ -117,8 +117,8 @@ function RouteComponent() {
         <Card.Header>
           <Card.Title>Members ({members.length})</Card.Title>
           <Card.Description>
-            Owners manage the workspace: its name, password, Google and Discord connections, and who
-            else is an owner. Everyone can edit puzzles, links and tags.
+            Owners manage the workspace settings, password, Google and Discord connections, and
+            owners. All members can edit puzzles, links and tags.
           </Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
@@ -199,7 +199,7 @@ function RouteComponent() {
           status="warning"
           isPending={updateRole.isPending}
           onConfirm={() => setRole(me, "", "member")}>
-          You won't be able to change the workspace's settings or members. Only another owner can
+          You cannot change the workspace settings or members after this. Only another owner can
           make you an owner again.
         </ConfirmDialog>
       )}
@@ -246,13 +246,13 @@ function LeaveWorkspaceCard({workspaceSlug}: {workspaceSlug: string}) {
               },
               onError: error => {
                 setIsConfirming(false);
-                toast.error(errorMessage(error, "Couldn't leave the workspace. Please try again."));
+                toast.error(errorMessage(error, "Could not leave the workspace. Try again."));
               },
             }
           )
         }>
-        You lose access to its board, puzzles and chat right away. Your answers and messages stay.
-        To come back, ask a teammate for the invitation link.
+        You lose access to its board, puzzles and chat immediately. Your answers and messages stay.
+        To return, get the invitation link from a member.
       </ConfirmDialog>
     </Card>
   );
@@ -290,9 +290,9 @@ function RemoveMemberButton({
           </AlertDialog.Header>
           <AlertDialog.Body>
             <p>
-              They lose access to this workspace (and its Google Drive folder, if connected) right
-              away. Their puzzles, answers and messages stay. They can join again with the workspace
-              password, so change it (Settings › Administration) if they shouldn't.
+              They lose access to this workspace and its Drive folder immediately. Their puzzles,
+              answers and messages stay. They can join again with the workspace password. To stop
+              this, change the password in Settings › Administration.
             </p>
           </AlertDialog.Body>
           <AlertDialog.Footer>
@@ -312,12 +312,12 @@ function RemoveMemberButton({
                       // if that fails.
                       toast.success(
                         result.drive === "removing"
-                          ? `${name} was removed from the workspace. Their access to its Google Drive folder is being removed.`
-                          : `${name} was removed from the workspace.`
+                          ? `Removed ${name} from the workspace. WOW is now removing their Drive access.`
+                          : `Removed ${name} from the workspace.`
                       );
                     },
                     onError: error =>
-                      toast.error(errorMessage(error, "Couldn't remove them. Please try again.")),
+                      toast.error(errorMessage(error, `Could not remove ${name}. Try again.`)),
                   }
                 )
               }>
@@ -373,7 +373,7 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
           setText([...failed.map(result => result.email), ...invalid].join("\n"));
         },
         onError: error =>
-          toast.error(errorMessage(error, "Couldn't send the invitations. Please try again.")),
+          toast.error(errorMessage(error, "Could not send the invitations. Try again.")),
       }
     );
 
@@ -382,8 +382,8 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
       <Card.Header>
         <Card.Title>Invite people</Card.Title>
         <Card.Description>
-          Each person gets an email with a link to join; it works when they sign in (or sign up)
-          with that address, and expires after 7 days. No password needed.
+          Each person gets an email with a join link. The link works only with that email address
+          and expires after 7 days. They do not need the password.
         </Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-4">
@@ -406,7 +406,7 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
         {pending.data && pending.data.length > 0 && (
           <section aria-label="Pending invitations" className="flex flex-col gap-2">
             <h3 className="text-muted text-xs font-medium tracking-wide uppercase">
-              Waiting to join ({pending.data.length})
+              Pending invitations ({pending.data.length})
             </h3>
             <ul className="flex flex-col">
               {pending.data.map(invitation => (
@@ -423,18 +423,16 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
                     size="sm"
                     variant="ghost"
                     isDisabled={resend.isPending}
-                    aria-label={`Resend the invitation to ${invitation.email}`}
+                    aria-label={`Resend invitation to ${invitation.email}`}
                     onPress={() =>
                       resend.mutate(
                         {workspaceSlug, invitationId: invitation.id},
                         {
-                          onSuccess: () => toast.success(`Sent again to ${invitation.email}.`),
+                          onSuccess: () =>
+                            toast.success(`Invitation sent again to ${invitation.email}.`),
                           onError: error =>
                             toast.error(
-                              errorMessage(
-                                error,
-                                "Couldn't resend the invitation. Please try again."
-                              )
+                              errorMessage(error, "Could not resend the invitation. Try again.")
                             ),
                         }
                       )
@@ -446,19 +444,16 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
                     size="sm"
                     variant="ghost"
                     isDisabled={cancel.isPending}
-                    label={`Cancel the invitation to ${invitation.email}`}
+                    label={`Cancel invitation to ${invitation.email}`}
                     onPress={() =>
                       cancel.mutate(
                         {workspaceSlug, invitationId: invitation.id},
                         {
                           onSuccess: () =>
-                            toast.success(`The invitation to ${invitation.email} was cancelled.`),
+                            toast.success(`Invitation to ${invitation.email} cancelled.`),
                           onError: error =>
                             toast.error(
-                              errorMessage(
-                                error,
-                                "Couldn't cancel the invitation. Please try again."
-                              )
+                              errorMessage(error, "Could not cancel the invitation. Try again.")
                             ),
                         }
                       )
@@ -483,7 +478,7 @@ const copy = (text: string, what: string) =>
       return true;
     },
     () => {
-      toast.error("Couldn't copy. Select it and copy it yourself.");
+      toast.error("Could not copy. Select the text and copy it.");
       return false;
     }
   );
@@ -516,8 +511,8 @@ function ShareLinkAndPassword({
         <h3 className="text-muted text-xs font-medium tracking-wide uppercase">{heading}</h3>
       )}
       <p className="text-muted text-sm">
-        For a group chat. The link with the password joins in one click; anyone who has it can join,
-        with whatever account they sign in with, so share it only with your team.
+        Share these in your team chat. The link with password joins in one click. Anyone who has it
+        can join, so share it only with your team.
       </p>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
         <dt className="text-muted text-xs">Link</dt>
@@ -548,7 +543,7 @@ function ShareLinkAndPassword({
           size="sm"
           variant="secondary"
           onPress={() =>
-            void copy(oneClickLink, "Link with the password").then(ok => ok && markBothCopied())
+            void copy(oneClickLink, "Link with password").then(ok => ok && markBothCopied())
           }>
           <CopiedIcon copied={bothCopied} icon={<LinkIcon />} />
           Copy link with password

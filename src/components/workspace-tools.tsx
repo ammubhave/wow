@@ -93,7 +93,7 @@ function useSetTools(workspaceSlug: string) {
   return (tools: {sheetsTool?: "builtin" | "google"; voiceTool?: "builtin" | "discord"}) =>
     mutation.mutate(
       {workspaceSlug, ...tools},
-      {onError: () => toast.error("Couldn't save that. Please try again.")}
+      {onError: () => toast.error("Could not save. Try again.")}
     );
 }
 
@@ -103,19 +103,19 @@ export function SpreadsheetChoice({workspaceSlug, redirectUrl, isDisabled = fals
   const setTools = useSetTools(workspaceSlug);
   return (
     <ToolChoice
-      title="Puzzle spreadsheets"
-      help={<HelpLink slug="google-drive">Which should we use?</HelpLink>}
+      title="Puzzle sheets"
+      help={<HelpLink slug="google-drive">Compare the options</HelpLink>}
       options={[
         {
           value: "builtin",
           title: "Built-in sheets",
-          description: "A spreadsheet in WOW for every puzzle. Nothing to set up.",
+          description: "A WOW sheet for each puzzle. No setup is necessary.",
           icon: <SheetIcon />,
         },
         {
           value: "google",
           title: "Google Sheets",
-          description: "A Google Sheet in your team's Drive for every puzzle.",
+          description: "A Google Sheet in your team's Drive for each puzzle.",
           icon: <FileSpreadsheetIcon />,
         },
       ]}
@@ -138,18 +138,18 @@ export function VoiceChoice({workspaceSlug, redirectUrl, isDisabled = false}: Pr
   return (
     <ToolChoice
       title="Voice calls"
-      help={<HelpLink slug="discord">Which should we use?</HelpLink>}
+      help={<HelpLink slug="discord">Compare the options</HelpLink>}
       options={[
         {
           value: "builtin",
           title: "WOW calls",
-          description: "Voice calls on every puzzle page. Nothing to set up.",
+          description: "A voice call on each puzzle page. No setup is necessary.",
           icon: <HeadphonesIcon />,
         },
         {
           value: "discord",
           title: "Discord",
-          description: "A voice channel on your Discord server for every puzzle.",
+          description: "A voice channel on your Discord server for each puzzle.",
           icon: <DiscordIcon />,
         },
       ]}
