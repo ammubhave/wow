@@ -68,13 +68,14 @@ import {MovePuzzleDialog} from "@/components/move-puzzle-dialog";
 import {BoardSkeleton} from "@/components/page-skeletons";
 import {PuzzleName} from "@/components/page-transition";
 import {SolveSpark} from "@/components/solve-spark";
-import {TeammateChangeFlash} from "@/components/teammate-change-flash";
+import {BoardOpenedAtContext, TeammateChangeFlash} from "@/components/teammate-change-flash";
 import {UserPresenceAvatars} from "@/components/user-hover-card";
 import {usePresences} from "@/features/presences/presences";
 import {VoiceRoomBadge} from "@/features/voice/voice-ui";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {formatAnswers, parseTypedAnswers, solvedByAnswer, splitAnswers} from "@/lib/answers";
+import {useMountedAt} from "@/lib/arrivals";
 import {isWithin as feedsInto} from "@/lib/board-order";
 import {orpc} from "@/lib/orpc";
 import {
@@ -1041,6 +1042,8 @@ function BlackboardPage() {
   // re-render whenever the page did, e.g. when collapsing a round.
   const favoriteSet = useMemo(() => new Set(toStringArray(favoritesData)), [favoritesData]);
   // From the unfiltered rounds, so "Hide solved" doesn't change a round's progress.
+  // Teammates' changes after this flash on their rows (TeammateChangeFlash).
+  const boardOpenedAt = useMountedAt();
   const roundProgress = useMemo(
     () =>
       new Map(
@@ -1476,155 +1479,159 @@ function BlackboardPage() {
                   </p>
                 )}
                 <ReadOnlyContext value={isReadOnly}>
-                  <RoundProgressContext value={roundProgress}>
-                    <ArrangingContext value={isArranging}>
-                      {/* Virtualized: only the rows in view are rendered, so an update (yours or a
+                  <BoardOpenedAtContext value={boardOpenedAt}>
+                    <RoundProgressContext value={roundProgress}>
+                      <ArrangingContext value={isArranging}>
+                        {/* Virtualized: only the rows in view are rendered, so an update (yours or a
                           teammate's) doesn't redraw the whole board. Scrolling reuses a row's elements
                           for another puzzle, so anything in a row that keeps state or animates a
                           change (answer draft, status spark, progress) is keyed by its puzzle or
                           round, to start fresh instead of carrying over or animating. The table is its own scroll box,
                           so it needs a definite height. */}
-                      <div
-                        ref={boardBoxRef}
-                        className={cn(
-                          "relative",
-                          workspace.rounds.length === 0
-                            ? "h-10 shrink-0"
-                            : nothingMatches
-                              ? "max-h-1/2 shrink-0"
-                              : "min-h-0 flex-1"
-                        )}
-                        style={
-                          nothingMatches
-                            ? {height: HEADING_HEIGHT + boardRounds.length * ROW_HEIGHT}
-                            : undefined
-                        }>
-                        <Virtualizer
-                          layout={boardLayout}
-                          layoutOptions={{rowHeight: ROW_HEIGHT, headingHeight: HEADING_HEIGHT}}>
-                          <Table
-                            data-tour="board"
-                            data-narrow={isNarrow || undefined}
-                            variant="secondary"
-                            className="absolute inset-0 grid-rows-[minmax(0,1fr)] overflow-visible">
-                            <Table.ScrollContainer className="h-full overflow-visible">
-                              <Table.Content
-                                ref={boardScrollRef}
-                                aria-label="Blackboard"
-                                className="h-full overflow-auto text-xs"
-                                treeColumn="tree"
-                                expandedKeys={expandedKeys}
-                                onExpandedChange={onExpandedChange}
-                                // Always passed (React Aria can't add or drop them later); off outside Arrange.
-                                dragAndDropHooks={dragAndDropHooks}>
-                                <Table.Header className="bg-background">
-                                  <Table.Column
-                                    {...columnWidth(isPhone ? 0 : 32)}
-                                    className={cn("h-full p-0", DESKTOP_ONLY)}
-                                    aria-label="Hunt link">
-                                    <span className="sr-only">Hunt link</span>
-                                  </Table.Column>
-                                  <Table.Column
-                                    id="tree"
-                                    {...columnWidth(28)}
-                                    className="h-full p-0"
-                                    aria-label="Expand">
-                                    <span className="sr-only">Expand</span>
-                                  </Table.Column>
-                                  <Table.Column
-                                    id="name"
-                                    isRowHeader
-                                    width={isPhone ? "1fr" : "2fr"}
-                                    minWidth={isPhone ? 0 : 140}
-                                    className={COLUMN}>
-                                    Name
-                                  </Table.Column>
-                                  <Table.Column
-                                    width={isPhone ? 0 : "1fr"}
-                                    minWidth={isPhone ? 0 : 100}
-                                    maxWidth={isPhone ? 0 : 200}
-                                    className={cn(COLUMN, PHONE_COLLAPSED)}>
-                                    <span>Answer</span>
-                                  </Table.Column>
-                                  <Table.Column {...columnWidth(112)} className={COLUMN}>
-                                    Status
-                                  </Table.Column>
-                                  <Table.Column
-                                    {...columnWidth(isPhone ? 0 : 44)}
-                                    className={cn(COLUMN, DESKTOP_ONLY)}
-                                    aria-label="Importance">
-                                    <SignalIcon className="size-4" aria-hidden />
-                                  </Table.Column>
-                                  <Table.Column
-                                    width={isPhone ? 0 : "1fr"}
-                                    minWidth={isPhone ? 0 : 72}
-                                    className={cn(COLUMN, DESKTOP_ONLY)}>
-                                    Tags
-                                  </Table.Column>
-                                  <Table.Column
-                                    data-tour="working-on"
-                                    {...columnWidth(isPhone || isNarrow ? 0 : 112)}
-                                    className={cn(COLUMN, DESKTOP_ONLY, NARROW_HIDDEN)}>
-                                    Working on this
-                                  </Table.Column>
-                                  <Table.Column
-                                    {...columnWidth(isPhone ? PHONE_ACTIONS_WIDTH : ACTIONS_WIDTH)}
-                                    className={COLUMN}
-                                    aria-label="Actions">
-                                    <div className="ml-auto flex items-center justify-end">
-                                      {!isReadOnly && (
-                                        <Tooltip delay={300}>
-                                          <Button
-                                            data-tour="add-round"
-                                            variant="ghost"
-                                            isIconOnly
-                                            aria-label="Add a round"
-                                            onPress={() => openDialog({kind: "add-round"})}>
-                                            <PlusIcon />
-                                          </Button>
-                                          <Tooltip.Content>Add a round</Tooltip.Content>
-                                        </Tooltip>
+                        <div
+                          ref={boardBoxRef}
+                          className={cn(
+                            "relative",
+                            workspace.rounds.length === 0
+                              ? "h-10 shrink-0"
+                              : nothingMatches
+                                ? "max-h-1/2 shrink-0"
+                                : "min-h-0 flex-1"
+                          )}
+                          style={
+                            nothingMatches
+                              ? {height: HEADING_HEIGHT + boardRounds.length * ROW_HEIGHT}
+                              : undefined
+                          }>
+                          <Virtualizer
+                            layout={boardLayout}
+                            layoutOptions={{rowHeight: ROW_HEIGHT, headingHeight: HEADING_HEIGHT}}>
+                            <Table
+                              data-tour="board"
+                              data-narrow={isNarrow || undefined}
+                              variant="secondary"
+                              className="absolute inset-0 grid-rows-[minmax(0,1fr)] overflow-visible">
+                              <Table.ScrollContainer className="h-full overflow-visible">
+                                <Table.Content
+                                  ref={boardScrollRef}
+                                  aria-label="Blackboard"
+                                  className="h-full overflow-auto text-xs"
+                                  treeColumn="tree"
+                                  expandedKeys={expandedKeys}
+                                  onExpandedChange={onExpandedChange}
+                                  // Always passed (React Aria can't add or drop them later); off outside Arrange.
+                                  dragAndDropHooks={dragAndDropHooks}>
+                                  <Table.Header className="bg-background">
+                                    <Table.Column
+                                      {...columnWidth(isPhone ? 0 : 32)}
+                                      className={cn("h-full p-0", DESKTOP_ONLY)}
+                                      aria-label="Hunt link">
+                                      <span className="sr-only">Hunt link</span>
+                                    </Table.Column>
+                                    <Table.Column
+                                      id="tree"
+                                      {...columnWidth(28)}
+                                      className="h-full p-0"
+                                      aria-label="Expand">
+                                      <span className="sr-only">Expand</span>
+                                    </Table.Column>
+                                    <Table.Column
+                                      id="name"
+                                      isRowHeader
+                                      width={isPhone ? "1fr" : "2fr"}
+                                      minWidth={isPhone ? 0 : 140}
+                                      className={COLUMN}>
+                                      Name
+                                    </Table.Column>
+                                    <Table.Column
+                                      width={isPhone ? 0 : "1fr"}
+                                      minWidth={isPhone ? 0 : 100}
+                                      maxWidth={isPhone ? 0 : 200}
+                                      className={cn(COLUMN, PHONE_COLLAPSED)}>
+                                      <span>Answer</span>
+                                    </Table.Column>
+                                    <Table.Column {...columnWidth(112)} className={COLUMN}>
+                                      Status
+                                    </Table.Column>
+                                    <Table.Column
+                                      {...columnWidth(isPhone ? 0 : 44)}
+                                      className={cn(COLUMN, DESKTOP_ONLY)}
+                                      aria-label="Importance">
+                                      <SignalIcon className="size-4" aria-hidden />
+                                    </Table.Column>
+                                    <Table.Column
+                                      width={isPhone ? 0 : "1fr"}
+                                      minWidth={isPhone ? 0 : 72}
+                                      className={cn(COLUMN, DESKTOP_ONLY)}>
+                                      Tags
+                                    </Table.Column>
+                                    <Table.Column
+                                      data-tour="working-on"
+                                      {...columnWidth(isPhone || isNarrow ? 0 : 112)}
+                                      className={cn(COLUMN, DESKTOP_ONLY, NARROW_HIDDEN)}>
+                                      Working on this
+                                    </Table.Column>
+                                    <Table.Column
+                                      {...columnWidth(
+                                        isPhone ? PHONE_ACTIONS_WIDTH : ACTIONS_WIDTH
                                       )}
-                                      {/* Holds the ⋯ menus' place so this + lines up with the rows' + buttons (phones have none). */}
-                                      {!isReadOnly && (
-                                        <span
-                                          aria-hidden
-                                          className={cn(
-                                            buttonVariants({variant: "ghost", isIconOnly: true}),
-                                            "invisible max-md:hidden"
-                                          )}
-                                        />
-                                      )}
-                                    </div>
-                                  </Table.Column>
-                                </Table.Header>
-                                <Table.Body
-                                  items={boardRounds}
-                                  // Only what the rows are rendered from: a change here re-renders every
-                                  // row and cell. Round progress comes by context (only round rows read
-                                  // it) and expansion through React Aria, so neither is listed.
-                                  dependencies={[
-                                    workspace.tags,
-                                    favoriteSet,
-                                    isArranging,
-                                    isReadOnly,
-                                  ]}>
-                                  {round => (
-                                    <BlackboardRound
-                                      workspaceSlug={workspaceSlug}
-                                      round={round}
-                                      tags={workspace.tags}
-                                      favoritePuzzleIds={favoriteSet}
-                                    />
-                                  )}
-                                </Table.Body>
-                              </Table.Content>
-                            </Table.ScrollContainer>
-                          </Table>
-                        </Virtualizer>
-                      </div>
-                    </ArrangingContext>
-                  </RoundProgressContext>
+                                      className={COLUMN}
+                                      aria-label="Actions">
+                                      <div className="ml-auto flex items-center justify-end">
+                                        {!isReadOnly && (
+                                          <Tooltip delay={300}>
+                                            <Button
+                                              data-tour="add-round"
+                                              variant="ghost"
+                                              isIconOnly
+                                              aria-label="Add a round"
+                                              onPress={() => openDialog({kind: "add-round"})}>
+                                              <PlusIcon />
+                                            </Button>
+                                            <Tooltip.Content>Add a round</Tooltip.Content>
+                                          </Tooltip>
+                                        )}
+                                        {/* Holds the ⋯ menus' place so this + lines up with the rows' + buttons (phones have none). */}
+                                        {!isReadOnly && (
+                                          <span
+                                            aria-hidden
+                                            className={cn(
+                                              buttonVariants({variant: "ghost", isIconOnly: true}),
+                                              "invisible max-md:hidden"
+                                            )}
+                                          />
+                                        )}
+                                      </div>
+                                    </Table.Column>
+                                  </Table.Header>
+                                  <Table.Body
+                                    items={boardRounds}
+                                    // Only what the rows are rendered from: a change here re-renders every
+                                    // row and cell. Round progress comes by context (only round rows read
+                                    // it) and expansion through React Aria, so neither is listed.
+                                    dependencies={[
+                                      workspace.tags,
+                                      favoriteSet,
+                                      isArranging,
+                                      isReadOnly,
+                                    ]}>
+                                    {round => (
+                                      <BlackboardRound
+                                        workspaceSlug={workspaceSlug}
+                                        round={round}
+                                        tags={workspace.tags}
+                                        favoritePuzzleIds={favoriteSet}
+                                      />
+                                    )}
+                                  </Table.Body>
+                                </Table.Content>
+                              </Table.ScrollContainer>
+                            </Table>
+                          </Virtualizer>
+                        </div>
+                      </ArrangingContext>
+                    </RoundProgressContext>
+                  </BoardOpenedAtContext>
                 </ReadOnlyContext>
                 {nothingMatches && (
                   <EmptyState className="py-16">
@@ -1772,9 +1779,10 @@ const BlackboardRound = memo(function BlackboardRound({
         )}
       </Table.Cell>
       {/* Over the Answer column too. */}
-      <Table.Cell colSpan={2} className={CELL} textValue={round.name}>
+      <Table.Cell colSpan={2} className={cn(CELL, "relative")} textValue={round.name}>
         {() => (
           <div className="flex w-full min-w-0 items-center gap-2">
+            <TeammateChangeFlash key={round.id} roundId={round.id} />
             {round.status === "solved" && <CheckIcon className="text-success size-3.5 shrink-0" />}
             <span
               key={shine}

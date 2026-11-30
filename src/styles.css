@@ -216,6 +216,40 @@
   }
 }
 
+/* The header's bell when a notification arrives: it swings on its hook a few times, harder for an
+   announcement. */
+@theme {
+  --animate-bell-ring: bell-ring 0.8s ease-in-out;
+  --animate-bell-ring-strong: bell-ring 0.8s ease-in-out 2;
+}
+@keyframes bell-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(16deg);
+  }
+  30% {
+    transform: rotate(-14deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  60% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-bell-ring,
+  .animate-bell-ring-strong {
+    animation: none;
+  }
+}
+
 /* A teammate just changed a board row: a brief glow, and their name popping up then fading. */
 @theme {
   --animate-teammate-glow: teammate-glow 1.6s ease-out forwards;
@@ -330,6 +364,29 @@ html:has(:is(.wow-sheet, .wow-whiteboard)) {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
+  }
+}
+
+/* Changing theme (theme-provider.tsx): the whole page takes part, and the new theme spreads in a
+   circle from where it was chosen. (Only for this; page changes leave the document out.) */
+:root[data-theme-transition] {
+  view-transition-name: root;
+}
+:root[data-theme-transition]::view-transition-old(root) {
+  animation: none;
+}
+:root[data-theme-transition]::view-transition-new(root) {
+  animation: theme-reveal 550ms ease-in-out;
+}
+:root[data-theme-transition]::view-transition-group(root) {
+  animation-duration: 550ms;
+}
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--theme-x) var(--theme-y));
+  }
+  to {
+    clip-path: circle(var(--theme-r) at var(--theme-x) var(--theme-y));
   }
 }
 

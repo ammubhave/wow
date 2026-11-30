@@ -1,30 +1,46 @@
 import {Avatar} from "@heroui/react";
 import {useQuery} from "@tanstack/react-query";
 import {useParams} from "@tanstack/react-router";
+import {createContext, use} from "react";
 
 import {userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {useMountedAt} from "@/lib/arrivals";
 import {authClient} from "@/lib/auth-client";
 import {workspaceQueryOptions} from "@/lib/workspace-mutations";
 
-const CHANGES = new Set(["updateStatus", "updateAnswer", "updateImportance"]);
+/**
+ * When the board opened. A new row mounts after its puzzle was added, so changes are compared with
+ * this rather than with the row's own mount.
+ */
+export const BoardOpenedAtContext = createContext<number | null>(null);
+
+/** Older changes don't flash, so a row scrolled back into view doesn't replay one. */
+const RECENT_MS = 10_000;
+
+const CHANGES = new Set(["create", "updateStatus", "updateAnswer", "updateImportance"]);
 
 /**
- * On a board row: when a teammate changes the puzzle (status, answer, importance), the cell
- * glows briefly and their avatar pops up beside the name, so the board feels alive. Reads just
- * this puzzle's latest change from the workspace cache, so a row re-renders only for its own.
+ * On a board row: when a teammate adds or changes the puzzle (status, answer, importance) or adds
+ * the round, the cell glows briefly and their avatar pops up beside the name, so the board feels
+ * alive. Reads just this row's latest change from the workspace cache, so a row re-renders only for
+ * its own.
  */
-export function TeammateChangeFlash({puzzleId}: {puzzleId: string}) {
+export function TeammateChangeFlash(target: {puzzleId: string} | {roundId: string}) {
   const {workspaceSlug} = useParams({from: "/_workspace/$workspaceSlug"});
   const me = authClient.useSession().data?.user.id;
   const mountedAt = useMountedAt();
+  const openedAt = use(BoardOpenedAtContext) ?? mountedAt;
+  const puzzleId = "puzzleId" in target ? target.puzzleId : undefined;
+  const roundId = "roundId" in target ? target.roundId : undefined;
   const change = useQuery({
     ...workspaceQueryOptions(workspaceSlug),
     select: wire => {
-      const entry = wire.activityLogEntries.find(
-        e =>
-          e.puzzle_activity_log_entry?.puzzleId === puzzleId &&
-          CHANGES.has(e.puzzle_activity_log_entry.subType)
+      const entry = wire.activityLogEntries.find(e =>
+        puzzleId !== undefined
+          ? e.puzzle_activity_log_entry?.puzzleId === puzzleId &&
+            CHANGES.has(e.puzzle_activity_log_entry.subType)
+          : e.round_activity_log_entry?.roundId === roundId &&
+            e.round_activity_log_entry?.subType === "create"
       );
       return (
         entry && {
@@ -37,7 +53,8 @@ export function TeammateChangeFlash({puzzleId}: {puzzleId: string}) {
   }).data;
   // Only changes made while you're watching, by someone else.
   if (!change?.user || change.user.id === me) return null;
-  if (new Date(change.createdAt).getTime() < mountedAt) return null;
+  const at = new Date(change.createdAt).getTime();
+  if (at < openedAt || mountedAt - at > RECENT_MS) return null;
   return (
     <>
       <span

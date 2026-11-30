@@ -4,7 +4,9 @@ import {KPI} from "@heroui-pro/react/kpi";
 import {Card} from "@heroui/react";
 import {Link} from "@tanstack/react-router";
 import {StarIcon} from "lucide-react";
+import {useState} from "react";
 
+import {CountUp} from "@/components/count-up";
 import {
   formatDuration,
   RECENT_HOURS,
@@ -61,7 +63,7 @@ export function TeamStatsSection({
               <KPI.Content className="items-start">
                 <div className="flex flex-col">
                   <span className="text-2xl font-semibold tabular-nums">
-                    {stats.perHour === null ? "—" : rate(stats.perHour)}
+                    {stats.perHour === null ? "—" : <CountUp value={stats.perHour} format={rate} />}
                   </span>
                   {isLive && stats.recentPerHour !== null && (
                     <span className="text-muted text-xs tabular-nums">
@@ -93,7 +95,7 @@ export function TeamStatsSection({
               <KPI.Content className="items-start">
                 <div className="flex flex-col">
                   <span className="text-2xl font-semibold tabular-nums">
-                    {stats.solved}
+                    <CountUp value={stats.solved} />
                     <span className="text-muted text-base font-normal"> of {stats.puzzles}</span>
                   </span>
                   <span className="text-muted text-xs tabular-nums">
@@ -108,7 +110,9 @@ export function TeamStatsSection({
                 <KPI.Title>Still open</KPI.Title>
               </KPI.Header>
               <KPI.Content className="items-start">
-                <span className="text-2xl font-semibold tabular-nums">{stats.open}</span>
+                <span className="text-2xl font-semibold tabular-nums">
+                  <CountUp value={stats.open} />
+                </span>
               </KPI.Content>
             </KPI>
           </KPIGroup>
@@ -210,7 +214,13 @@ function SolveList({
 }
 
 /** Puzzles unlocked and solved over the hunt: the gap between the lines is the open work. */
+/** How long the pace lines take to draw themselves in, left to right, when the page opens. */
+const DRAW_IN_MS = 1200;
+
 function PaceChart({pace}: {pace: PacePoint[]}) {
+  // Drawn in once; later updates (a live hunt) just change, rather than redrawing from the left.
+  // Recharts skips the animation for reduced motion.
+  const [drawIn, setDrawIn] = useState(true);
   if (pace.length < 2) return null;
   const start = pace[0]!.time;
   const span = pace.at(-1)!.time - start;
@@ -256,7 +266,8 @@ function PaceChart({pace}: {pace: PacePoint[]}) {
           fill="transparent"
           stroke="var(--accent)"
           strokeWidth={2}
-          isAnimationActive={false}
+          isAnimationActive={drawIn}
+          animationDuration={DRAW_IN_MS}
         />
         <AreaChart.Area
           dataKey="solved"
@@ -266,7 +277,9 @@ function PaceChart({pace}: {pace: PacePoint[]}) {
           fill="url(#pace-solved-fill)"
           stroke="var(--color-success)"
           strokeWidth={2}
-          isAnimationActive={false}
+          isAnimationActive={drawIn}
+          animationDuration={DRAW_IN_MS}
+          onAnimationEnd={() => setDrawIn(false)}
         />
         <AreaChart.Tooltip content={<PaceTooltip pace={pace} />} />
       </AreaChart>

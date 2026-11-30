@@ -9,6 +9,7 @@ import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 import {useNow} from "use-intl";
 
+import {CountUp} from "@/components/count-up";
 import {IconButton} from "@/components/icon-button";
 import {Page, READING_WIDTH} from "@/components/page";
 import {RecapSkeleton} from "@/components/page-skeletons";
@@ -314,7 +315,9 @@ function RouteComponent() {
           ].map(([value, label]) => (
             <div key={label} className="flex flex-col">
               <dt className="order-2 text-xs text-white/75">{label}</dt>
-              <dd className="order-1 text-3xl font-bold tabular-nums">{value}</dd>
+              <dd className="order-1 text-3xl font-bold tabular-nums">
+                {value && /^\d+$/.test(value) ? <CountUp value={Number(value)} /> : value}
+              </dd>
             </div>
           ))}
         </dl>

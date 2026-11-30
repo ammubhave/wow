@@ -21,6 +21,7 @@ import {RelativeTime} from "@/components/activity-log";
 import {IconButton} from "@/components/icon-button";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {track} from "@/lib/analytics";
+import {useMountedAt} from "@/lib/arrivals";
 import {authClient} from "@/lib/auth-client";
 import {celebrate} from "@/lib/confetti";
 import {describe, driveFolderUrl} from "@/lib/notification-text";
@@ -36,6 +37,7 @@ import type {
 } from "@/server/notifications";
 
 import {usePush, useInstallPrompt} from "./push";
+import {useHiddenSince, useTitlePrefix} from "./tab-title";
 
 const toastDismissBroadcastChannel =
   typeof window !== "undefined" ? new BroadcastChannel("sonner-dismiss") : null;
@@ -448,6 +450,25 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
   const isUnread = (n: WorkspaceNotification) =>
     n.timestamp > seenAt && !readIds.includes(n.id) && !(n.type === "solved" && n.by?.id === me);
   const unread = notifications.filter(isUnread).length;
+  // The bell rings when something new arrives while you're here (not for what loads with the
+  // page): a little wiggle, a bigger one for an announcement. Keyed by the notification, so the
+  // next one rings again.
+  const openedAt = useMountedAt();
+  const newestUnread = notifications.find(isUnread);
+  const ring = newestUnread && newestUnread.timestamp > openedAt ? newestUnread : undefined;
+  // The tab's title counts what's unread, and while you're in another tab, names the latest solve
+  // (others', as in the count), so a glance at the tab strip shows what happened.
+  const hiddenSince = useHiddenSince();
+  const solvedAway =
+    hiddenSince === null
+      ? undefined
+      : notifications.find(
+          n => n.type === "solved" && n.timestamp > hiddenSince && n.by?.id !== me
+        );
+  useTitlePrefix(
+    (unread > 0 ? `(${unread > 99 ? "99+" : unread}) ` : "") +
+      (solvedAway?.type === "solved" ? `✓ ${solvedAway.puzzleName} solved · ` : "")
+  );
   const ofTab =
     tab === "mentions" ? notifications.filter(n => n.type === "mention") : notifications;
   // An announcement opened to read in full: it stays listed (as read) while it's open.
@@ -523,10 +544,23 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
           size="sm"
           variant="ghost"
           label={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}>
-          <BellIcon />
+          <span
+            key={ring?.id}
+            className={cn(
+              "inline-flex origin-top",
+              ring &&
+                (ring.type === "announcement" ? "animate-bell-ring-strong" : "animate-bell-ring")
+            )}>
+            <BellIcon />
+          </span>
         </IconButton>
         {unread > 0 && (
-          <Badge color="danger" size="sm" placement="top-right">
+          <Badge
+            key={ring?.id}
+            color="danger"
+            size="sm"
+            placement="top-right"
+            className={cn(ring && "animate-reaction-pop")}>
             {unread > 99 ? "99+" : unread}
           </Badge>
         )}
