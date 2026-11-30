@@ -1,13 +1,4 @@
-import {TextShimmer} from "@heroui-pro/react";
-import {
-  Avatar,
-  Button,
-  buttonVariants,
-  InputGroup,
-  ScrollShadow,
-  SearchField,
-  Skeleton,
-} from "@heroui/react";
+import {Avatar, Button, InputGroup, ScrollShadow, SearchField, Skeleton} from "@heroui/react";
 import {useInfiniteQuery, useQuery} from "@tanstack/react-query";
 import {createFileRoute, Link, useNavigate} from "@tanstack/react-router";
 import {
@@ -17,7 +8,6 @@ import {
   DownloadIcon,
   InboxIcon,
   PaperclipIcon,
-  SendIcon,
   TypeIcon,
   XIcon,
 } from "lucide-react";
@@ -261,8 +251,6 @@ function EmailListItem({
 function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmails: boolean}) {
   const address = contactEmail(workspaceSlug);
   const [copied, markCopied] = useCopied();
-  // A test sent from your own mail app (the real way in), waiting for it to land here.
-  const [testSent, setTestSent] = useState(false);
   if (hasEmails) {
     return (
       <div className="flex h-full min-h-0 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
@@ -274,14 +262,8 @@ function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmai
       </div>
     );
   }
-  const testHref = `mailto:${address}?${new URLSearchParams({
-    subject: "Test email for the team's WOW Inbox",
-    body: "If the team can read this in the WOW Inbox, the address works.",
-  })
-    .toString()
-    .replaceAll("+", "%20")}`;
   return (
-    // No email yet: the address, ready to give to the hunt, and a way to see that it works.
+    // No email yet: the address, ready to give to the hunt.
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-5 px-6 py-16 text-center">
       <div className="bg-surface shadow-surface flex size-12 items-center justify-center rounded-2xl">
         <InboxIcon className="text-muted size-5" />
@@ -311,19 +293,6 @@ function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmai
           </IconButton>
         </InputGroup.Suffix>
       </InputGroup>
-      {testSent ? (
-        <TextShimmer className="text-muted text-sm">
-          Waiting for your test email. It shows here when it arrives.
-        </TextShimmer>
-      ) : (
-        <a
-          href={testHref}
-          onClick={() => setTestSent(true)}
-          className={buttonVariants({size: "sm", variant: "secondary"})}>
-          <SendIcon />
-          Send a test email
-        </a>
-      )}
     </div>
   );
 }
