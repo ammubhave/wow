@@ -4,10 +4,11 @@ import {TimerIcon} from "lucide-react";
 import {useNow} from "use-intl";
 
 import {useWorkspace} from "@/hooks/use-workspace";
+import {intlLocale} from "@/lib/direction";
 import {m} from "@/paraglide/messages";
 
 /** In the viewer's own time zone. */
-const timeFormat = new Intl.DateTimeFormat(undefined, {
+const timeFormat = new Intl.DateTimeFormat(intlLocale(), {
   weekday: "short",
   hour: "numeric",
   minute: "2-digit",

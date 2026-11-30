@@ -19,6 +19,7 @@ import {IconButton, NativeTooltip} from "@/components/icon-button";
 import {Page} from "@/components/page";
 import {HuntListingsSkeleton, HuntsSkeleton} from "@/components/page-skeletons";
 import {when, where} from "@/hooks/use-hunt-suggestions";
+import {intlLocale} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
 import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
@@ -102,7 +103,7 @@ function HuntActions({hunt}: {hunt: Hunt}) {
           params={{workspaceSlug: hunt.mySlug}}
           className={buttonVariants({size: "sm", variant: "secondary"})}>
           {m.pub_hunts_your_workspace()}
-          <ArrowRightIcon />
+          <ArrowRightIcon className="rtl:-scale-x-100" />
         </Link>
       ) : (
         <Link
@@ -147,10 +148,10 @@ function HuntRow({hunt, now, liveChip = true}: {hunt: Hunt; now: number; liveChi
         )}
         aria-hidden="true">
         <span className="text-[10px] font-semibold tracking-wide uppercase">
-          {start.toLocaleDateString(undefined, {month: "short", timeZone: tz})}
+          {start.toLocaleDateString(intlLocale(), {month: "short", timeZone: tz})}
         </span>
         <span className="text-lg font-bold tabular-nums">
-          {start.toLocaleDateString(undefined, {day: "numeric", timeZone: tz})}
+          {start.toLocaleDateString(intlLocale(), {day: "numeric", timeZone: tz})}
         </span>
       </div>
       {/* At least this wide, so on a phone the actions wrap below instead of squeezing it. */}
@@ -176,7 +177,7 @@ function HuntRow({hunt, now, liveChip = true}: {hunt: Hunt; now: number; liveChi
 }
 
 const monthTitle = (d: Date, tz?: string) =>
-  d.toLocaleDateString(undefined, {month: "long", year: "numeric", timeZone: tz});
+  d.toLocaleDateString(intlLocale(), {month: "long", year: "numeric", timeZone: tz});
 
 /** Upcoming hunts, a group per month (what's running now first). */
 function ListView({hunts, now}: {hunts: Hunt[]; now: number}) {
@@ -217,7 +218,7 @@ function ListView({hunts, now}: {hunts: Hunt[]; now: number}) {
 }
 
 const WEEKDAYS = Array.from({length: 7}, (_, i) =>
-  new Date(2026, 10, 1 + i).toLocaleDateString(undefined, {weekday: "short"})
+  new Date(2026, 10, 1 + i).toLocaleDateString(intlLocale(), {weekday: "short"})
 );
 /** At most this many hunts named in a day; the rest are "+N more". */
 const PER_DAY = 3;
@@ -453,7 +454,7 @@ function RouteComponent() {
               onPress={() =>
                 setMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))
               }>
-              <ChevronLeftIcon />
+              <ChevronLeftIcon className="rtl:-scale-x-100" />
             </IconButton>
             <span className="min-w-36 text-center text-sm font-semibold">{monthTitle(month)}</span>
             <IconButton
@@ -463,7 +464,7 @@ function RouteComponent() {
               onPress={() =>
                 setMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))
               }>
-              <ChevronRightIcon />
+              <ChevronRightIcon className="rtl:-scale-x-100" />
             </IconButton>
             <Button
               size="sm"

@@ -33,6 +33,7 @@ import {describeChatMessage, track} from "@/lib/analytics";
 import {apiSocketUrl, apiUrl} from "@/lib/api-endpoint";
 import {ARRIVE_FROM_BOTTOM, useMountedAt} from "@/lib/arrivals";
 import {authClient} from "@/lib/auth-client";
+import {intlLocale} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
 import {uploadImage} from "@/lib/upload-image";
 import {useWebSocket} from "@/lib/use-websocket";
@@ -106,7 +107,7 @@ function ReplyQuoteLine({quote}: {quote: ReplyQuote}) {
       type="button"
       onClick={() => showMessage(quote.id)}
       className="border-separator hover:border-accent text-muted -mb-0.5 flex max-w-full min-w-0 cursor-pointer items-center gap-1 border-s-2 ps-2 text-start text-xs transition-colors">
-      <span className="text-foreground shrink-0 font-medium">{quote.name}</span>
+      <bdi className="text-foreground shrink-0 font-medium">{quote.name}</bdi>
       <span className="min-w-0 truncate">{quote.text}</span>
     </button>
   );
@@ -116,7 +117,7 @@ function ReplyQuoteLine({quote}: {quote: ReplyQuote}) {
 const GROUP_WINDOW_MS = 60 * 1000;
 
 function formatTime(date: Date) {
-  return date.toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"});
+  return date.toLocaleString(intlLocale(), {weekday: "short", hour: "2-digit", minute: "2-digit"});
 }
 
 type PendingImage = {key: string; file: File; src: string};
@@ -727,7 +728,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                             )}
                             <time
                               dateTime={new Date(message.timestamp).toISOString()}
-                              title={new Date(message.timestamp).toLocaleString()}>
+                              title={new Date(message.timestamp).toLocaleString(intlLocale())}>
                               {formatTime(new Date(message.timestamp))}
                             </time>
                           </span>
@@ -760,7 +761,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                           <span
                             className="text-muted -mt-1 text-xs"
                             title={m.ca_chat_edited_title({
-                              time: new Date(message.editedAt).toLocaleString(),
+                              time: new Date(message.editedAt).toLocaleString(intlLocale()),
                             })}>
                             {m.ca_chat_edited()}
                           </span>
@@ -775,7 +776,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                       </ChatMessage.Content>
                       {/* Floats over the corner instead of taking a column on every message. */}
                       {!message.deleted && editingId !== message.id && (
-                        <ChatMessage.Actions className="bg-surface absolute -top-3 right-1 opacity-0 shadow-sm transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+                        <ChatMessage.Actions className="bg-surface absolute end-1 -top-3 opacity-0 shadow-sm transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100">
                           <ReactionPicker
                             onReact={reaction =>
                               send({type: "react", messageId: message.id, reaction})
@@ -848,7 +849,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
         <div className="px-3">
           {replyingTo && (
             <div className="animate-in fade-in slide-in-from-bottom-1 mb-1 flex items-center gap-2 text-xs duration-150 motion-reduce:animate-none">
-              <ReplyIcon className="text-muted size-3.5 shrink-0" aria-hidden />
+              <ReplyIcon className="text-muted size-3.5 shrink-0 rtl:-scale-x-100" aria-hidden />
               <span className="text-muted min-w-0 flex-1 truncate">
                 {replyingTo.text ? (
                   <ParaglideMessage

@@ -5,6 +5,7 @@ import {useState} from "react";
 import {cn} from "tailwind-variants";
 
 import {usePresences} from "@/features/presences/presences";
+import {startSide} from "@/lib/direction";
 import {isOut} from "@/lib/my-status";
 import {m} from "@/paraglide/messages";
 
@@ -32,7 +33,7 @@ export function PresencesCard({id}: {id: string}) {
       </HoverCard.Trigger>
       <HoverCard.Content className="flex w-fit flex-col gap-1 text-sm font-normal">
         {presences.map(user => (
-          <UserHoverCard key={user.id} user={user} side="left">
+          <UserHoverCard key={user.id} user={user} side={startSide()}>
             <div className="inline-flex cursor-default items-center gap-x-1 text-xs">
               <Avatar size="sm" className="size-4 text-[8px]">
                 <Avatar.Image src={userAvatarSrc(user)} alt="" />

@@ -254,7 +254,7 @@ export function Card({
       <span className="flex items-center justify-between gap-2 font-semibold">
         {title}
         <ArrowRightIcon
-          className="text-muted group-hover:text-accent size-4 transition-transform group-hover:translate-x-0.5"
+          className="text-muted group-hover:text-accent size-4 transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
           aria-hidden="true"
         />
       </span>

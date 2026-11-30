@@ -30,6 +30,7 @@ import {track} from "@/lib/analytics";
 import {useMountedAt} from "@/lib/arrivals";
 import {authClient} from "@/lib/auth-client";
 import {celebrate} from "@/lib/confetti";
+import {endSide} from "@/lib/direction";
 import {isDoNotDisturb, useDoNotDisturb} from "@/lib/do-not-disturb";
 import {describe, driveFolderUrl} from "@/lib/notification-text";
 import {orpc} from "@/lib/orpc";
@@ -660,7 +661,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
             key={ring?.id}
             color="danger"
             size="sm"
-            placement="top-right"
+            placement={`top-${endSide()}`}
             className={cn(ring && "animate-reaction-pop")}>
             {unread > 99 ? "99+" : unread}
           </Badge>

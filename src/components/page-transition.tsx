@@ -94,6 +94,7 @@ export function PuzzleName({
 }) {
   return (
     <span
+      dir="auto"
       data-puzzle-name={puzzleId}
       style={puzzleId === moving ? {viewTransitionName: transitionName(puzzleId)} : undefined}>
       {children ?? name}

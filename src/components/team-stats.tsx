@@ -16,15 +16,16 @@ import {
   type TeamStats,
   type TimedSolve,
 } from "@/features/awards/team-stats";
+import {intlLocale} from "@/lib/direction";
 import {m} from "@/paraglide/messages";
 
-const hoverTime = new Intl.DateTimeFormat(undefined, {
+const hoverTime = new Intl.DateTimeFormat(intlLocale(), {
   weekday: "short",
   hour: "numeric",
   minute: "2-digit",
 });
-const dayTick = new Intl.DateTimeFormat(undefined, {weekday: "short", hour: "numeric"});
-const hourTick = new Intl.DateTimeFormat(undefined, {hour: "numeric", minute: "2-digit"});
+const dayTick = new Intl.DateTimeFormat(intlLocale(), {weekday: "short", hour: "numeric"});
+const hourTick = new Intl.DateTimeFormat(intlLocale(), {hour: "numeric", minute: "2-digit"});
 
 const rate = (n: number) =>
   n >= 10 ? Math.round(n).toString() : n >= 1 ? n.toFixed(1) : n.toFixed(2);
@@ -186,8 +187,10 @@ export function TeamStatsSection({
               <tbody>
                 {stats.rounds.map(round => (
                   <tr key={round.id} className="border-separator border-t">
-                    <td className="max-w-0 truncate py-1.5 pe-3">{round.name}</td>
-                    <td className="py-1.5 pe-3 text-right whitespace-nowrap tabular-nums">
+                    <td className="max-w-0 truncate py-1.5 pe-3">
+                      <bdi>{round.name}</bdi>
+                    </td>
+                    <td dir="ltr" className="py-1.5 pe-3 text-right whitespace-nowrap tabular-nums">
                       {round.solved}/{round.total}
                     </td>
                     <td className="text-muted py-1.5 text-right whitespace-nowrap tabular-nums">
@@ -241,7 +244,8 @@ function HuntTimeline({
                   "absolute whitespace-nowrap tabular-nums",
                   i === 0 ? "" : i === ticks.length - 1 ? "-translate-x-full" : "-translate-x-1/2"
                 )}
-                style={{left: at(tick)}}>
+                style={{left: at(tick)}}
+                dir="auto">
                 {(spansDays ? dayTick : hourTick).format(tick)}
               </span>
             ))}
@@ -269,7 +273,8 @@ function HuntTimeline({
                 <Link
                   to="/$workspaceSlug/puzzles/$puzzleId"
                   params={{workspaceSlug, puzzleId: bar.puzzleId}}
-                  className="truncate hover:underline">
+                  dir="auto"
+                  className="truncate hover:underline rtl:text-right">
                   {bar.name}
                 </Link>
                 <div className="bg-default/40 relative h-2.5 rounded-full" title={label}>

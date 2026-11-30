@@ -161,7 +161,9 @@ function RowChevron({
       label={label}
       className="-my-2 -ms-1 size-6 min-w-6 shrink-0 select-none"
       style={color ? {color} : undefined}>
-      <ChevronRightIcon className={cn("size-3.5 transition", isExpanded && "rotate-90")} />
+      <ChevronRightIcon
+        className={cn("size-3.5 transition", isExpanded ? "rotate-90" : "rtl:rotate-180")}
+      />
     </IconButton>
   );
 }
@@ -183,11 +185,11 @@ function TreeLine({color, kind}: {color: string; kind: TreeLineKind}) {
   return (
     <span aria-hidden className="absolute inset-0">
       <span
-        className={cn("absolute left-1/2 w-px", kind === "last" ? "top-0 h-1/2" : "inset-y-0")}
+        className={cn("absolute start-1/2 w-px", kind === "last" ? "top-0 h-1/2" : "inset-y-0")}
         style={{backgroundColor: color}}
       />
       {kind !== "pass" && (
-        <span className="absolute top-1/2 right-0 left-1/2 h-px" style={{backgroundColor: color}} />
+        <span className="absolute start-1/2 end-0 top-1/2 h-px" style={{backgroundColor: color}} />
       )}
     </span>
   );
@@ -974,9 +976,11 @@ function StuckRoundLabel({
       aria-hidden
       className="bg-surface-secondary/95 border-separator animate-in fade-in slide-in-from-top-1 pointer-events-none absolute inset-x-0 z-10 flex items-center gap-2 border-b ps-10 pe-4 text-xs shadow-sm backdrop-blur duration-150 motion-reduce:animate-none md:ps-17"
       style={{top: HEADING_HEIGHT, height: ROW_HEIGHT - 8}}>
-      <span className="text-foreground truncate text-sm font-semibold">{name}</span>
+      <span dir="auto" className="text-foreground truncate text-sm font-semibold">
+        {name}
+      </span>
       {progress && progress.total > 0 && (
-        <span className="text-muted ms-auto tabular-nums">
+        <span dir="ltr" className="text-muted ms-auto tabular-nums">
           {progress.solved}/{progress.total}
         </span>
       )}
@@ -1017,8 +1021,12 @@ function RoundStatusDots({statuses}: {statuses: (string | null)[]}) {
 const SearchContext = createContext("");
 
 /** Text with the parts matching the board's search marked. */
+/** A name, with any search match marked. Isolated (<bdi>), so an English name keeps its punctuation in place in a right-to-left page. */
 function SearchHighlight({text}: {text: string}) {
-  const query = useContext(SearchContext);
+  return <bdi>{highlightParts(text, useContext(SearchContext))}</bdi>;
+}
+
+function highlightParts(text: string, query: string): React.ReactNode {
   if (!query) return text;
   const lower = text.toLowerCase();
   const parts: React.ReactNode[] = [];
@@ -1855,7 +1863,7 @@ function BlackboardPage() {
                                         )}
                                         className={COLUMN}
                                         aria-label={m.ws_board_column_actions()}>
-                                        <div className="ml-auto flex items-center justify-end">
+                                        <div className="ms-auto flex items-center justify-end">
                                           {!isReadOnly && (
                                             <Tooltip delay={300}>
                                               <Button
@@ -2094,12 +2102,13 @@ const BlackboardRound = memo(function BlackboardRound({
               className={cn(
                 "text-foreground truncate text-sm font-semibold",
                 shine > 0 && "wow-shine-text"
-              )}>
+              )}
+              dir="auto">
               {round.name}
             </span>
             {/* Locked to the cell's right edge, so every round's progress lines up. */}
             {puzzleCount > 0 && (
-              <div className="ml-auto flex shrink-0 items-center gap-2">
+              <div className="ms-auto flex shrink-0 items-center gap-2">
                 {!isExpanded && progress && <RoundStatusDots statuses={progress.statuses} />}
                 <ProgressBar
                   key={round.id}
@@ -2121,7 +2130,10 @@ const BlackboardRound = memo(function BlackboardRound({
                     )}
                   </ProgressBar.Track>
                 </ProgressBar>
+                {/* A fraction reads left to right in every language (NumberFlow lays itself out
+                    left to right, so in RTL the "/total" would land on its other side). */}
                 <span
+                  dir="ltr"
                   className="text-muted min-w-[4ch] text-right text-xs tabular-nums"
                   aria-hidden="true">
                   <NumberFlow key={round.id} value={solvedCount} />/{puzzleCount}
@@ -2175,7 +2187,7 @@ const BlackboardRound = memo(function BlackboardRound({
         {null}
       </Table.Cell>
       <Table.Cell className={CELL}>
-        <div className="-my-3 ml-auto flex items-center justify-end">
+        <div className="-my-3 ms-auto flex items-center justify-end">
           {!isReadOnly && (
             <Tooltip delay={300}>
               <Button
@@ -2297,7 +2309,7 @@ const BlackboardUnassigned = memo(function BlackboardUnassigned({
         <span className="font-semibold italic">{m.ws_board_unassigned()}</span>
       </Table.Cell>
       <Table.Cell className={CELL}>
-        <div className="-my-3 ml-auto flex items-center justify-end">
+        <div className="-my-3 ms-auto flex items-center justify-end">
           {/* Its only item moves puzzles. */}
           {!isReadOnly && (
             <Dropdown>
@@ -2500,7 +2512,7 @@ const BlackboardMetaPuzzle = memo(function BlackboardMetaPuzzle({
         <UserPresenceAvatars users={presences} />
       </Table.Cell>
       <Table.Cell className={CELL}>
-        <div className="-my-3 ml-auto flex items-center justify-end">
+        <div className="-my-3 ms-auto flex items-center justify-end">
           <FavoriteToggle
             isFavorite={isFavorite}
             onChange={value => toggleFavorite(metaPuzzle.id, value)}
@@ -2770,7 +2782,7 @@ const BlackboardPuzzle = memo(function BlackboardPuzzle({
         <UserPresenceAvatars users={presences} />
       </Table.Cell>
       <Table.Cell className={CELL}>
-        <div className="-my-3 ml-auto flex items-center justify-end">
+        <div className="-my-3 ms-auto flex items-center justify-end">
           <FavoriteToggle
             isFavorite={isFavorite}
             onChange={value => toggleFavorite(puzzle.id, value)}

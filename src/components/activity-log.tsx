@@ -51,7 +51,7 @@ function ActivityLogSentence({
     user ? (
       <UserHoverCard user={user}>
         <span className="hover:text-muted text-foreground cursor-default font-medium">
-          {children}
+          <bdi>{children}</bdi>
         </span>
       </UserHoverCard>
     ) : null;
@@ -73,10 +73,10 @@ function ActivityLogSentence({
           to="/$workspaceSlug/puzzles/$puzzleId"
           params={{workspaceSlug, puzzleId: puzzleEntry.puzzleId}}
           className="text-foreground font-medium">
-          {children}
+          <bdi>{children}</bdi>
         </Link>
       ) : (
-        <span className="text-foreground font-medium">{children}</span>
+        <bdi className="text-foreground font-medium">{children}</bdi>
       );
     const puzzleName = puzzleEntry.puzzleName;
     if (puzzleEntry.subType === "create" || puzzleEntry.subType === "delete") {
@@ -129,7 +129,7 @@ function ActivityLogSentence({
           puzzle: puzzleMarkup,
           value: ({children}) =>
             puzzleEntry.subType === "updateAnswer" ? (
-              <span className="font-mono">{children}</span>
+              <bdi className="font-mono">{children}</bdi>
             ) : (
               children
             ),
@@ -149,7 +149,7 @@ function ActivityLogSentence({
         inputs={{userName, roundName: roundEntry.roundName}}
         markup={{
           user: userMarkup,
-          round: ({children}) => <span className="text-foreground font-medium">{children}</span>,
+          round: ({children}) => <bdi className="text-foreground font-medium">{children}</bdi>,
         }}
       />
     );
@@ -220,7 +220,7 @@ export function ActivityLogItem({
               <PuzzleIcon aria-hidden="true" />
             )}
             {activityItem.workspace_activity_log_entry?.subType === "join" && (
-              <LogInIcon aria-hidden="true" />
+              <LogInIcon className="rtl:-scale-x-100" aria-hidden="true" />
             )}
           </div>
         </div>

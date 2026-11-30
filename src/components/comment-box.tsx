@@ -37,7 +37,7 @@ function EditorName({workspaceSlug, name}: {workspaceSlug: string; name: string}
   if (!user) return <>{name}</>;
   return (
     <UserHoverCard user={user}>
-      <span className="text-foreground hover:text-muted cursor-default font-medium">{name}</span>
+      <bdi className="text-foreground hover:text-muted cursor-default font-medium">{name}</bdi>
     </UserHoverCard>
   );
 }

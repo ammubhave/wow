@@ -37,7 +37,7 @@ function RouteComponent() {
         <br />
         <br />
         <Button
-          className="mr-10"
+          className="me-10"
           onPress={() => setNumShown(numShown + 1)}
           isDisabled={numShown >= 9}>
           <span className="min-w-10">

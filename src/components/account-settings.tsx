@@ -11,6 +11,7 @@ import {z} from "zod";
 import {IconTooltip} from "@/components/icon-button";
 import {authClient} from "@/lib/auth-client";
 import {authErrorMessage} from "@/lib/auth-helpers";
+import {intlLocale} from "@/lib/direction";
 import {m} from "@/paraglide/messages";
 
 import {FormError, GoogleLogo} from "./auth-layout";
@@ -400,7 +401,7 @@ export function SessionsCard({current}: {current: Session}) {
                       {isCurrent
                         ? m.ca_account_active_now()
                         : m.ca_account_last_active({
-                            time: new Date(session.updatedAt).toLocaleString(),
+                            time: new Date(session.updatedAt).toLocaleString(intlLocale()),
                           })}
                       {session.ipAddress ? ` · ${session.ipAddress}` : ""}
                     </>

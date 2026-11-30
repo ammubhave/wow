@@ -15,7 +15,7 @@
     "ext:zip": "pnpm --silent i18n:locked && wxt zip extension",
     "ext:check": "pnpm --silent i18n:locked && wxt prepare extension && tsc -p extension --noEmit",
     "format": "vp fmt",
-    "lint": "pnpm --silent i18n:locked && vp lint --type-check --type-aware",
+    "lint": "pnpm --silent i18n:locked && pnpm --silent i18n:check && vp lint --type-check --type-aware",
     "postinstall": "concurrently 'wrangler types --strict-vars=false' 'pnpm auth:generate'",
     "prepare": "vp config",
     "decrypt": "dotenvx decrypt --env-file .env.local.encrypted --stdout | node -e \"process.stdout.write(require('fs').readFileSync(0,'utf8').slice(0,-1))\" > .env.local",
@@ -27,7 +27,8 @@
     "db:seed:exchange": "node scripts/seed-exchange-dev.mjs",
     "db:seed:activity": "node scripts/seed-activity-dev.mjs",
     "i18n": "paraglide-js compile --project ./project.inlang --silent",
-    "i18n:locked": "sh scripts/i18n-compile-locked.sh"
+    "i18n:locked": "sh scripts/i18n-compile-locked.sh",
+    "i18n:check": "node scripts/check-translations.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.28",

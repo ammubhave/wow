@@ -471,7 +471,7 @@ function ActivityToc({
   }, [days.length]);
 
   return (
-    <div className="fixed top-1/2 right-6 z-20 hidden -translate-y-1/2 md:block">
+    <div className="fixed end-6 top-1/2 z-20 hidden -translate-y-1/2 md:block">
       <FloatingToc>
         <FloatingToc.Trigger aria-label={m.ca_feed_jump_to_day()}>
           {days.map((day, i) => (
@@ -604,7 +604,7 @@ export function ActivityFeed() {
               <FunnelIcon />
               {m.ca_feed_filter()}
               {filterCount > 0 && (
-                <Chip className="ml-1 rounded-full" size="sm" variant="secondary">
+                <Chip className="ms-1 rounded-full" size="sm" variant="secondary">
                   {filterCount}
                 </Chip>
               )}

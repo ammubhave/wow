@@ -120,7 +120,7 @@ export function FormError({error}: {error: string | null}) {
 export function BackToLogin() {
   return (
     <Link to="/login" className={buttonVariants({variant: "ghost", size: "sm", className: "mb-2"})}>
-      <ArrowLeftIcon aria-hidden="true" />
+      <ArrowLeftIcon className="rtl:-scale-x-100" aria-hidden="true" />
       {m.pub_auth_back_to_login()}
     </Link>
   );

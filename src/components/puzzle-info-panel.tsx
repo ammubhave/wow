@@ -156,7 +156,10 @@ export function PuzzleInfoPanel({
     <div className="bg-surface scroll-fade-b flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
       {/* Stays put while the fields below scroll, so the name and its actions are always there. */}
       <div className="border-separator bg-surface sticky top-0 z-10 flex shrink-0 items-center gap-1 border-b py-1.5 ps-3 pe-1.5">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={puzzle.name}>
+        <h2
+          dir="auto"
+          className="min-w-0 flex-1 truncate text-sm font-semibold rtl:text-right"
+          title={puzzle.name}>
           <PuzzleName puzzleId={puzzle.id} name={puzzle.name} />
         </h2>
         {/* Reading the puzzle is what people come here for, so it's a labelled button. */}
@@ -518,7 +521,7 @@ function PuzzleContext({
       </Link>
       {meta && (
         <>
-          <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
+          <ChevronRightIcon className="size-3 shrink-0 rtl:-scale-x-100" aria-hidden />
           <Link
             to="/$workspaceSlug/puzzles/$puzzleId"
             params={{workspaceSlug, puzzleId: meta.id}}
@@ -594,7 +597,7 @@ function PuzzleList({
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-muted text-xs font-medium">
           {title}{" "}
-          <span className="tabular-nums">
+          <span dir="ltr" className="tabular-nums">
             ({solved}/{puzzles.length})
           </span>
         </h3>

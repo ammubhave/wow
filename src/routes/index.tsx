@@ -139,7 +139,7 @@ function ExchangeTeaser() {
         </div>
         <Link to="/exchange" className={buttonVariants({variant: "secondary"})}>
           {m.pub_home_exchange_browse()}
-          <ArrowRightIcon />
+          <ArrowRightIcon className="rtl:-scale-x-100" />
         </Link>
       </Card>
     </section>

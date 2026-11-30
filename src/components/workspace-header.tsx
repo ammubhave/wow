@@ -137,7 +137,9 @@ export function WorkspaceHeader() {
         </Navbar.Brand>
         {/* Phones have no tabs: on a puzzle, its name says where you are. */}
         {newPuzzleId && puzzle && (
-          <span className="min-w-0 truncate text-sm font-medium md:hidden">{puzzle.name}</span>
+          <span dir="auto" className="min-w-0 truncate text-sm font-medium md:hidden">
+            {puzzle.name}
+          </span>
         )}
         {/* Real links (⌘/middle-click work) with a segmented look. Sections are icon-only (their names
             show on hover); the current puzzle always shows its name. */}
@@ -168,7 +170,10 @@ export function WorkspaceHeader() {
                   className="w-auto min-w-0 flex-none whitespace-nowrap">
                   <Tabs.Separator className="opacity-100!" />
                   <PuzzleIcon className="size-4 shrink-0" />
-                  <span className="ms-1.5 max-w-64 truncate">{puzzle.name}</span>
+                  {/* dir="auto" makes its own margins follow the name's direction: the gap is on the icon's side. */}
+                  <span dir="auto" className="ml-1.5 max-w-64 truncate rtl:mr-1.5 rtl:ml-0">
+                    {puzzle.name}
+                  </span>
                   <Tabs.Indicator />
                 </Tabs.Tab>
               )}
@@ -194,7 +199,9 @@ export function WorkspaceHeader() {
               // Phones: in the menu instead (they'd crowd out everything else).
               className="text-foreground wow-external-nudge hidden min-w-0 md:flex">
               {/* Long or many links give way (truncate) before the clock and buttons do. */}
-              <Navbar.Label className="max-w-32 truncate">{link.name}</Navbar.Label>
+              <Navbar.Label className="max-w-32 truncate">
+                <bdi>{link.name}</bdi>
+              </Navbar.Label>
               <ExternalLinkIcon data-slot="icon" />
             </Navbar.Item>
           ))}

@@ -176,14 +176,14 @@ function MonthLink({
       to="/exchange/hunts/$huntId"
       params={{huntId: hunt.id}}
       className={buttonVariants({variant: "ghost", className: "gap-3"})}>
-      {!isNewer && <ArrowLeftIcon />}
+      {!isNewer && <ArrowLeftIcon className="rtl:-scale-x-100" />}
       <span
         aria-hidden="true"
         className="size-2.5 rounded-full"
         style={{backgroundColor: monthColors(huntDate(hunt))[1]}}
       />
       {hunt.name}
-      {isNewer && <ArrowRightIcon />}
+      {isNewer && <ArrowRightIcon className="rtl:-scale-x-100" />}
     </Link>
   );
 }

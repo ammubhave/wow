@@ -2,17 +2,24 @@ import {RouterProvider as AriaRouterProvider} from "@heroui/react";
 import {MutationCache, QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {LucideProvider} from "lucide-react";
 import type {ReactNode} from "react";
+import {I18nProvider} from "react-aria-components";
 import {Toaster} from "sonner";
 import {toast} from "sonner";
 import {IntlProvider} from "use-intl";
 
 import {ThemeProvider, useTheme} from "@/components/theme-provider";
 import {isArchivedError} from "@/lib/archived";
+import {getLocale, getTextDirection} from "@/paraglide/runtime";
 
 // oxlint-disable-next-line import/no-unassigned-import -- the pages' stylesheet.
 import "../assets/app.css";
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+// The pages' language (the browser's, as Paraglide picks it) and its reading direction, as the
+// website's root sets them on <html> (src/routes/__root.tsx).
+document.documentElement.lang = getLocale();
+document.documentElement.dir = getTextDirection();
 
 /** One query cache per page, set up as the website's (src/router.tsx). */
 export const queryClient: QueryClient = new QueryClient({
@@ -40,16 +47,18 @@ const openInNewTab = (href: string) => void window.open(href, "_blank", "noopene
 export function ExtensionProviders({children}: {children: ReactNode}) {
   return (
     <LucideProvider size={16}>
-      <ThemeProvider defaultTheme="system" storageKey="ui-theme">
-        <QueryClientProvider client={queryClient}>
-          <AriaRouterProvider navigate={openInNewTab}>
-            <IntlProvider locale="en" timeZone={TIME_ZONE}>
-              {children}
-            </IntlProvider>
-          </AriaRouterProvider>
-        </QueryClientProvider>
-        <ThemedToaster />
-      </ThemeProvider>
+      <I18nProvider locale={getLocale()}>
+        <ThemeProvider defaultTheme="system" storageKey="ui-theme">
+          <QueryClientProvider client={queryClient}>
+            <AriaRouterProvider navigate={openInNewTab}>
+              <IntlProvider locale={getLocale()} timeZone={TIME_ZONE}>
+                {children}
+              </IntlProvider>
+            </AriaRouterProvider>
+          </QueryClientProvider>
+          <ThemedToaster />
+        </ThemeProvider>
+      </I18nProvider>
     </LucideProvider>
   );
 }
@@ -59,6 +68,7 @@ function ThemedToaster() {
   return (
     <Toaster
       theme={theme}
+      dir={getTextDirection()}
       position="top-center"
       closeButton
       toastOptions={{

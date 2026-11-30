@@ -162,7 +162,7 @@ function FeaturedHuntCard({hunt, now}: {hunt: Hunt; now: number}) {
       {/* Keeps the text readable over the gradient's lighter patches. */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-linear-to-r from-black/75 via-black/45 to-black/5"
+        className="absolute inset-0 -z-10 bg-linear-to-r from-black/75 via-black/45 to-black/5 rtl:bg-linear-to-l"
       />
       <div className="flex min-h-44 flex-col gap-4 p-5">
         <div className="flex items-center justify-between gap-2 text-xs">
@@ -238,7 +238,7 @@ export function HuntsComingUp() {
           to="/hunts"
           className="text-muted hover:text-foreground flex shrink-0 items-center gap-0.5 text-xs">
           {m.pub_hunts_all_hunts()}
-          <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+          <ArrowRightIcon className="size-3.5 rtl:-scale-x-100" aria-hidden="true" />
         </Link>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

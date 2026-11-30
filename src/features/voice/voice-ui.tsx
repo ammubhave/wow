@@ -20,6 +20,7 @@ import {IconTooltip} from "@/components/icon-button";
 import {UserHoverCard, userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {AwardBadges} from "@/features/awards/awards-provider";
 import {useWorkspace, voiceRoomsQueryKey, voiceSpeakingQueryKey} from "@/hooks/use-workspace";
+import {endSide} from "@/lib/direction";
 import {m} from "@/paraglide/messages";
 import {VOICE_LOBBY, type VoiceParticipant, type VoiceTrack, type VoiceUser} from "@/server/voice";
 
@@ -242,7 +243,7 @@ export function LobbyButton() {
         <Tooltip.Content>{tooltip}</Tooltip.Content>
       </Tooltip>
       {participants.length > 0 && !isHere && (
-        <Badge color="success" size="sm" placement="top-right">
+        <Badge color="success" size="sm" placement={`top-${endSide()}`}>
           {participants.length}
         </Badge>
       )}
@@ -312,7 +313,7 @@ function RemoteVideo({
         isScreen && "col-span-full"
       )}>
       <Video track$={track$} className="size-full object-contain" />
-      <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
+      <span className="absolute start-1 bottom-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
         {label}
       </span>
       {isScreen && (
@@ -323,7 +324,7 @@ function RemoteVideo({
             variant="secondary"
             aria-label={m.core_voice_fullscreen({label})}
             // Always shown on touch screens, which can't hover.
-            className="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
+            className="absolute end-1 top-1 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
             onPress={() => void containerRef.current?.requestFullscreen()}>
             <MaximizeIcon />
           </Button>
@@ -382,7 +383,7 @@ export function CallBar() {
                   className="size-full object-cover"
                   mirrored
                 />
-                <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
+                <span className="absolute start-1 bottom-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
                   {m.core_voice_you()}
                 </span>
               </div>

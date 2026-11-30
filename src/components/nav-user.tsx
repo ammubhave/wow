@@ -222,7 +222,7 @@ export function NavUser({children}: {children?: React.ReactNode}) {
               onAction={() => trackSupportClick("account_menu")}>
               <PuzzleIcon />
               <Label>{m.cn_nav_user_buy_puzzle()}</Label>
-              <ExternalLinkIcon className="absolute right-2" />
+              <ExternalLinkIcon className="absolute end-2" />
             </Dropdown.Item>
             <Separator />
             <Dropdown.Item

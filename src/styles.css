@@ -94,7 +94,7 @@
     @apply leading-7 [&:not(:first-child)]:mt-6;
   }
   blockquote {
-    @apply mt-6 border-l-2 pl-6 italic;
+    @apply mt-6 border-s-2 ps-6 italic;
   }
   table {
     @apply w-full;
@@ -103,13 +103,13 @@
     @apply even:bg-surface-secondary m-0 border-t p-0;
   }
   th {
-    @apply border px-4 py-2 text-left font-bold [&[align=center]]:text-center [&[align=right]]:text-right;
+    @apply border px-4 py-2 text-start font-bold [&[align=center]]:text-center [&[align=right]]:text-right;
   }
   td {
-    @apply border px-4 py-2 text-left [&[align=center]]:text-center [&[align=right]]:text-right;
+    @apply border px-4 py-2 text-start [&[align=center]]:text-center [&[align=right]]:text-right;
   }
   ul {
-    @apply my-6 ml-6 list-disc [&>li]:mt-2;
+    @apply my-6 ms-6 list-disc [&>li]:mt-2;
   }
   code {
     @apply bg-surface-secondary relative rounded px-[0.3rem] py-[0.2rem] font-mono text-sm font-semibold;
@@ -144,7 +144,7 @@
     th {
       background-color: var(--surface-secondary);
       font-weight: bold;
-      text-align: left;
+      text-align: start;
     }
 
     .selectedCell:after {
@@ -692,6 +692,32 @@ html:has(:is(.wow-sheet, .wow-whiteboard)) {
     transform: translateX(-100%);
     animation: wow-shine-sweep 1.2s ease-in-out 0.3s 2;
   }
+}
+/* Right to left, what's typed takes its own direction: an email, a link or an English answer reads
+   (and lines up) left to right, Arabic right to left, as do their placeholders. (Not in a
+   part kept left to right, such as the spreadsheet.) */
+:where([dir="rtl"])
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    textarea,
+    [contenteditable="true"]
+  ):not(:where([dir="ltr"] *)) {
+  unicode-bidi: plaintext;
+}
+
+/* Charts (HeroUI Pro, on Recharts) keep time and quantities running left to right in every
+   language, with their axis labels ("5:54 AM") in their own order; their tooltips follow the page. */
+.recharts-wrapper {
+  direction: ltr;
+}
+:where([dir="rtl"]) .recharts-tooltip-wrapper {
+  direction: rtl;
+}
+
+/* Right to left, the light sweeps the other way, with the reading direction. */
+:dir(rtl) .wow-shine-text,
+:dir(rtl) .wow-shine-sweep {
+  animation-direction: reverse;
 }
 @keyframes wow-shine-text {
   from {

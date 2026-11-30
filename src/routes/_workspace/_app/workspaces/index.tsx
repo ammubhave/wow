@@ -29,6 +29,7 @@ import {useAppForm} from "@/components/form";
 import {HuntsComingUp, huntsComingUpQueryOptions} from "@/components/hunts-coming-up";
 import {Page} from "@/components/page";
 import {WorkspaceListSkeleton, WorkspacesSkeleton} from "@/components/page-skeletons";
+import {intlLocale} from "@/lib/direction";
 import {errorMessage} from "@/lib/errors";
 import {orpc} from "@/lib/orpc";
 import {workspaceMembershipChanged} from "@/lib/workspace-membership";
@@ -77,7 +78,7 @@ function HuntStateChip({workspace, now}: {workspace: WorkspaceSummary; now: numb
       <Chip size="sm" variant="soft">
         <Chip.Label>
           {m.pub_workspaces_starts({
-            date: new Date(workspace.huntStartsAt).toLocaleDateString(undefined, {
+            date: new Date(workspace.huntStartsAt).toLocaleDateString(intlLocale(), {
               month: "short",
               day: "numeric",
             }),
@@ -98,7 +99,7 @@ function HuntStateChip({workspace, now}: {workspace: WorkspaceSummary; now: numb
 
 /** "Jan 15", with the year when it isn't this one. */
 const shortDate = (ms: number) =>
-  new Date(ms).toLocaleDateString(undefined, {
+  new Date(ms).toLocaleDateString(intlLocale(), {
     month: "short",
     day: "numeric",
     year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : "numeric",
@@ -192,7 +193,7 @@ function WorkspaceCard({workspace, now}: {workspace: WorkspaceSummary; now: numb
         </div>
       </ItemCard.Content>
       <ItemCard.Action>
-        <ChevronRightIcon aria-hidden="true" className="text-muted size-4" />
+        <ChevronRightIcon aria-hidden="true" className="text-muted size-4 rtl:-scale-x-100" />
       </ItemCard.Action>
     </ItemCard>
   );
@@ -256,7 +257,7 @@ function RouteComponent() {
                 input?.scrollIntoView({behavior: "smooth", block: "center"});
                 input?.focus({preventScroll: true});
               }}>
-              <LogInIcon />
+              <LogInIcon className="rtl:-scale-x-100" />
               {m.pub_workspaces_join()}
             </Button>
           )}
@@ -312,7 +313,7 @@ function RouteComponent() {
         <Card className="lg:sticky lg:top-4">
           <Card.Header>
             <Card.Title className="flex items-center gap-2">
-              <LogInIcon className="text-muted size-4" aria-hidden="true" />
+              <LogInIcon className="text-muted size-4 rtl:-scale-x-100" aria-hidden="true" />
               {m.pub_workspaces_join_card_title()}
             </Card.Title>
           </Card.Header>
@@ -345,7 +346,7 @@ function RouteComponent() {
                   )}
                 />
                 <form.SubmitButton fullWidth variant="secondary">
-                  <ArrowRightIcon />
+                  <ArrowRightIcon className="rtl:-scale-x-100" />
                   {m.pub_workspaces_join()}
                 </form.SubmitButton>
               </form.Form>

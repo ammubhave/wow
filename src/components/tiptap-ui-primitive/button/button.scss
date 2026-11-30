@@ -33,8 +33,7 @@
   &[data-weight="small"] {
     width: 1.5rem;
     min-width: 1.5rem;
-    padding-right: 0;
-    padding-left: 0;
+    padding-inline: 0;
   }
 
   /* button size large */
@@ -59,7 +58,7 @@
   .tiptap-button-text {
     padding: 0 0.125rem;
     flex-grow: 1;
-    text-align: left;
+    text-align: start;
     line-height: 1.5rem;
   }
 
@@ -157,14 +156,14 @@
       :has(> svg:nth-of-type(3))
     ):not(:has(> .tiptap-button-text)) {
     gap: 0;
-    padding-right: 0.25rem;
+    padding-inline-end: 0.25rem;
 
     &[data-size="large"] {
-      padding-right: 0.375rem;
+      padding-inline-end: 0.375rem;
     }
 
     &[data-size="small"] {
-      padding-right: 0.25rem;
+      padding-inline-end: 0.25rem;
     }
   }
 

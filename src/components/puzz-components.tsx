@@ -128,8 +128,8 @@ export function PuzzHints({hints}: {hints: Array<PuzzHint>}) {
                   {hintsHidden[index] ? m.pub_puzz_show() : m.pub_puzz_hide()}
                 </span>
               </Button>
-              <span className="ml-2">{index + 1})</span>
-              <PuzzHidden className="mr-30 ml-4 pl-1" hidden={hintsHidden[index]!}>
+              <span className="ms-2">{index + 1})</span>
+              <PuzzHidden className="ms-4 me-30 ps-1" hidden={hintsHidden[index]!}>
                 {hint}
               </PuzzHidden>
             </div>
@@ -179,25 +179,25 @@ export function PuzzSolution({
         <div className="flex">
           {m.pub_puzz_solution_answer()}
           {"  "}
-          <PuzzHidden className="mr-30 ml-5 inline-block w-full pl-1" hidden={answerHidden}>
+          <PuzzHidden className="ms-5 me-30 inline-block w-full ps-1" hidden={answerHidden}>
             {toAnswerFormat(answer)}
           </PuzzHidden>
-          <Button className="mr-10" onPress={() => setAnswerHidden(!answerHidden)}>
+          <Button className="me-10" onPress={() => setAnswerHidden(!answerHidden)}>
             <span className="min-w-10">{answerHidden ? m.pub_puzz_show() : m.pub_puzz_hide()}</span>
           </Button>
         </div>
         <div className="flex">
           {m.pub_puzz_solution_author()}
           {"  "}
-          <PuzzHidden className="mr-30 ml-5 inline-block w-full pl-1" hidden={authorHidden}>
+          <PuzzHidden className="ms-5 me-30 inline-block w-full ps-1" hidden={authorHidden}>
             {author}
           </PuzzHidden>
-          <Button className="mr-10" onPress={() => setAuthorHidden(!authorHidden)}>
+          <Button className="me-10" onPress={() => setAuthorHidden(!authorHidden)}>
             <span className="min-w-10">{authorHidden ? m.pub_puzz_show() : m.pub_puzz_hide()}</span>
           </Button>
         </div>
       </div>
-      <Button className="mr-10" onPress={() => setSolutionHidden(!solutionHidden)}>
+      <Button className="me-10" onPress={() => setSolutionHidden(!solutionHidden)}>
         <span className="min-w-10">
           {solutionHidden ? m.pub_puzz_show_solution() : m.pub_puzz_hide_solution()}
         </span>

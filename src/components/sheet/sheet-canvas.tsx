@@ -56,6 +56,7 @@ import {orpc} from "@/lib/orpc";
 import {useWebSocket} from "@/lib/use-websocket";
 import {ACCENTS} from "@/lib/workspace-theme";
 import {m} from "@/paraglide/messages";
+import {getLocale} from "@/paraglide/runtime";
 import type {
   SheetMutation,
   SheetPeer,
@@ -77,6 +78,47 @@ import {PresenceOverlay} from "./sheet-presence";
 import {isForUnit, SheetSync, wireBytes} from "./sheet-sync";
 import {sheetTheme} from "./sheet-theme";
 import {SheetToolsDialog} from "./sheet-tools-dialog";
+
+/**
+ * Univer's own text (menus, dialogs, function help) in the app's language, where Univer has it.
+ * Loaded on demand, as each is a few hundred kB (English is built in, above).
+ */
+const UNIVER_LOCALES: Partial<
+  Record<ReturnType<typeof getLocale>, {type: LocaleType; load: () => Promise<{default: object}[]>}>
+> = {
+  zh: {
+    type: LocaleType.ZH_CN,
+    load: () =>
+      Promise.all([
+        import("@univerjs/preset-sheets-core/locales/zh-CN"),
+        import("@univerjs/preset-sheets-conditional-formatting/locales/zh-CN"),
+        import("@univerjs/preset-sheets-data-validation/locales/zh-CN"),
+        import("@univerjs/preset-sheets-drawing/locales/zh-CN"),
+        import("@univerjs/preset-sheets-filter/locales/zh-CN"),
+        import("@univerjs/preset-sheets-find-replace/locales/zh-CN"),
+        import("@univerjs/preset-sheets-hyper-link/locales/zh-CN"),
+        import("@univerjs/preset-sheets-note/locales/zh-CN"),
+        import("@univerjs/preset-sheets-sort/locales/zh-CN"),
+        import("@univerjs/preset-sheets-thread-comment/locales/zh-CN"),
+      ]),
+  },
+  ar: {
+    type: LocaleType.AR_SA,
+    load: () =>
+      Promise.all([
+        import("@univerjs/preset-sheets-core/locales/ar-SA"),
+        import("@univerjs/preset-sheets-conditional-formatting/locales/ar-SA"),
+        import("@univerjs/preset-sheets-data-validation/locales/ar-SA"),
+        import("@univerjs/preset-sheets-drawing/locales/ar-SA"),
+        import("@univerjs/preset-sheets-filter/locales/ar-SA"),
+        import("@univerjs/preset-sheets-find-replace/locales/ar-SA"),
+        import("@univerjs/preset-sheets-hyper-link/locales/ar-SA"),
+        import("@univerjs/preset-sheets-note/locales/ar-SA"),
+        import("@univerjs/preset-sheets-sort/locales/ar-SA"),
+        import("@univerjs/preset-sheets-thread-comment/locales/ar-SA"),
+      ]),
+  },
+};
 
 // Selections go out at most this often while someone drags across cells.
 const PRESENCE_THROTTLE_MS = 80;
@@ -251,6 +293,8 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
     // Each instance gets its own element, since the previous one is torn down after this mounts.
     const container = document.createElement("div");
     container.className = "absolute inset-0";
+    // A spreadsheet's grid reads left to right in every language (Univer has no right-to-left).
+    container.dir = "ltr";
     // Hidden, with the skeleton over it (see `shown`), until Univer has built its UI: while it does,
     // its toolbar grows and its formula bar mounts above the grid, pushing it down 28px — a layout
     // shift in view. Hidden elements don't count as shifting. Univer reaches its Rendered stage
@@ -262,8 +306,12 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
     // skeleton, which by then stands in for the next instance.
     let current = true;
     let revealed = false;
+    // Shown once Univer has rendered and its text is in the app's language (English is built in).
+    const univerLocale = UNIVER_LOCALES[getLocale()];
+    let localeReady = !univerLocale;
+    let rendered = false;
     const reveal = () => {
-      if (revealed) return;
+      if (revealed || !rendered || !localeReady) return;
       revealed = true;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
@@ -306,6 +354,21 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
         UniverSheetsThreadCommentPreset(),
       ],
     });
+    if (univerLocale) {
+      univerLocale
+        .load()
+        .then(packs => {
+          if (!current) return;
+          univerAPI.loadLocales(univerLocale.type, mergeLocales(...packs.map(p => p.default)));
+          univerAPI.setLocale(univerLocale.type);
+        })
+        // Without it, Univer stays in English.
+        .catch(() => undefined)
+        .finally(() => {
+          localeReady = true;
+          reveal();
+        });
+    }
     registerSheetMenus(
       univerAPI,
       () => myUserId.current,
@@ -403,7 +466,10 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
       }),
       univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, ({stage}) => {
         // Replayed for a stage already reached (the lifecycle is a BehaviorSubject), so it's never missed.
-        if (stage >= LifecycleStages.Rendered) reveal();
+        if (stage >= LifecycleStages.Rendered) {
+          rendered = true;
+          reveal();
+        }
         if (functionsRegistered || stage < LifecycleStages.Rendered) return;
         functionsRegistered = true;
         registerPuzzleFunctions(univerAPI);

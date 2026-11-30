@@ -444,7 +444,7 @@ function EmailDetail({
     void navigate({search: {email: emailId}, replace: emailId !== undefined});
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-clip lg:pt-8 lg:pr-8 lg:pb-4">
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-clip lg:pe-8 lg:pt-8 lg:pb-4">
       <div className="lg:bg-surface lg:shadow-surface flex max-h-full flex-1 flex-col gap-6 overflow-clip p-4 lg:rounded-2xl">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
@@ -454,7 +454,7 @@ function EmailDetail({
               label={m.ws_inbox_back()}
               onPress={() => open(undefined)}
               className={cn(TOOL, "lg:hidden")}>
-              <ChevronLeftIcon className="size-4" />
+              <ChevronLeftIcon className="size-4 rtl:-scale-x-100" />
             </IconButton>
             <IconButton
               size="sm"
@@ -502,7 +502,7 @@ function EmailDetail({
                   label={m.ws_inbox_newer()}
                   isDisabled={!previousId}
                   onPress={() => open(previousId)}>
-                  <ArrowLeftIcon className="size-4" />
+                  <ArrowLeftIcon className="size-4 rtl:-scale-x-100" />
                 </IconButton>
                 <IconButton
                   size="sm"
@@ -511,7 +511,7 @@ function EmailDetail({
                   label={m.ws_inbox_older()}
                   isDisabled={!nextId}
                   onPress={() => open(nextId)}>
-                  <ArrowRightIcon className="size-4" />
+                  <ArrowRightIcon className="size-4 rtl:-scale-x-100" />
                 </IconButton>
               </div>
             </div>

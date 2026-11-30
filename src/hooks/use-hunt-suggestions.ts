@@ -2,6 +2,7 @@ import {useQuery} from "@tanstack/react-query";
 
 import type {Suggestion} from "@/components/form";
 import {dateAt, toLocalInput} from "@/lib/datetime-local";
+import {intlLocale} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
 import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
@@ -13,7 +14,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** "Nov 27", or "Nov 27, 2027" outside this year; all-day dates are UTC midnights. */
 function day(date: Date, allDay: boolean) {
   const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(intlLocale(), {
     month: "short",
     day: "numeric",
     year: sameYear ? undefined : "numeric",

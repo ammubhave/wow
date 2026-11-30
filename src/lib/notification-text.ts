@@ -1,4 +1,5 @@
 import {formatAnswers} from "@/lib/answers";
+import {isolate} from "@/lib/direction";
 import {getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
 import {m} from "@/paraglide/messages";
 import type {WorkspaceNotification} from "@/server/notifications";
@@ -14,11 +15,11 @@ function describeFavorite(change: Extract<WorkspaceNotification, {type: "favorit
     case "status":
       return m.core_lib_notif_fav_status({status: statusLabel(change.status)});
     case "guessQueued":
-      return m.core_lib_notif_fav_guess_queued({answer: change.answer});
+      return m.core_lib_notif_fav_guess_queued({answer: isolate(change.answer)});
     case "guessResult":
       return change.result === "partial"
-        ? m.core_lib_notif_fav_guess_partial({answer: change.answer})
-        : m.core_lib_notif_fav_guess_wrong({answer: change.answer});
+        ? m.core_lib_notif_fav_guess_partial({answer: isolate(change.answer)})
+        : m.core_lib_notif_fav_guess_wrong({answer: isolate(change.answer)});
     default:
       return change satisfies never;
   }
@@ -37,60 +38,60 @@ export function describe(notification: WorkspaceNotification) {
       return {
         // A team effort: who marked it solved isn't who solved it, so no "by".
         title: notification.isMeta
-          ? m.core_lib_notif_meta_solved_title({puzzle: notification.puzzleName})
-          : m.core_lib_notif_solved_title({puzzle: notification.puzzleName}),
+          ? m.core_lib_notif_meta_solved_title({puzzle: isolate(notification.puzzleName)})
+          : m.core_lib_notif_solved_title({puzzle: isolate(notification.puzzleName)}),
         body: formatAnswers(notification.answer),
       };
     case "announcement":
       return {
-        title: m.core_lib_notif_announcement_title({from: notification.from}),
+        title: m.core_lib_notif_announcement_title({from: isolate(notification.from)}),
         body: notification.message,
       };
     case "swarm":
       return {
-        title: m.core_lib_notif_swarm_title({puzzle: notification.puzzleName}),
+        title: m.core_lib_notif_swarm_title({puzzle: isolate(notification.puzzleName)}),
         body: notification.message
           ? m.core_lib_notif_swarm_body_message({
-              name: notification.from.name,
+              name: isolate(notification.from.name),
               message: notification.message,
             })
-          : m.core_lib_notif_swarm_body({name: notification.from.name}),
+          : m.core_lib_notif_swarm_body({name: isolate(notification.from.name)}),
       };
     case "mention":
       return {
         title: m.core_lib_notif_mention_title({
-          name: notification.from.name,
-          puzzle: notification.puzzleName,
+          name: isolate(notification.from.name),
+          puzzle: isolate(notification.puzzleName),
         }),
         body: notification.text,
       };
     case "email":
       return {
-        title: m.core_lib_notif_email_title({from: notification.from}),
+        title: m.core_lib_notif_email_title({from: isolate(notification.from)}),
         body: [notification.subject, notification.preview].filter(Boolean).join(" — "),
       };
     case "favorite":
       return {
         title: m.core_lib_notif_favorite_title({
-          puzzle: notification.puzzleName,
+          puzzle: isolate(notification.puzzleName),
           change: describeFavorite(notification.change),
         }),
-        body: m.core_lib_notif_favorite_body({name: notification.by.name}),
+        body: m.core_lib_notif_favorite_body({name: isolate(notification.by.name)}),
       };
     case "driveShareFailed":
       // What to do first: the bell shows only two lines.
       return notification.access === "unshare"
         ? {
-            title: m.core_lib_notif_unshare_failed_title({name: notification.member.name}),
+            title: m.core_lib_notif_unshare_failed_title({name: isolate(notification.member.name)}),
             body: m.core_lib_notif_unshare_failed_body({
-              email: notification.member.email,
+              email: isolate(notification.member.email),
               detail: notification.detail,
             }),
           }
         : {
-            title: m.core_lib_notif_share_failed_title({name: notification.member.name}),
+            title: m.core_lib_notif_share_failed_title({name: isolate(notification.member.name)}),
             body: m.core_lib_notif_share_failed_body({
-              email: notification.member.email,
+              email: isolate(notification.member.email),
               detail: notification.detail,
             }),
           };

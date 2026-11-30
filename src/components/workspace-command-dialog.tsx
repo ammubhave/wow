@@ -266,7 +266,7 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                         setOpen(false);
                       }}>
                       <PuzzleIcon />
-                      <span>{puzzle.name}</span>
+                      <bdi>{puzzle.name}</bdi>
                     </Command.Item>
                   ))}
               </Command.Group>
@@ -280,7 +280,7 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                       setOpen(false);
                     }}>
                     <LinkIcon />
-                    <span>{link.name}</span>
+                    <bdi>{link.name}</bdi>
                   </Command.Item>
                 ))}
               </Command.Group>

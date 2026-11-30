@@ -236,7 +236,7 @@ export function TourCard({
             </Button>
           ) : (
             <Button size="sm" variant="ghost" className="-ms-2" onPress={onBack}>
-              <ArrowLeftIcon />
+              <ArrowLeftIcon className="rtl:-scale-x-100" />
               {m.core_tour_card_back()}
             </Button>
           )}
@@ -252,7 +252,7 @@ export function TourCard({
                   : isFirst
                     ? m.core_tour_card_start()
                     : m.core_tour_card_next()}
-                {!isLast && <ArrowRightIcon />}
+                {!isLast && <ArrowRightIcon className="rtl:-scale-x-100" />}
               </Button>
             )}
           </div>

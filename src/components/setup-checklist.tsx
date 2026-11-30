@@ -8,6 +8,7 @@ import {cn} from "tailwind-variants";
 import {CopiedIcon, useCopied} from "@/components/copy-feedback";
 import {SpreadsheetChoice, VoiceChoice} from "@/components/workspace-tools";
 import {useWorkspace} from "@/hooks/use-workspace";
+import {intlLocale} from "@/lib/direction";
 import {joinLinkWithPassword} from "@/lib/join-password";
 import {orpc} from "@/lib/orpc";
 import {m} from "@/paraglide/messages";
@@ -114,7 +115,7 @@ export function SetupChecklist({
       done: done.time,
       title: m.cn_setup_time_title(),
       status: workspace.huntStartsAt
-        ? new Date(workspace.huntStartsAt).toLocaleString(undefined, {
+        ? new Date(workspace.huntStartsAt).toLocaleString(intlLocale(), {
             weekday: "short",
             month: "short",
             day: "numeric",

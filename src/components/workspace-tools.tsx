@@ -78,7 +78,7 @@ function ToolChoice({
                 <RadioButtonGroup.ItemIcon className="text-muted [&_svg]:size-5">
                   {option.icon}
                 </RadioButtonGroup.ItemIcon>
-                <div className="flex flex-col gap-0.5 pr-6">
+                <div className="flex flex-col gap-0.5 pe-6">
                   <Label>{option.title}</Label>
                   <Description>{option.description}</Description>
                 </div>

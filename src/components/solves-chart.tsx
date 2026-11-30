@@ -7,6 +7,7 @@ import {ReferenceDot} from "recharts";
 import {useNow} from "use-intl";
 
 import {useWorkspace} from "@/hooks/use-workspace";
+import {intlLocale} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
 import {m} from "@/paraglide/messages";
 
@@ -15,13 +16,13 @@ const isSolved = (status: string | null | undefined) =>
 
 type Point = {time: number; solved: number; puzzle: string};
 
-const hoverTime = new Intl.DateTimeFormat(undefined, {
+const hoverTime = new Intl.DateTimeFormat(intlLocale(), {
   weekday: "short",
   hour: "numeric",
   minute: "2-digit",
 });
-const dayTick = new Intl.DateTimeFormat(undefined, {weekday: "short", hour: "numeric"});
-const hourTick = new Intl.DateTimeFormat(undefined, {hour: "numeric", minute: "2-digit"});
+const dayTick = new Intl.DateTimeFormat(intlLocale(), {weekday: "short", hour: "numeric"});
+const hourTick = new Intl.DateTimeFormat(intlLocale(), {hour: "numeric", minute: "2-digit"});
 
 /** Cumulative puzzles solved over the hunt, above the activity feed. */
 export default function SolvesChart() {

@@ -27,7 +27,7 @@ export function NotFoundPage({className}: {className?: string}) {
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button variant="tertiary" onPress={() => router.history.back()}>
-          <ArrowLeftIcon />
+          <ArrowLeftIcon className="rtl:-scale-x-100" />
           {m.pub_not_found_go_back()}
         </Button>
         <Link to="/workspaces" className={buttonVariants({variant: "primary"})}>

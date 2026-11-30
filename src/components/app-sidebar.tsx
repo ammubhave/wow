@@ -7,6 +7,7 @@ import {useMediaQuery} from "usehooks-ts";
 
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
+import {endSide} from "@/lib/direction";
 import {getBgColorClassNamesForPuzzleStatus} from "@/lib/puzzleStatuses";
 import {m} from "@/paraglide/messages";
 import {WorkspaceRoomState} from "@/server/do/workspace";
@@ -78,7 +79,7 @@ export function TeamChatDrawerButton() {
         <MessagesSquareIcon />
       </IconButton>
       <Drawer.Backdrop>
-        <Drawer.Content placement="right">
+        <Drawer.Content placement={endSide()}>
           <Drawer.Dialog className="w-[min(24rem,90vw)]">
             <IconTooltip label={m.ca_common_close()}>
               <Drawer.CloseTrigger />
@@ -115,7 +116,7 @@ export function SidebarDrawerButton({
         <NotebookPenIcon />
       </IconButton>
       <Drawer.Backdrop>
-        <Drawer.Content placement="right">
+        <Drawer.Content placement={endSide()}>
           <Drawer.Dialog className="w-[min(20rem,85vw)]">
             <IconTooltip label={m.ca_common_close()}>
               <Drawer.CloseTrigger />
@@ -213,7 +214,7 @@ function SidebarRound({
           )}>
           {round.name}
         </a>
-        <span className="text-muted shrink-0 tabular-nums">
+        <span dir="ltr" className="text-muted shrink-0 tabular-nums">
           {solved}/{allPuzzles.length}
         </span>
       </div>
@@ -235,7 +236,9 @@ function SidebarRound({
                     {number}
                   </a>
                 </Tooltip.Trigger>
-                <Tooltip.Content>{puzzle.name}</Tooltip.Content>
+                <Tooltip.Content>
+                  <bdi>{puzzle.name}</bdi>
+                </Tooltip.Content>
               </Tooltip>
             );
           })}

@@ -26,9 +26,13 @@ export function WorkspaceSwitcher({workspaceSlug}: {workspaceSlug: string}) {
   return (
     <Dropdown>
       <Button variant="ghost" size="sm" className="min-w-0 font-semibold">
-        <span className="truncate">{workspace.eventName}</span>
+        <span dir="auto" className="truncate">
+          {workspace.eventName}
+        </span>
         <span aria-hidden="true">•</span>
-        <span className="truncate">{workspace.teamName}</span>
+        <span dir="auto" className="truncate">
+          {workspace.teamName}
+        </span>
         <ChevronsUpDownIcon className="text-muted shrink-0" />
       </Button>
       {/* containerPadding 0: the trigger hugs the viewport edge, so the default 12px keep-out would
@@ -47,8 +51,12 @@ export function WorkspaceSwitcher({workspaceSlug}: {workspaceSlug: string}) {
                     <Avatar.Fallback>{initials(ws.eventName)}</Avatar.Fallback>
                   </Avatar>
                   <div className="grid min-w-0 flex-1 text-left leading-tight">
-                    <Label className="truncate">{ws.eventName}</Label>
-                    <span className="text-muted truncate text-xs">{ws.teamName}</span>
+                    <Label dir="auto" className="truncate rtl:text-right">
+                      {ws.eventName}
+                    </Label>
+                    <span dir="auto" className="text-muted truncate text-xs rtl:text-right">
+                      {ws.teamName}
+                    </span>
                   </div>
                 </Dropdown.Item>
               ))}

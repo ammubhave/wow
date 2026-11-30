@@ -2,6 +2,7 @@ import {Turnstile, type TurnstileInstance} from "@marsidev/react-turnstile";
 import {type Ref, useState} from "react";
 
 import {useTheme} from "@/components/theme-provider";
+import {getLocale} from "@/paraglide/runtime";
 
 /**
  * Turnstile is optional: when `VITE_PUBLIC_TURNSTILE_SITE_KEY` is unset (e.g. local dev) the widget
@@ -9,6 +10,14 @@ import {useTheme} from "@/components/theme-provider";
  * `TURNSTILE_SECRET_KEY` is set, so leave both unset to disable captcha entirely.
  */
 const siteKey: string | undefined = import.meta.env.VITE_PUBLIC_TURNSTILE_SITE_KEY || undefined;
+
+/**
+ * Turnstile's language for the app's: the same as the rest of the page, not the browser's (which
+ * Turnstile's "auto" would use). Chinese is Simplified (zh-CN); any other code Turnstile supports
+ * passes as is (its list: developers.cloudflare.com/turnstile/reference/supported-languages).
+ */
+const TURNSTILE_LANGUAGE: Record<string, string> = {zh: "zh-CN"};
+const turnstileLanguage = () => TURNSTILE_LANGUAGE[getLocale()] ?? getLocale();
 
 export function captchaHeaders(token: string): Record<string, string> | undefined {
   return siteKey && token ? {"x-captcha-response": token} : undefined;
@@ -39,6 +48,7 @@ export function Captcha({
         theme: theme === "system" ? "auto" : theme,
         size: "flexible",
         appearance: "interaction-only",
+        language: turnstileLanguage(),
       }}
       onSuccess={onToken}
       onExpire={() => onToken("")}

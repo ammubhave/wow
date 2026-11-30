@@ -41,10 +41,14 @@ const components: Partial<Components> = {
 /** HeroUI Pro Markdown, lazy-loaded; shows the raw text until the renderer arrives. */
 export function LazyMarkdown({children, className}: {children: string; className?: string}) {
   return (
-    <Suspense fallback={<p className="whitespace-pre-wrap">{plainMentions(children)}</p>}>
-      <Markdown className={className} components={components}>
-        {children}
-      </Markdown>
-    </Suspense>
+    // In the text's own direction (an English message in Arabic reads left to right, and the
+    // other way round); `contents`, so it adds no box of its own.
+    <div dir="auto" className="contents">
+      <Suspense fallback={<p className="whitespace-pre-wrap">{plainMentions(children)}</p>}>
+        <Markdown className={className} components={components}>
+          {children}
+        </Markdown>
+      </Suspense>
+    </div>
   );
 }

@@ -6,6 +6,7 @@ import {cn} from "tailwind-variants";
 import {CopiedIcon, useCopied} from "@/components/copy-feedback";
 import {IconButton, IconTooltip} from "@/components/icon-button";
 import {track} from "@/lib/analytics";
+import {endSide} from "@/lib/direction";
 import {REFERENCE_TABLES, type ReferenceTable, SEMAPHORE, tableAsTsv} from "@/lib/reference-tables";
 import {m} from "@/paraglide/messages";
 
@@ -148,7 +149,7 @@ export function ReferenceDrawer() {
         <BookOpenIcon />
       </IconButton>
       <Drawer.Backdrop>
-        <Drawer.Content placement="right">
+        <Drawer.Content placement={endSide()}>
           <Drawer.Dialog className="flex h-full w-[min(32rem,95vw)] flex-col">
             <IconTooltip label={m.cn_common_close()}>
               <Drawer.CloseTrigger />

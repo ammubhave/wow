@@ -24,7 +24,14 @@ import {useResolvedTheme} from "@/components/theme-provider";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useWebSocket} from "@/lib/use-websocket";
 import {m} from "@/paraglide/messages";
+import {getLocale} from "@/paraglide/runtime";
 import type {WhiteboardReceivedMessage, WhiteboardSentMessage} from "@/server/do/whiteboard";
+
+/** Excalidraw's language for the app's (it loads its own translations, and lays out right to left for Arabic). */
+const EXCALIDRAW_LANG: Partial<Record<ReturnType<typeof getLocale>, string>> = {
+  zh: "zh-CN",
+  ar: "ar-SA",
+};
 
 // Cost: every message to the room is billed, so strokes are batched and cursors throttled.
 const ELEMENTS_FLUSH_MS = 200;
@@ -283,6 +290,7 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
         excalidrawAPI={setApi}
         initialData={{elements: initialElements, scrollToContent: true}}
         theme={theme}
+        langCode={EXCALIDRAW_LANG[getLocale()] ?? "en"}
         viewModeEnabled={isArchived}
         isCollaborating
         aiEnabled={false}

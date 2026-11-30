@@ -29,6 +29,7 @@ import {HelpLink} from "@/docs/components/help-link";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {joinAnswers, normalizeAnswer, splitAnswers} from "@/lib/answers";
+import {endSide} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
 import {workspaceMutations} from "@/lib/workspace-mutations";
 import {m} from "@/paraglide/messages";
@@ -195,7 +196,7 @@ function GuessRow({
             size="sm"
             variant="secondary"
             onPress={() => set(guess, {status: "submitted", retryAt: null})}>
-            <SendIcon />
+            <SendIcon className="rtl:-scale-x-100" />
             {m.ca_guess_mark_submitted()}
           </Button>
         )}
@@ -325,7 +326,7 @@ export function PuzzleGuesses({
           onClick={() => setOpened(!isOpen)}
           className="text-muted hover:text-foreground -my-1 flex w-full items-center gap-1 py-1 text-start text-xs font-medium">
           <ChevronRightIcon
-            className={cn("size-3.5 transition-transform", isOpen && "rotate-90")}
+            className={cn("size-3.5 transition-transform", isOpen ? "rotate-90" : "rtl:rotate-180")}
             aria-hidden="true"
           />
           {m.ca_guess_guesses()}
@@ -420,7 +421,7 @@ export function GuessQueueButton({workspaceSlug}: {workspaceSlug: string}) {
           <ListOrderedIcon />
         </IconButton>
         {queued.length > 0 && (
-          <Badge color="accent" size="sm" placement="top-right">
+          <Badge color="accent" size="sm" placement={`top-${endSide()}`}>
             {queued.length}
           </Badge>
         )}

@@ -10,6 +10,7 @@ import {Page, READING_WIDTH} from "@/components/page";
 import {StatsBodySkeleton, StatsSkeleton} from "@/components/page-skeletons";
 import {userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {formatPuzzleTime} from "@/hooks/use-puzzle-time";
+import {intlLocale} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
 import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
@@ -36,7 +37,7 @@ function formatHours(seconds: number) {
 }
 
 const hourLabel = (hour: number) =>
-  new Intl.DateTimeFormat(undefined, {hour: "numeric"}).format(new Date(2000, 0, 1, hour));
+  new Intl.DateTimeFormat(intlLocale(), {hour: "numeric"}).format(new Date(2000, 0, 1, hour));
 
 function computeStats(stats: Stats) {
   const puzzles = new Map(stats.puzzles.map(p => [p.id, p]));
@@ -270,7 +271,9 @@ function StatsBody({stats}: {stats: Stats}) {
                     <Avatar.Image src={userAvatarSrc(teammate)} alt="" />
                     <Avatar.Fallback>{userInitials(teammate.name)}</Avatar.Fallback>
                   </Avatar>
-                  <span className="min-w-0 flex-1 truncate">{teammate.name}</span>
+                  <span dir="auto" className="min-w-0 flex-1 truncate rtl:text-right">
+                    {teammate.name}
+                  </span>
                   <span className="text-muted tabular-nums">
                     {m.pub_exchange_puzzle_count({count: teammate.puzzles})}
                   </span>
@@ -297,14 +300,19 @@ function StatsBody({stats}: {stats: Stats}) {
                         <Link
                           to="/$workspaceSlug/puzzles/$puzzleId"
                           params={{workspaceSlug: workspace.slug, puzzleId: puzzle.id}}
-                          className="truncate hover:underline">
+                          dir="auto"
+                          className="truncate hover:underline rtl:text-right">
                           {puzzle.name}
                         </Link>
                       ) : (
-                        <span className="truncate">{puzzle.name}</span>
+                        <span dir="auto" className="truncate rtl:text-right">
+                          {puzzle.name}
+                        </span>
                       )}
                       {workspace && (
-                        <span className="text-muted truncate text-xs">{workspace.name}</span>
+                        <span dir="auto" className="text-muted truncate text-xs rtl:text-right">
+                          {workspace.name}
+                        </span>
                       )}
                     </span>
                     <span className="text-muted tabular-nums">{formatPuzzleTime(seconds)}</span>
@@ -329,6 +337,7 @@ function StatsBody({stats}: {stats: Stats}) {
                     <Link
                       to="/$workspaceSlug"
                       params={{workspaceSlug: w.slug}}
+                      dir="auto"
                       className="truncate hover:underline">
                       {w.name}
                     </Link>

@@ -118,10 +118,10 @@ export function PuzzleRichTextEditor({
             className="dark:bg-surface bg-surface-secondary border-separator sticky top-0 z-10 flex-wrap border-b">
             <RichTextEditor.ToolbarGroup>
               <RichTextEditor.ActionButton action="undo" tooltip={m.cn_editor_undo()}>
-                <UndoIcon className={iconClassName} />
+                <UndoIcon className={`${iconClassName} rtl:-scale-x-100`} />
               </RichTextEditor.ActionButton>
               <RichTextEditor.ActionButton action="redo" tooltip={m.cn_editor_redo()}>
-                <RedoIcon className={iconClassName} />
+                <RedoIcon className={`${iconClassName} rtl:-scale-x-100`} />
               </RichTextEditor.ActionButton>
             </RichTextEditor.ToolbarGroup>
 

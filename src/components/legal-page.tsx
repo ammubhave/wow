@@ -76,7 +76,7 @@ export function LegalPage({
         <Typography.Prose className={cn("pt-8", PROSE_FLOW)}>{children}</Typography.Prose>
       </div>
       {sections.length > 0 && (
-        <div className="fixed top-1/2 right-6 hidden -translate-y-1/2 lg:block">
+        <div className="fixed end-6 top-1/2 hidden -translate-y-1/2 lg:block">
           <FloatingToc>
             <FloatingToc.Trigger aria-label={m.pub_legal_toc()}>
               {sections.map(section => (

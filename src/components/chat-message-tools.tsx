@@ -41,7 +41,7 @@ export function MessageActions({
           aria-label={m.ca_chat_reply()}
           tooltip={m.ca_chat_reply()}
           onPress={onReply}>
-          <ReplyIcon className="size-4" />
+          <ReplyIcon className="size-4 rtl:-scale-x-100" />
         </ChatMessage.Action>
       )}
       <ChatMessage.Action

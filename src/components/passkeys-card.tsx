@@ -5,6 +5,7 @@ import {toast} from "sonner";
 
 import {IconButton} from "@/components/icon-button";
 import {authClient} from "@/lib/auth-client";
+import {intlLocale} from "@/lib/direction";
 import {m} from "@/paraglide/messages";
 
 async function removePasskey(id: string) {
@@ -52,7 +53,7 @@ export function PasskeysCard() {
                   </span>
                   <span className="text-muted text-xs">
                     {m.cn_passkeys_added_on({
-                      date: new Date(passkey.createdAt).toLocaleDateString(),
+                      date: new Date(passkey.createdAt).toLocaleDateString(intlLocale()),
                     })}
                   </span>
                 </div>

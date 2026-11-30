@@ -87,7 +87,9 @@ export function DocsSearch({
                       onAction={() => go(page.slug)}>
                       <FileTextIcon />
                       <span className="flex min-w-0 flex-col">
-                        <span className="truncate">{page.title}</span>
+                        <span dir="auto" className="truncate">
+                          {page.title}
+                        </span>
                         <span className="text-muted truncate text-xs">{page.description}</span>
                       </span>
                     </Command.Item>

@@ -22,6 +22,7 @@ import {formatPuzzleTime, myTimesQueryOptions, useMyPuzzleTimes} from "@/hooks/u
 import {useWorkspace} from "@/hooks/use-workspace";
 import {track} from "@/lib/analytics";
 import {authClient} from "@/lib/auth-client";
+import {intlLocale} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
 import {SUPPORT_URL, trackSupportClick} from "@/lib/support";
 import {m} from "@/paraglide/messages";
@@ -126,7 +127,7 @@ function spanStat(span: number | null | undefined): [string, string] {
   return [String(hours), m.ws_recap_span_hours_label({count: hours})];
 }
 
-const busiestFormat = new Intl.DateTimeFormat(undefined, {weekday: "long", hour: "numeric"});
+const busiestFormat = new Intl.DateTimeFormat(intlLocale(), {weekday: "long", hour: "numeric"});
 
 /** How often the live leaderboard refreshes. */
 const LIVE_REFRESH_MS = 60_000;
@@ -347,7 +348,7 @@ function RouteComponent() {
             })}
           </p>
         )}
-        <p className="absolute right-6 bottom-4 text-xs font-semibold text-white/60">
+        <p className="absolute end-6 bottom-4 text-xs font-semibold text-white/60">
           www.wafflehaus.io
         </p>
       </div>

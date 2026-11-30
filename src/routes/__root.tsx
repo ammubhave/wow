@@ -14,6 +14,7 @@ import {
 import {TanStackRouterDevtoolsPanel} from "@tanstack/react-router-devtools";
 import {LucideProvider} from "lucide-react";
 import {PostHogProvider} from "posthog-js/react";
+import {I18nProvider} from "react-aria-components";
 import {Toaster} from "sonner";
 import {IntlProvider} from "use-intl";
 
@@ -36,6 +37,14 @@ const TIME_ZONE =
 
 // Before anything reads the address (analytics, the sign-in redirect): a join link's password.
 captureJoinPassword();
+
+// The page shell is prerendered once (SPA mode), in the base language: <html lang dir> come from
+// it as they were, and hydration leaves them be (suppressHydrationWarning). Set them here, in this
+// browser's language, before anything renders, so right-to-left pages lay out right to left.
+if (typeof document !== "undefined") {
+  document.documentElement.lang = getLocale();
+  document.documentElement.dir = getTextDirection();
+}
 
 declare module "react-aria-components" {
   interface RouterConfig {
@@ -103,34 +112,38 @@ function RootDocument({children}: {children: React.ReactNode}) {
       <body>
         {/* Lucide defaults to 24px icons; HeroUI only sizes icons inside some components (e.g. small buttons), so default every icon to 16px. */}
         <LucideProvider size={16}>
-          <ThemeProvider defaultTheme="system" storageKey="ui-theme">
-            <PostHogProvider
-              apiKey={import.meta.env.VITE_PUBLIC_POSTHOG_KEY}
-              options={{
-                // PostHog's managed reverse proxy: a CNAME on our domain, past ad blockers, without
-                // running the Worker for every event. (The server still sends to PostHog directly.)
-                api_host: "https://e.wafflehaus.io",
-                ui_host: "https://us.posthog.com",
-                defaults: "2025-05-24",
-                // Dev would otherwise send to the production project (the server skips dev too). To
-                // watch events while developing, run posthog.opt_in_capturing() in the console.
-                opt_out_capturing_by_default: import.meta.env.MODE === "development",
-                capture_exceptions: import.meta.env.MODE !== "development",
-                // Session replay (on in the PostHog project). Nothing is masked except passwords, which
-                // are always masked. Dev sessions aren't recorded.
-                session_recording: {maskAllInputs: false},
-                disable_session_recording: import.meta.env.MODE === "development",
-                debug: import.meta.env.MODE === "development",
-              }}>
-              <PostHogIdentity />
-              <RouterProvider navigate={(to, options) => router.navigate({...options, to})}>
-                <IntlProvider locale={getLocale()} timeZone={TIME_ZONE}>
-                  {children}
-                </IntlProvider>
-              </RouterProvider>
-            </PostHogProvider>
-            <ThemedToaster />
-          </ThemeProvider>
+          {/* React Aria (under HeroUI) takes its reading direction from here, not from <html dir>:
+              without it, popovers, menus and arrow keys follow the browser's language. */}
+          <I18nProvider locale={getLocale()}>
+            <ThemeProvider defaultTheme="system" storageKey="ui-theme">
+              <PostHogProvider
+                apiKey={import.meta.env.VITE_PUBLIC_POSTHOG_KEY}
+                options={{
+                  // PostHog's managed reverse proxy: a CNAME on our domain, past ad blockers, without
+                  // running the Worker for every event. (The server still sends to PostHog directly.)
+                  api_host: "https://e.wafflehaus.io",
+                  ui_host: "https://us.posthog.com",
+                  defaults: "2025-05-24",
+                  // Dev would otherwise send to the production project (the server skips dev too). To
+                  // watch events while developing, run posthog.opt_in_capturing() in the console.
+                  opt_out_capturing_by_default: import.meta.env.MODE === "development",
+                  capture_exceptions: import.meta.env.MODE !== "development",
+                  // Session replay (on in the PostHog project). Nothing is masked except passwords, which
+                  // are always masked. Dev sessions aren't recorded.
+                  session_recording: {maskAllInputs: false},
+                  disable_session_recording: import.meta.env.MODE === "development",
+                  debug: import.meta.env.MODE === "development",
+                }}>
+                <PostHogIdentity />
+                <RouterProvider navigate={(to, options) => router.navigate({...options, to})}>
+                  <IntlProvider locale={getLocale()} timeZone={TIME_ZONE}>
+                    {children}
+                  </IntlProvider>
+                </RouterProvider>
+              </PostHogProvider>
+              <ThemedToaster />
+            </ThemeProvider>
+          </I18nProvider>
           <TanStackDevtools
             config={{position: "bottom-right"}}
             plugins={[
@@ -150,6 +163,9 @@ function ThemedToaster() {
   return (
     <Toaster
       theme={theme}
+      dir={getTextDirection()}
+      // The corner across from where reading starts, in either direction.
+      position={getTextDirection() === "rtl" ? "bottom-left" : "bottom-right"}
       expand
       closeButton
       swipeDirections={[]}

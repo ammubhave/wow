@@ -116,7 +116,7 @@ function AccountMenu({
             </Dropdown.Item>
           </Dropdown.Section>
           <Dropdown.Item id="sign-out" textValue={m.core_ext_popup_sign_out()}>
-            <LogOutIcon />
+            <LogOutIcon className="rtl:-scale-x-100" />
             <Label>{m.core_ext_popup_sign_out()}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>

@@ -68,7 +68,7 @@ function DocsNav({slug, onNavigate}: {slug: string; onNavigate?: () => void}) {
                         ? "bg-accent/10 text-accent font-medium"
                         : "text-muted hover:text-foreground hover:bg-default/60"
                     )}>
-                    {page.title}
+                    <bdi>{page.title}</bdi>
                   </Link>
                 </li>
               );
@@ -108,7 +108,7 @@ function OnThisPage({headings, activeId}: {headings: Heading[]; activeId: string
                   ? "border-accent text-accent font-medium"
                   : "text-muted hover:text-foreground border-transparent"
               )}>
-              {heading.text}
+              <bdi>{heading.text}</bdi>
             </a>
           </li>
         ))}
@@ -133,10 +133,10 @@ function Pager({page}: {page: DocPage}) {
           to={docHref(previous.slug)}
           className="border-separator hover:bg-default/40 flex flex-col gap-1 border p-4 transition-colors">
           <span className="text-muted flex items-center gap-1 text-xs">
-            <ArrowLeftIcon className="size-3" aria-hidden="true" />
+            <ArrowLeftIcon className="size-3 rtl:-scale-x-100" aria-hidden="true" />
             {m.pub_docs_previous()}
           </span>
-          <span className="font-medium">{previous.title}</span>
+          <bdi className="font-medium">{previous.title}</bdi>
         </Link>
       ) : (
         <span />
@@ -147,9 +147,9 @@ function Pager({page}: {page: DocPage}) {
           className="border-separator hover:bg-default/40 flex flex-col items-end gap-1 border p-4 text-end transition-colors">
           <span className="text-muted flex items-center gap-1 text-xs">
             {m.pub_docs_next()}
-            <ArrowRightIcon className="size-3" aria-hidden="true" />
+            <ArrowRightIcon className="size-3 rtl:-scale-x-100" aria-hidden="true" />
           </span>
-          <span className="font-medium">{next.title}</span>
+          <bdi className="font-medium">{next.title}</bdi>
         </Link>
       )}
     </div>
@@ -269,14 +269,15 @@ export function DocsShell({base, slug}: {base: string; slug: string}) {
             </div>
             {page && Content ? (
               <>
-                <header className="flex flex-col gap-3">
+                {/* The docs are written in English only: left to right, whatever the app's language. */}
+                <header lang="en" dir="ltr" className="flex flex-col gap-3">
                   <span className="text-accent text-xs font-semibold tracking-wider uppercase">
                     {page.section}
                   </span>
                   <Typography type="h1">{page.title}</Typography>
                   <p className="text-muted text-lg leading-relaxed">{page.description}</p>
                 </header>
-                <div ref={articleRef}>
+                <div ref={articleRef} lang="en" dir="ltr">
                   <Suspense fallback={<DocTextSkeleton />}>
                     <Typography.Prose
                       className={cn(

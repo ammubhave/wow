@@ -4,6 +4,7 @@ import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {ControlledModal} from "@/components/controlled-dialog";
 import {IconTooltip} from "@/components/icon-button";
 import {HelpLink} from "@/docs/components/help-link";
+import {isolate} from "@/lib/direction";
 import {PUZZLE_FORMULA_GROUPS} from "@/lib/formula-docs";
 import {m} from "@/paraglide/messages";
 
@@ -53,9 +54,11 @@ export function SheetToolsDialog({
                         <span className="font-mono text-sm font-semibold">{tool.name}</span>
                         <span className="text-muted text-sm">{tool.what}</span>
                         <span className="text-xs">
-                          <code className="bg-default rounded px-1 py-0.5">{tool.example}</code>
+                          <code dir="ltr" className="bg-default rounded px-1 py-0.5">
+                            {tool.example}
+                          </code>
                           <span className="text-muted">
-                            {m.cn_sheet_tools_gives({gives: tool.gives})}
+                            {m.cn_sheet_tools_gives({gives: isolate(tool.gives)})}
                           </span>
                         </span>
                       </div>

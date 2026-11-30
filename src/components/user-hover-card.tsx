@@ -115,8 +115,10 @@ function WhereTheyAre({userId}: {userId: string | undefined}) {
           params={{workspaceSlug: workspace.slug, puzzleId: puzzle.id}}
           className="text-foreground hover:text-accent flex min-w-0 items-center gap-1.5 font-medium">
           <span className="bg-success size-1.5 shrink-0 rounded-full" aria-hidden />
-          <span className="truncate">{puzzle.name}</span>
-          <ArrowRightIcon className="size-3 shrink-0" aria-hidden />
+          <span dir="auto" className="truncate">
+            {puzzle.name}
+          </span>
+          <ArrowRightIcon className="size-3 shrink-0 rtl:-scale-x-100" aria-hidden />
         </Link>
       ))}
     </div>
@@ -141,7 +143,7 @@ export function UserPresenceChip({user}: {user: User}) {
 
 /** Who's working on something, as overlapping avatars (names on hover); compact for table cells. */
 const AVATAR_ENTER =
-  "animate-in fade-in zoom-in-50 slide-in-from-right-1 duration-300 ease-out motion-reduce:animate-none";
+  "animate-in fade-in zoom-in-50 slide-in-from-end-1 duration-300 ease-out motion-reduce:animate-none";
 const AVATAR_LEAVE =
   "animate-out fade-out zoom-out-50 fill-mode-forwards duration-200 ease-in motion-reduce:hidden";
 const LEAVE_MS = 200;
