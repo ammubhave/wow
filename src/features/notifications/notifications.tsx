@@ -511,6 +511,14 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
   const openedAt = useMountedAt();
   const newestUnread = notifications.find(isUnread);
   const [doNotDisturb] = useDoNotDisturb();
+  // Switching Do not disturb (here or in another tab): the bell swings, then folds into the
+  // crossed-out bell; switching it off, the bell pops back. Not on load.
+  const [dndShown, setDndShown] = useState(doNotDisturb);
+  const [dndToggles, setDndToggles] = useState(0);
+  if (dndShown !== doNotDisturb) {
+    setDndShown(doNotDisturb);
+    setDndToggles(count => count + 1);
+  }
   const ring =
     !doNotDisturb && newestUnread && newestUnread.timestamp > openedAt ? newestUnread : undefined;
   // The tab's title counts what's unread, and while you're in another tab, names the latest solve
@@ -609,7 +617,20 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
               ring &&
                 (ring.type === "announcement" ? "animate-bell-ring-strong" : "animate-bell-ring")
             )}>
-            {doNotDisturb ? <BellOffIcon /> : <BellIcon />}
+            {dndToggles === 0 ? (
+              doNotDisturb ? (
+                <BellOffIcon />
+              ) : (
+                <BellIcon />
+              )
+            ) : doNotDisturb ? (
+              <span key={dndToggles} className="relative inline-flex">
+                <BellIcon className="animate-bell-fold-out origin-top" />
+                <BellOffIcon className="animate-bell-fold-in absolute inset-0" />
+              </span>
+            ) : (
+              <BellIcon key={dndToggles} className="animate-reaction-pop" />
+            )}
           </span>
         </IconButton>
         {unread > 0 && (
