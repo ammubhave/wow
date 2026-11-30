@@ -141,6 +141,27 @@ describe("chat messages", () => {
     later.close();
   });
 
+  it("quotes the message a reply answers, and ignores a reply to an unknown message", async () => {
+    const {stub, url} = await roomWith(0);
+    const socket = await openSocket(stub, url);
+    await socket.next<Snapshot>(m => m.type === "snapshot");
+    socket.send({type: "send", text: "what   is\nthe answer"});
+    const original = await socket.next<{message: ChatMessage}>(
+      m => m.type === "message" && m.isNew
+    );
+    socket.send({type: "send", text: "TROUT", replyTo: original.message.id});
+    const reply = await socket.next<{message: ChatMessage}>(m => m.type === "message" && m.isNew);
+    expect(reply.message.replyTo).toEqual({
+      id: original.message.id,
+      name: original.message.name,
+      text: "what is the answer",
+    });
+    socket.send({type: "send", text: "orphan", replyTo: "no-such-message"});
+    const orphan = await socket.next<{message: ChatMessage}>(m => m.type === "message" && m.isNew);
+    expect(orphan.message.replyTo).toBeUndefined();
+    socket.close();
+  });
+
   it("answers an Eggö command with Eggö's message", async () => {
     const {stub, url} = await roomWith(0);
     const socket = await openSocket(stub, url);

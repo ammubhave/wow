@@ -367,8 +367,11 @@ export function NotificationsWebSocket({
         const finishedRound = finishesRound(puzzleId);
         const milestone = reachesMilestone(puzzleId);
         // The toast must still show if the (lazily loaded) confetti fails.
+        // In the team's colors, with its emoji (Settings › Look).
+        const look = queryClient.getQueryData(workspaceQueryOptions(workspaceSlug).queryKey)?.theme;
         await celebrate(
-          message.isMeta ? "meta" : finishedRound || milestone ? "round" : "puzzle"
+          message.isMeta ? "meta" : finishedRound || milestone ? "round" : "puzzle",
+          look
         ).catch(() => {});
         // The answer decrypts into place, as it does on the board.
         const answer = body && (

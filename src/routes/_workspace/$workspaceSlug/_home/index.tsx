@@ -87,6 +87,7 @@ import {
   getPuzzleStatusGroups,
   getPuzzleStatusOptions,
   StatusDot,
+  statusDotColor,
 } from "@/lib/puzzleStatuses";
 import {setFavoritesMutationOptions, workspaceMutations} from "@/lib/workspace-mutations";
 import {WorkspaceRoomState} from "@/server/do/workspace";
@@ -237,9 +238,9 @@ const ArrangingContext = createContext(false);
  */
 const ReadOnlyContext = createContext(false);
 /** Each round's solved and total puzzle counts, by round id. */
-const RoundProgressContext = createContext<ReadonlyMap<string, {solved: number; total: number}>>(
-  new Map()
-);
+const RoundProgressContext = createContext<
+  ReadonlyMap<string, {solved: number; total: number; statuses: (string | null)[]}>
+>(new Map());
 
 type BoardPuzzle = React.ComponentProps<typeof EditPuzzleDialog>["puzzle"];
 
@@ -896,6 +897,107 @@ function getRowClassNamesForStatus(status: string | null) {
   return isSolvedStatus(status) ? "text-muted" : getBgColorClassNamesForPuzzleStatus(status);
 }
 
+/**
+ * The round you're scrolled into on the board, once its own header row has scrolled up out of
+ * view (null while it shows, or at the top). The board renders only the rows on screen, so a
+ * sticky header row can't work: this finds the topmost visible row and the round it belongs to.
+ */
+function useStuckRound(
+  scrollRef: React.RefObject<HTMLDivElement | null>,
+  rounds: WorkspaceRoomState["rounds"]
+) {
+  const [stuck, setStuck] = useState<{id: string; name: string} | null>(null);
+  const roundsKey = rounds
+    .map(r => `${r.id}:${r.name}:${r.puzzles.map(p => p.id).join(",")}`)
+    .join("|");
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return undefined;
+    const roundOf = new Map<string, {id: string; name: string}>();
+    for (const round of rounds) {
+      const label = {id: round.id, name: round.name};
+      roundOf.set(unassignedGroupId(round.id), label);
+      for (const puzzle of round.puzzles) roundOf.set(puzzle.id, label);
+    }
+    const roundIds = new Set(rounds.map(r => r.id));
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const top = scroller.getBoundingClientRect().top + HEADING_HEIGHT;
+      const first = [...scroller.querySelectorAll<HTMLElement>("[role=row][data-key]")]
+        .filter(row => row.getBoundingClientRect().bottom > top + 1)
+        .toSorted((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+      const key = first?.dataset.key;
+      const next = !key || roundIds.has(key) ? null : (roundOf.get(key) ?? null);
+      setStuck(current => (current?.id === next?.id ? current : next));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    scroller.addEventListener("scroll", onScroll, {passive: true});
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+    // `roundsKey` stands for `rounds` (a new array on every update).
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollRef, roundsKey]);
+  return stuck;
+}
+
+/** The scrolled-into round's name, pinned under the column headers (see useStuckRound). */
+function StuckRoundLabel({
+  name,
+  progress,
+}: {
+  name: string;
+  progress: {solved: number; total: number} | undefined;
+}) {
+  return (
+    <div
+      aria-hidden
+      className="bg-surface-secondary/95 border-separator animate-in fade-in slide-in-from-top-1 pointer-events-none absolute inset-x-0 z-10 flex items-center gap-2 border-b ps-10 pe-4 text-xs shadow-sm backdrop-blur duration-150 motion-reduce:animate-none md:ps-17"
+      style={{top: HEADING_HEIGHT, height: ROW_HEIGHT - 8}}>
+      <span className="text-foreground truncate text-sm font-semibold">{name}</span>
+      {progress && progress.total > 0 && (
+        <span className="text-muted ms-auto tabular-nums">
+          {progress.solved}/{progress.total}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Most dots a collapsed round shows; past that, a count. */
+const MAX_ROUND_DOTS = 24;
+
+/**
+ * A collapsed round: a dot per puzzle in its status colour (grey for none), so you see how the
+ * round is going without opening it. Desktop only (phones need the room for the name).
+ */
+function RoundStatusDots({statuses}: {statuses: (string | null)[]}) {
+  const shown = statuses.slice(0, MAX_ROUND_DOTS);
+  return (
+    <span
+      aria-hidden
+      className="animate-in fade-in flex max-w-48 flex-wrap items-center gap-0.5 duration-200 motion-reduce:animate-none max-md:hidden">
+      {shown.map((status, i) => (
+        <span
+          // oxlint-disable-next-line react/no-array-index-key -- the round's puzzles in board order; position is the identity.
+          key={i}
+          className={cn("size-1.5 rounded-full", statusDotColor(status) ?? "bg-default")}
+        />
+      ))}
+      {statuses.length > shown.length && (
+        <span className="text-muted ms-0.5 text-[10px] tabular-nums">
+          +{statuses.length - shown.length}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** The board's search (trimmed, lowercased), so names can highlight what matches. */
 const SearchContext = createContext("");
 
@@ -1043,6 +1145,7 @@ function BlackboardPage() {
   const [boardLayout] = useState(() => new TableLayout());
   const boardScrollRef = useRef<HTMLDivElement>(null);
   const boardBoxRef = useRef<HTMLDivElement>(null);
+  const stuckRound = useStuckRound(boardScrollRef, workspace.rounds);
   const [isNarrow, setIsNarrow] = useState(false);
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) =>
@@ -1159,7 +1262,11 @@ function BlackboardPage() {
       new Map(
         workspace.rounds.map(r => [
           r.id,
-          {solved: r.puzzles.filter(p => isSolvedStatus(p.status)).length, total: r.puzzles.length},
+          {
+            solved: r.puzzles.filter(p => isSolvedStatus(p.status)).length,
+            total: r.puzzles.length,
+            statuses: r.puzzles.map(p => p.status),
+          },
         ])
       ),
     [workspace.rounds]
@@ -1762,6 +1869,12 @@ function BlackboardPage() {
                                 </Table.ScrollContainer>
                               </Table>
                             </Virtualizer>
+                            {stuckRound && (
+                              <StuckRoundLabel
+                                name={stuckRound.name}
+                                progress={roundProgress.get(stuckRound.id)}
+                              />
+                            )}
                           </div>
                         </ArrangingContext>
                       </RoundProgressContext>
@@ -1915,7 +2028,7 @@ const BlackboardRound = memo(function BlackboardRound({
       </Table.Cell>
       {/* Over the Answer column too. */}
       <Table.Cell colSpan={2} className={cn(CELL, "relative")} textValue={round.name}>
-        {() => (
+        {({isExpanded}) => (
           <div className="flex w-full min-w-0 items-center gap-2">
             <TeammateChangeFlash key={round.id} roundId={round.id} />
             <JustAdded isBeingCreated={isBeingCreated} />
@@ -1931,6 +2044,7 @@ const BlackboardRound = memo(function BlackboardRound({
             {/* Locked to the cell's right edge, so every round's progress lines up. */}
             {puzzleCount > 0 && (
               <div className="ml-auto flex shrink-0 items-center gap-2">
+                {!isExpanded && progress && <RoundStatusDots statuses={progress.statuses} />}
                 <ProgressBar
                   key={round.id}
                   aria-label={`${round.name}: ${solvedCount} of ${puzzleCount} puzzles solved`}

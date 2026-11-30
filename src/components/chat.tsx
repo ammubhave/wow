@@ -12,7 +12,7 @@ import {
 import {Avatar, Menu, Spinner} from "@heroui/react";
 import {useQuery} from "@tanstack/react-query";
 import {useParams} from "@tanstack/react-router";
-import {MessagesSquareIcon, PinIcon} from "lucide-react";
+import {MessagesSquareIcon, PinIcon, ReplyIcon, XIcon} from "lucide-react";
 import {useEffect, useEffectEvent, useRef, useState} from "react";
 import {TokenFieldValue} from "react-aria-components/TokenField";
 import {flushSync} from "react-dom";
@@ -21,7 +21,7 @@ import {ReadyState} from "react-use-websocket/dist/lib/constants";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 
-import {IconTooltip} from "@/components/icon-button";
+import {IconButton, IconTooltip} from "@/components/icon-button";
 import {AwardBadges} from "@/features/awards/awards-provider";
 import {usePresences} from "@/features/presences/presences";
 import {PuzzleVoiceStrip} from "@/features/voice/voice-ui";
@@ -37,8 +37,9 @@ import type {
   ChatMessage as ChatMessageData,
   ChatRoomReceivedMessage,
   ChatRoomSentMessage,
+  ReplyQuote,
 } from "@/server/do/chat";
-import {mentionMarkdown} from "@/server/notifications";
+import {mentionMarkdown, plainMentions} from "@/server/notifications";
 import {VOICE_LOBBY} from "@/server/voice";
 
 import {MessageActions, MessageEditor, PinnedBar} from "./chat-message-tools";
@@ -58,6 +59,19 @@ function showMessage(id: string) {
   const element = document.getElementById(`chat-message-${id}`);
   element?.scrollIntoView({behavior: "smooth", block: "center"});
   element?.focus({preventScroll: true});
+}
+
+/** On a reply: who and what it replies to. Pressing it goes to that message, if it's loaded. */
+function ReplyQuoteLine({quote}: {quote: ReplyQuote}) {
+  return (
+    <button
+      type="button"
+      onClick={() => showMessage(quote.id)}
+      className="border-separator hover:border-accent text-muted -mb-0.5 flex max-w-full min-w-0 cursor-pointer items-center gap-1 border-s-2 ps-2 text-start text-xs transition-colors">
+      <span className="text-foreground shrink-0 font-medium">{quote.name}</span>
+      <span className="min-w-0 truncate">{quote.text}</span>
+    </button>
+  );
 }
 
 /** Consecutive messages from one sender within this window are grouped under one header. */
@@ -116,7 +130,7 @@ function startsGroup(messages: ChatMessageData[], idx: number) {
  * it can't post twice) whenever the chat reconnects, and kept in the browser so closing the tab
  * doesn't lose it.
  */
-type Outgoing = {nonce: string; text: string; images?: string[]};
+type Outgoing = {nonce: string; text: string; images?: string[]; replyTo?: ReplyQuote};
 
 const outboxKey = (chatPath: string) => `wow:chat-outbox:${chatPath}`;
 function loadOutbox(chatPath: string): Outgoing[] {
@@ -266,6 +280,22 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
   // A pinned message that isn't loaded yet: older pages load until it is, then it's shown.
   const pendingJump = useRef<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // The message your next one replies to (chosen with Reply on it), quoted above the composer.
+  const [replyingTo, setReplyingTo] = useState<ReplyQuote | null>(null);
+  const startReply = (message: ChatMessageData) => {
+    const text = plainMentions(message.text).replaceAll(/\s+/g, " ").trim();
+    setReplyingTo({
+      id: message.id,
+      name: message.name,
+      text: text || (message.images?.length ? "Image" : ""),
+    });
+    // Straight to typing the reply.
+    requestAnimationFrame(() =>
+      rootRef.current
+        ?.querySelector<HTMLElement>(".react-aria-TokenField [contenteditable]")
+        ?.focus()
+    );
+  };
   const me = authClient.useSession().data?.user.id;
   const [isUploading, setIsUploading] = useState(false);
   const mountedAt = useMountedAt();
@@ -419,11 +449,18 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
     const {nonce, text} = outgoing;
     const message: ChatRoomSentMessage = {type: "send", text, nonce};
     if (outgoing.images) message.images = outgoing.images;
+    if (outgoing.replyTo) message.replyTo = outgoing.replyTo.id;
     sendJsonMessage(message, false);
   };
   /** A new message: kept in the outbox until the room confirms it. */
   const post = (text: string, imageIds?: string[]) => {
-    const outgoing: Outgoing = {nonce: crypto.randomUUID(), text, images: imageIds};
+    const outgoing: Outgoing = {
+      nonce: crypto.randomUUID(),
+      text,
+      images: imageIds,
+      ...(replyingTo && {replyTo: replyingTo}),
+    };
+    setReplyingTo(null);
     setOutbox(current => [...current, outgoing]);
     if (readyState === ReadyState.OPEN) transmit(outgoing);
     trackChat({type: "send", text, images: imageIds}, puzzleId ? "puzzle" : "team");
@@ -657,6 +694,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                         </div>
                       )}
                       <ChatMessage.Content className="flex min-w-0 flex-1 flex-col gap-1.5 wrap-anywhere">
+                        {message.replyTo && !message.deleted && (
+                          <ReplyQuoteLine quote={message.replyTo} />
+                        )}
                         {message.deleted ? (
                           <p className="text-muted text-sm italic">Message deleted</p>
                         ) : editingId === message.id ? (
@@ -701,6 +741,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                           />
                           <MessageActions
                             message={message}
+                            onReply={isArchived ? undefined : () => startReply(message)}
                             isMine={me !== undefined && message.userId === me}
                             onPin={isPinned =>
                               send({type: "pin", messageId: message.id, pinned: isPinned})
@@ -759,6 +800,23 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
         <p className="text-muted px-3 pb-3 text-center text-xs">This workspace is archived.</p>
       ) : (
         <div className="px-3">
+          {replyingTo && (
+            <div className="animate-in fade-in slide-in-from-bottom-1 mb-1 flex items-center gap-2 text-xs duration-150 motion-reduce:animate-none">
+              <ReplyIcon className="text-muted size-3.5 shrink-0" aria-hidden />
+              <span className="text-muted min-w-0 flex-1 truncate">
+                Reply to <span className="text-foreground font-medium">{replyingTo.name}</span>
+                {replyingTo.text && `: ${replyingTo.text}`}
+              </span>
+              <IconButton
+                size="sm"
+                variant="ghost"
+                label="Cancel reply"
+                className="size-6 min-w-6"
+                onPress={() => setReplyingTo(null)}>
+                <XIcon className="size-3.5" />
+              </IconButton>
+            </div>
+          )}
           <PromptInput
             layout="compact"
             size="sm"

@@ -77,6 +77,11 @@ export function getBgColorClassNamesForPuzzleStatusNoHover(status: string | null
  * A small dot in the status's colour, beside it in status menus so they read at a glance. None for
  * "None".
  */
+/** The status's dot colour class, or null for "None". */
+export function statusDotColor(status: string | null) {
+  return (status === null ? null : findStatusGroup(status)?.dotColor) ?? null;
+}
+
 export function StatusDot({status}: {status: string | null}) {
   const group = status === null ? null : findStatusGroup(status);
   return (

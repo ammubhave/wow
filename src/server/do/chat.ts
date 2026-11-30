@@ -23,6 +23,8 @@ const chatRoomSentMessageSchema = z.union([
       images: imageIdSchema.array().max(10).optional(),
       // The sender's own id for this message (see ChatMessage.nonce).
       nonce: z.string().max(64).optional(),
+      // The message this one replies to (see ChatMessage.replyTo).
+      replyTo: z.string().max(64).optional(),
     })
     .refine(m => m.text.trim() !== "" || (m.images?.length ?? 0) > 0),
   z.object({
@@ -66,7 +68,16 @@ export type ChatMessage = {
    * message it sends again (not knowing whether the first try got here) from posting twice.
    */
   nonce?: string;
+  /**
+   * The message this replies to, as it was then: its sender and the start of its text, so the
+   * quote reads even if the original is later edited, deleted or not loaded.
+   */
+  replyTo?: ReplyQuote;
 };
+export type ReplyQuote = {id: string; name: string; text: string};
+
+/** How much of the replied-to message a reply quotes. */
+const QUOTE_LENGTH = 140;
 export type ChatRoomReceivedMessage =
   // `pinned`: every pinned message, including ones older than the snapshot's window. `hasMore`:
   // older messages than these exist (ask with "history").
@@ -147,6 +158,24 @@ export class ChatRoom extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
+  }
+
+  /** A reply's quote of message `id` (if it's here and not deleted), as `{replyTo}`. */
+  quote(id: string | undefined): {replyTo: ReplyQuote} | undefined {
+    if (id === undefined) return undefined;
+    const original = this.message(id);
+    if (!original || original.deleted) return undefined;
+    const text = plainMentions(original.text).replaceAll(/\s+/g, " ").trim();
+    return {
+      replyTo: {
+        id: original.id,
+        name: original.name,
+        text:
+          text.length > QUOTE_LENGTH
+            ? `${text.slice(0, QUOTE_LENGTH)}…`
+            : text || (original.images?.length ? "Image" : ""),
+      },
+    };
   }
 
   /** This person's recent message with this nonce, if it's here already. */
@@ -297,6 +326,7 @@ export class ChatRoom extends DurableObject<Env> {
         // other messages are handled) would overwrite a reaction someone added meanwhile.
         reactions: command ? {[command.reaction]: 1} : {},
         ...(m.nonce === undefined ? {} : {nonce: m.nonce}),
+        ...this.quote(m.replyTo),
       };
       // Saved before it's shared, so nobody sees a message that could still be lost.
       this.save(data);

@@ -1,6 +1,13 @@
 import {ChatMessage} from "@heroui-pro/react";
 import {Button, Popover, TextArea} from "@heroui/react";
-import {ChevronDownIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon} from "lucide-react";
+import {
+  ChevronDownIcon,
+  PencilIcon,
+  PinIcon,
+  PinOffIcon,
+  ReplyIcon,
+  Trash2Icon,
+} from "lucide-react";
 import {useEffect, useRef, useState} from "react";
 import {cn} from "tailwind-variants";
 
@@ -12,12 +19,15 @@ import {MENTION_PATTERN, mentionMarkdown, plainMentions} from "@/server/notifica
 export function MessageActions({
   message,
   isMine,
+  onReply,
   onPin,
   onEdit,
   onDelete,
 }: {
   message: ChatMessageData;
   isMine: boolean;
+  /** Missing where you can't post (an archived workspace). */
+  onReply?: () => void;
   onPin: (pinned: boolean) => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -25,6 +35,11 @@ export function MessageActions({
   const [isConfirming, setIsConfirming] = useState(false);
   return (
     <>
+      {onReply && (
+        <ChatMessage.Action aria-label="Reply" tooltip="Reply" onPress={onReply}>
+          <ReplyIcon className="size-4" />
+        </ChatMessage.Action>
+      )}
       <ChatMessage.Action
         aria-label={message.pinned ? "Unpin message" : "Pin message"}
         tooltip={message.pinned ? "Unpin" : "Pin to the top of the chat"}
