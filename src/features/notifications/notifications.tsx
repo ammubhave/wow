@@ -1,5 +1,6 @@
 import {CellSwitch} from "@heroui-pro/react";
 import {Badge, Button, Popover, Spinner, Tabs} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {useNavigate} from "@tanstack/react-router";
 import {
@@ -34,6 +35,7 @@ import {describe, driveFolderUrl} from "@/lib/notification-text";
 import {orpc} from "@/lib/orpc";
 import {useWebSocket} from "@/lib/use-websocket";
 import {workspaceMutations, workspaceQueryOptions} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 import type {
   PushKind,
   NotificationClientMessage,
@@ -98,11 +100,7 @@ function DevicePush({prefs}: {prefs: Prefs}) {
       .then(() => track(on ? "push_enabled" : "push_disabled"))
       .catch((error: unknown) => {
         console.warn("Couldn't change push notifications", error);
-        toast.error(
-          on
-            ? "Could not turn on notifications for this device."
-            : "Could not turn off notifications for this device."
-        );
+        toast.error(on ? m.core_notif_push_on_failed() : m.core_notif_push_off_failed());
       })
       .finally(() => setPending(false));
   };
@@ -111,31 +109,29 @@ function DevicePush({prefs}: {prefs: Prefs}) {
       {(push.status === "on" || push.status === "off") && (
         <CellSwitch isSelected={push.status === "on"} isDisabled={pending} onChange={toggle}>
           <CellSwitch.Trigger>
-            <CellSwitch.Label>Notify this device when WOW is closed</CellSwitch.Label>
+            <CellSwitch.Label>{m.core_notif_push_label()}</CellSwitch.Label>
             <CellSwitch.Control />
           </CellSwitch.Trigger>
         </CellSwitch>
       )}
       {push.status === "needsInstall" && (
         <p className="text-muted text-xs">
-          To get notifications on an iPhone or iPad, tap Share, then{" "}
-          <strong>Add to Home Screen</strong>. Then open WOW from the Home Screen.
+          <ParaglideMessage message={m.core_notif_push_needs_install} markup={{strong: Strong}} />
         </p>
       )}
       {push.status === "blocked" && (
-        <p className="text-muted text-xs">
-          Your browser blocks notifications for WOW. Allow them in the site settings of your
-          browser.
-        </p>
+        <p className="text-muted text-xs">{m.core_notif_push_blocked()}</p>
       )}
       {install && (
         <Button size="sm" variant="secondary" onPress={() => void install()}>
-          Install app
+          {m.core_notif_install_app()}
         </Button>
       )}
     </>
   );
 }
+
+const Strong = ({children}: {children?: React.ReactNode}) => <strong>{children}</strong>;
 
 const notificationsQueryKey = (workspaceSlug: string) => ["notifications", workspaceSlug] as const;
 /** Your read state (per person, kept by the server; see ReadState). */
@@ -390,7 +386,7 @@ export function NotificationsWebSocket({
             <>
               {answer}
               {answer && ". "}
-              {finishedRound} is complete!
+              {m.core_notif_round_complete({round: finishedRound})}
             </>
           ) : (
             answer || undefined
@@ -398,14 +394,16 @@ export function NotificationsWebSocket({
           action:
             me && mightHaveHelped(puzzleId)
               ? {
-                  label: "I helped",
+                  label: m.core_notif_i_helped(),
                   onClick: () =>
                     setContributor({workspaceSlug, puzzleId, userId: me, contributed: true}),
                 }
               : undefined,
         });
         if (milestone) {
-          toast(`${milestone} solves! 🎉`, {description: `The team solved ${milestone} puzzles.`});
+          toast(m.core_notif_milestone_title({milestone}), {
+            description: m.core_notif_milestone_body({milestone}),
+          });
         }
       } else if (message.type === "swarm") {
         // Everyone's asked to help: it stays until it's dismissed, and goes to the puzzle.
@@ -413,7 +411,7 @@ export function NotificationsWebSocket({
           description: body,
           icon: <SirenIcon className="text-warning size-4" />,
           duration: Infinity,
-          action: {label: "Open", onClick: () => open(message)},
+          action: {label: m.core_notif_open(), onClick: () => open(message)},
           onDismiss: t => {
             // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel.postMessage takes no targetOrigin (same-origin only).
             toastDismissBroadcastChannel?.postMessage(t.id);
@@ -434,7 +432,7 @@ export function NotificationsWebSocket({
           description: body,
           icon: <MailIcon className="size-4" />,
           duration: Infinity,
-          action: {label: "Open", onClick: () => open(message)},
+          action: {label: m.core_notif_open(), onClick: () => open(message)},
           onDismiss: t => {
             // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel.postMessage takes no targetOrigin (same-origin only).
             toastDismissBroadcastChannel?.postMessage(t.id);
@@ -445,7 +443,7 @@ export function NotificationsWebSocket({
           description: body,
           duration: Infinity,
           action: {
-            label: message.blockingFileId ? "Open the file" : "Open folder",
+            label: message.blockingFileId ? m.core_notif_open_file() : m.core_notif_open_folder(),
             onClick: () => open(message),
           },
         });
@@ -453,13 +451,13 @@ export function NotificationsWebSocket({
         toast(title, {
           description: body,
           icon: <StarIcon className="text-warning size-4" />,
-          action: {label: "Open", onClick: () => open(message)},
+          action: {label: m.core_notif_open(), onClick: () => open(message)},
         });
       } else {
         toast(title, {
           description: body,
           icon: <AtSignIcon className="size-4" />,
-          action: {label: "Open", onClick: () => open(message)},
+          action: {label: m.core_notif_open(), onClick: () => open(message)},
         });
       }
     },
@@ -547,7 +545,9 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
   useFaviconDot(unread > 0);
   useTitlePrefix(
     (unread > 0 ? `(${unread > 99 ? "99+" : unread}) ` : "") +
-      (solvedAway?.type === "solved" ? `✓ ${solvedAway.puzzleName} solved · ` : "")
+      (solvedAway?.type === "solved"
+        ? m.core_notif_title_solved_prefix({name: solvedAway.puzzleName})
+        : "")
   );
   const ofTab =
     tab === "mentions" ? notifications.filter(n => n.type === "mention") : notifications;
@@ -610,7 +610,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
     if (on && "Notification" in window && Notification.permission !== "granted") {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
-        toast.error("Your browser blocked notifications for this site.");
+        toast.error(m.core_notif_desktop_blocked());
         return;
       }
     }
@@ -623,7 +623,15 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
         <IconButton
           size="sm"
           variant="ghost"
-          label={`Notifications${unread > 0 ? ` (${unread} unread)` : ""}${doNotDisturb ? ", do not disturb is on" : ""}`}>
+          label={
+            unread > 0
+              ? doNotDisturb
+                ? m.core_notif_bell_label_unread_dnd({unread})
+                : m.core_notif_bell_label_unread({unread})
+              : doNotDisturb
+                ? m.core_notif_bell_label_dnd()
+                : m.core_notif_bell_label()
+          }>
           <span
             key={ring?.id}
             className={cn(
@@ -659,19 +667,21 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
         )}
       </Badge.Anchor>
       <Popover.Content placement="bottom end" className="w-[min(24rem,calc(100vw-2rem))]">
-        <Popover.Dialog aria-label="Notifications" className="flex max-h-[70vh] flex-col p-0">
+        <Popover.Dialog
+          aria-label={m.core_notif_notifications()}
+          className="flex max-h-[70vh] flex-col p-0">
           <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
             <Tabs
               selectedKey={tab}
               onSelectionChange={key => setTab(key === "mentions" ? "mentions" : "all")}>
               <Tabs.ListContainer>
-                <Tabs.List aria-label="Show">
+                <Tabs.List aria-label={m.core_notif_tabs_label()}>
                   <Tabs.Tab id="all" className="h-7 px-3 text-xs">
-                    All
+                    {m.core_notif_tab_all()}
                     <Tabs.Indicator />
                   </Tabs.Tab>
                   <Tabs.Tab id="mentions" className="h-7 px-3 text-xs">
-                    Mentions
+                    {m.core_notif_tab_mentions()}
                     <Tabs.Indicator />
                   </Tabs.Tab>
                 </Tabs.List>
@@ -680,7 +690,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
             <IconButton
               size="sm"
               variant={showSettings ? "secondary" : "ghost"}
-              label="Notification settings"
+              label={m.core_notif_settings()}
               aria-pressed={showSettings}
               onPress={() => setShowSettings(s => !s)}>
               <SettingsIcon />
@@ -688,14 +698,14 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
           </div>
           {showSettings && (
             <div className="border-separator flex flex-col gap-1.5 border-y px-3 py-3">
-              <p className="text-muted text-xs">Pop up when…</p>
+              <p className="text-muted text-xs">{m.core_notif_pop_up_when()}</p>
               {(
                 [
-                  ["solves", "A puzzle is solved"],
-                  ["announcements", "There is an announcement"],
-                  ["mentions", "Someone mentions you"],
-                  ["emails", "The workspace gets an email"],
-                  ["favorites", "A puzzle you starred changes"],
+                  ["solves", m.core_notif_pref_solves()],
+                  ["announcements", m.core_notif_pref_announcements()],
+                  ["mentions", m.core_notif_pref_mentions()],
+                  ["emails", m.core_notif_pref_emails()],
+                  ["favorites", m.core_notif_pref_favorites()],
                 ] as const
               ).map(([key, label]) => (
                 <CellSwitch
@@ -710,27 +720,29 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
               ))}
               <CellSwitch isSelected={prefs.desktop} onChange={on => void enableDesktop(on)}>
                 <CellSwitch.Trigger>
-                  <CellSwitch.Label>Desktop notifications when hidden</CellSwitch.Label>
+                  <CellSwitch.Label>{m.core_notif_pref_desktop()}</CellSwitch.Label>
                   <CellSwitch.Control />
                 </CellSwitch.Trigger>
               </CellSwitch>
               <DevicePush prefs={prefs} />
               <CellSwitch isSelected={callSounds} onChange={setCallSounds}>
                 <CellSwitch.Trigger>
-                  <CellSwitch.Label>Call join and leave sounds</CellSwitch.Label>
+                  <CellSwitch.Label>{m.core_notif_pref_call_sounds()}</CellSwitch.Label>
                   <CellSwitch.Control />
                 </CellSwitch.Trigger>
               </CellSwitch>
             </div>
           )}
-          <ul className="min-h-0 flex-1 overflow-y-auto py-1" aria-label="Notifications">
+          <ul
+            className="min-h-0 flex-1 overflow-y-auto py-1"
+            aria-label={m.core_notif_notifications()}>
             {shown.length === 0 && (
               <li className="text-muted px-3 py-8 text-center text-sm">
                 {!showAll && ofTab.length > 0
-                  ? "No unread notifications."
+                  ? m.core_notif_empty_unread()
                   : tab === "mentions"
-                    ? "No mentions yet."
-                    : "No notifications yet."}
+                    ? m.core_notif_empty_mentions()
+                    : m.core_notif_empty()}
               </li>
             )}
             {shown.map(notification => {
@@ -779,7 +791,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
                     {unreadNow && (
                       <span
                         className="bg-accent mt-1.5 size-2 shrink-0 rounded-full"
-                        aria-label="Unread"
+                        aria-label={m.core_notif_unread()}
                       />
                     )}
                   </button>
@@ -793,8 +805,8 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
                 className="text-muted flex min-h-px items-center justify-center gap-2 text-xs">
                 {loadingOlder && (
                   <span className="flex items-center gap-2 py-3">
-                    <Spinner size="sm" aria-label="Loading earlier notifications" />
-                    Loading earlier notifications…
+                    <Spinner size="sm" aria-label={m.core_notif_loading_earlier_label()} />
+                    {m.core_notif_loading_earlier()}
                   </span>
                 )}
               </li>
@@ -802,11 +814,11 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
           </ul>
           <div className="border-separator flex items-center justify-between gap-2 border-t px-2 py-1.5">
             <Button size="sm" variant="ghost" onPress={() => setShowAll(all => !all)}>
-              {showAll ? "Show unread only" : "Show all notifications"}
+              {showAll ? m.core_notif_show_unread_only() : m.core_notif_show_all()}
             </Button>
             <Button size="sm" variant="ghost" isDisabled={unread === 0} onPress={markAllRead}>
               <CheckCheckIcon />
-              Mark all as read
+              {m.core_notif_mark_all_read()}
             </Button>
           </div>
         </Popover.Dialog>
@@ -840,18 +852,21 @@ export function AwaySummary({workspaceSlug}: {workspaceSlug: string}) {
         new Date(entry.activity_log_entry.createdAt).getTime() > since
     ).length;
     const parts = [
-      solves && `${solves} ${solves === 1 ? "solve" : "solves"}`,
-      rounds && `${rounds} new ${rounds === 1 ? "round" : "rounds"}`,
-      announcements && `${announcements} ${announcements === 1 ? "announcement" : "announcements"}`,
-      emails && `${emails} ${emails === 1 ? "email" : "emails"}`,
-      starred && `${starred} ${starred === 1 ? "update" : "updates"} on puzzles you starred`,
-      mentions && `you were mentioned ${mentions === 1 ? "once" : `${mentions} times`}`,
+      solves && m.core_notif_away_solves({count: solves}),
+      rounds && m.core_notif_away_rounds({count: rounds}),
+      announcements && m.core_notif_away_announcements({count: announcements}),
+      emails && m.core_notif_away_emails({count: emails}),
+      starred && m.core_notif_away_starred({count: starred}),
+      mentions && m.core_notif_away_mentions({count: mentions}),
     ].filter(Boolean);
     if (parts.length === 0) return;
-    toast("While you were away", {
+    toast(m.core_notif_away_title(), {
       description: parts.join(" · "),
       duration: 15_000,
-      action: {label: "Show", onClick: () => window.dispatchEvent(new Event(OPEN_BELL_EVENT))},
+      action: {
+        label: m.core_notif_show(),
+        onClick: () => window.dispatchEvent(new Event(OPEN_BELL_EVENT)),
+      },
     });
   });
 

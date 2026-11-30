@@ -1,6 +1,7 @@
 import {AlertDialog, Button} from "@heroui/react";
 
 import {IconTooltip} from "@/components/icon-button";
+import {m} from "@/paraglide/messages";
 
 import {ControlledAlertDialog} from "./controlled-dialog";
 
@@ -32,7 +33,7 @@ export function ConfirmDialog({
     <ControlledAlertDialog isOpen={isOpen} onOpenChange={onOpenChange}>
       <AlertDialog.Container size="sm">
         <AlertDialog.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <AlertDialog.CloseTrigger />
           </IconTooltip>
           <AlertDialog.Header>
@@ -44,7 +45,7 @@ export function ConfirmDialog({
           </AlertDialog.Body>
           <AlertDialog.Footer>
             <Button slot="close" variant="tertiary">
-              Cancel
+              {m.ca_common_cancel()}
             </Button>
             <Button
               variant={status === "danger" ? "danger" : "primary"}

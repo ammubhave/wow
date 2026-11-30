@@ -23,3 +23,5 @@ src/lib/db/dump.json
 extension/key.pem
 extension/.output
 extension/.wxt
+src/paraglide/
+.i18n-compile.lock

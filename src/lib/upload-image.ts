@@ -3,6 +3,8 @@
  * ones are shrunk first, the id is computed here, and the server checks it matches.
  */
 
+import {m} from "@/paraglide/messages";
+
 import {apiAuthHeaders} from "./api-endpoint";
 
 /** Shrinks an image to fit `maxBytes` (and `maxSide` pixels), keeping it legible. */
@@ -17,7 +19,7 @@ async function fitImage(file: File, maxBytes: number, maxSide: number): Promise<
   canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   const blob = await canvas.convertToBlob({type: "image/webp", quality: 0.85});
-  if (blob.size > maxBytes) throw new Error("The image is too large. Use a smaller image.");
+  if (blob.size > maxBytes) throw new Error(m.core_lib_upload_image_too_large());
   return blob;
 }
 
@@ -35,6 +37,6 @@ export async function uploadImage(
     headers: {"Content-Type": blob.type, ...apiAuthHeaders()},
     body: blob,
   });
-  if (!response.ok) throw new Error("Could not upload the image. Try again.");
+  if (!response.ok) throw new Error(m.core_lib_upload_image_failed());
   return id;
 }

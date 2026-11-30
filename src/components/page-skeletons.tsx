@@ -5,6 +5,7 @@ import {useSyncExternalStore} from "react";
 import {cn} from "tailwind-variants";
 
 import {DOC_PAGES, DOC_SECTIONS, findDoc} from "@/docs/registry";
+import {m} from "@/paraglide/messages";
 
 import {Page, READING_WIDTH} from "./page";
 
@@ -62,7 +63,7 @@ export function PageSkeleton({
   children?: React.ReactNode;
 }) {
   return (
-    <div aria-busy="true" aria-label="Loading" className="contents">
+    <div aria-busy="true" aria-label={m.cn_skeleton_loading()} className="contents">
       <Page
         title={title ?? <Skeleton className={TITLE} />}
         actions={actions}
@@ -133,7 +134,10 @@ export function CardSkeleton({
 /** The app's header (SiteHeader) around the page loading below it (routes/_workspace/_app). */
 export function AppSkeleton() {
   return (
-    <div className="[--header-height:calc(--spacing(14))]" aria-busy="true" aria-label="Loading">
+    <div
+      className="[--header-height:calc(--spacing(14))]"
+      aria-busy="true"
+      aria-label={m.cn_skeleton_loading()}>
       <div className="flex flex-col">
         <div className="flex h-12 items-center gap-2 px-4">
           <Skeleton className="size-6 shrink-0 rounded-full" />
@@ -154,7 +158,10 @@ export function AppSkeleton() {
 /** A centered single-card form page (join, invitation). */
 export function CardFormSkeleton() {
   return (
-    <div className="flex flex-1 items-center justify-center" aria-busy="true" aria-label="Loading">
+    <div
+      className="flex flex-1 items-center justify-center"
+      aria-busy="true"
+      aria-label={m.cn_skeleton_loading()}>
       <Card className="w-full max-w-sm">
         <Card.Header>
           <Skeleton className="h-6 w-48" />
@@ -172,7 +179,7 @@ export function CardFormSkeleton() {
 /** My workspaces: the list (a row per workspace) beside the Join card. */
 export function WorkspacesSkeleton() {
   return (
-    <PageSkeleton title="My workspaces" actions={<Skeleton className="h-8 w-40" />}>
+    <PageSkeleton title={m.cn_skeleton_my_workspaces()} actions={<Skeleton className="h-8 w-40" />}>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <WorkspaceListSkeleton />
         <CardSkeleton description={0} body={<JoinCardBody />} />
@@ -194,7 +201,7 @@ function JoinCardBody() {
 /** The workspaces list on My workspaces, while it loads. */
 export function WorkspaceListSkeleton() {
   return (
-    <Card className="gap-0 p-0" aria-busy="true" aria-label="Loading workspaces">
+    <Card className="gap-0 p-0" aria-busy="true" aria-label={m.cn_skeleton_loading_workspaces()}>
       {rows(2, i => (
         <div key={i} className={cn("flex items-center gap-4 p-4", i > 0 && "border-t")}>
           <div className="flex flex-1 flex-col gap-2">
@@ -212,7 +219,7 @@ export function WorkspaceListSkeleton() {
 /** Puzzle hunts: the view tabs, search and filters, then the list. */
 export function HuntsSkeleton() {
   return (
-    <PageSkeleton title="Puzzle hunts" actions={<Skeleton className="h-10 w-36" />}>
+    <PageSkeleton title={m.cn_skeleton_puzzle_hunts()} actions={<Skeleton className="h-10 w-36" />}>
       <div className="flex flex-wrap items-center gap-3">
         <Skeleton className="h-9 w-full sm:w-64" />
         <Skeleton className="h-10 w-52" />
@@ -225,7 +232,10 @@ export function HuntsSkeleton() {
 /** The hunts list (a month's heading, then rows shaped like HuntRow). */
 export function HuntListingsSkeleton() {
   return (
-    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading hunts">
+    <div
+      className="flex flex-col gap-6"
+      aria-busy="true"
+      aria-label={m.cn_skeleton_loading_hunts()}>
       {[2, 5].map(count => (
         <section key={count} className="flex flex-col gap-2">
           <Skeleton className="h-4 w-28" />
@@ -250,7 +260,7 @@ export function HuntListingsSkeleton() {
 /** My stats: the four numbers, then the charts. */
 export function StatsSkeleton() {
   return (
-    <PageSkeleton title="My stats">
+    <PageSkeleton title={m.cn_skeleton_my_stats()}>
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
         <StatsBodySkeleton />
       </div>
@@ -270,7 +280,7 @@ export function StatsBodySkeleton() {
 /** Account: the profile card, then the sign-in, passkey and session cards. */
 export function ProfileSkeleton() {
   return (
-    <PageSkeleton title="Account">
+    <PageSkeleton title={m.cn_skeleton_account()}>
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
         <CardSkeleton
           body={
@@ -306,7 +316,7 @@ export function ProfileSkeleton() {
 /** Create a workspace: the intro line, the form (no card), then Create. */
 export function CreateWorkspaceSkeleton() {
   return (
-    <PageSkeleton title="Create workspace">
+    <PageSkeleton title={m.cn_skeleton_create_workspace()}>
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
         <Skeleton className="h-10 w-full" />
         {rows(7, i => (
@@ -326,7 +336,10 @@ export function CreateWorkspaceSkeleton() {
  */
 export function WorkspaceSkeleton() {
   return (
-    <div className="flex flex-1 flex-col" aria-busy="true" aria-label="Loading workspace">
+    <div
+      className="flex flex-1 flex-col"
+      aria-busy="true"
+      aria-label={m.cn_skeleton_loading_workspace()}>
       <div className="flex h-12 shrink-0 items-center gap-3 px-4">
         <Skeleton className="size-5 shrink-0 rounded-full" />
         <Skeleton className="hidden h-10 w-[296px] md:block" />
@@ -365,25 +378,26 @@ export function HomeSkeleton() {
 /** The board's height for a row (and a round's heading), as the board's ROW_HEIGHT. */
 const BOARD_ROW = "h-[37px]";
 
-/** A little something to read while something loads (the board, the whiteboard). */
+/** A little something to read while something loads (the board, the whiteboard). Message
+ * functions, called at render. */
 const LOADING_LINES = [
-  "Shuffling the puzzle pieces…",
-  "Untangling the red herrings…",
-  "Counting the enumerations…",
-  "Consulting Nutrimatic…",
-  "Sharpening the pencils…",
-  "Checking under the metas…",
-  "Waking up the waffle…",
-  "Indexing the first letters…",
-  "Reading the flavor text twice…",
-  "Converting from semaphore…",
-  "Looking for the acrostic…",
-  "Sorting the feeders…",
-  "Checking the answer for typos…",
-  "Toasting another waffle…",
-  "Counting the dots in the braille…",
-  "Asking for a hint (just kidding)…",
-  "Lining up the diagonals…",
+  m.cn_skeleton_loading_line_1,
+  m.cn_skeleton_loading_line_2,
+  m.cn_skeleton_loading_line_3,
+  m.cn_skeleton_loading_line_4,
+  m.cn_skeleton_loading_line_5,
+  m.cn_skeleton_loading_line_6,
+  m.cn_skeleton_loading_line_7,
+  m.cn_skeleton_loading_line_8,
+  m.cn_skeleton_loading_line_9,
+  m.cn_skeleton_loading_line_10,
+  m.cn_skeleton_loading_line_11,
+  m.cn_skeleton_loading_line_12,
+  m.cn_skeleton_loading_line_13,
+  m.cn_skeleton_loading_line_14,
+  m.cn_skeleton_loading_line_15,
+  m.cn_skeleton_loading_line_16,
+  m.cn_skeleton_loading_line_17,
 ];
 
 /** This page load's loading line (in the browser; the server always renders the first). */
@@ -402,7 +416,7 @@ export function LoadingLine() {
   return (
     <p className="text-muted px-3 text-xs">
       {/* HeroUI's shimmer: a light passing over the words while it loads. */}
-      <TextShimmer>{LOADING_LINES[index]}</TextShimmer>
+      <TextShimmer>{LOADING_LINES[index]?.()}</TextShimmer>
     </p>
   );
 }
@@ -410,7 +424,7 @@ export function LoadingLine() {
 /** The board: the search and filter row, the table (header, rows), and the sidebar. */
 export function BoardSkeleton() {
   return (
-    <div className="flex flex-1" aria-busy="true" aria-label="Loading board">
+    <div className="flex flex-1" aria-busy="true" aria-label={m.cn_skeleton_loading_board()}>
       {/* Fills the space like the board's table does, rather than growing to its rows. */}
       <div className="relative min-w-0 flex-1">
         <div className="absolute inset-0 flex flex-col divide-y overflow-hidden">
@@ -473,7 +487,7 @@ function SidebarSkeleton() {
 /** A puzzle's page: the sheet beside its details and chat (one view at a time on phones). */
 export function PuzzlePageSkeleton() {
   return (
-    <div className="flex flex-1" aria-busy="true" aria-label="Loading puzzle">
+    <div className="flex flex-1" aria-busy="true" aria-label={m.cn_skeleton_loading_puzzle()}>
       <div className="flex min-w-0 flex-1 flex-col md:w-3/4 md:flex-none">
         <div className="flex h-10 shrink-0 items-center gap-2 border-b px-2">
           <Skeleton className="h-7 w-20" />
@@ -506,7 +520,7 @@ export function PuzzlePageSkeleton() {
 }
 
 /** A spreadsheet while it loads: its toolbar, then a grid of empty cells. */
-export function SheetSkeleton({label = "Loading sheet"}: {label?: string}) {
+export function SheetSkeleton({label = m.cn_skeleton_loading_sheet()}: {label?: string}) {
   return (
     <div
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -535,7 +549,7 @@ export function WhiteboardSkeleton() {
     <div
       className="flex flex-1 flex-col items-center p-4"
       aria-busy="true"
-      aria-label="Loading whiteboard">
+      aria-label={m.cn_skeleton_loading_whiteboard()}>
       <Skeleton className="h-11 w-96 max-w-full rounded-lg" />
     </div>
   );
@@ -544,8 +558,8 @@ export function WhiteboardSkeleton() {
 /** Workspace settings: the title and tabs around the tab being opened. */
 export function SettingsSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="contents">
-      <Page title="Workspace settings">
+    <div aria-busy="true" aria-label={m.cn_skeleton_loading()} className="contents">
+      <Page title={m.cn_skeleton_workspace_settings()}>
         <div className="grid items-start gap-6 md:grid-cols-[11rem_minmax(0,1fr)]">
           <SettingsTabs />
           <div className="flex min-w-0 flex-col gap-4">
@@ -558,9 +572,9 @@ export function SettingsSkeleton() {
 }
 
 const SETTINGS_TABS = [
-  ["", "General"],
-  ["/members", "Members"],
-  ["/administration", "Administration"],
+  ["", m.cn_skeleton_general],
+  ["/members", m.cn_skeleton_members],
+  ["/administration", m.cn_skeleton_administration],
 ] as const;
 
 /**
@@ -582,10 +596,10 @@ function SettingsTabs() {
           align={orientation === "vertical" ? "start" : undefined}
           className={orientation === "vertical" ? "max-md:hidden" : "md:hidden"}>
           <Tabs.ListContainer className="md:flex-1">
-            <Tabs.List aria-label="Workspace settings" className="md:w-full">
+            <Tabs.List aria-label={m.cn_skeleton_workspace_settings()} className="md:w-full">
               {SETTINGS_TABS.map(([id, label]) => (
                 <Tabs.Tab key={id} id={id}>
-                  {label}
+                  {label()}
                   <Tabs.Indicator />
                 </Tabs.Tab>
               ))}
@@ -611,7 +625,10 @@ export function SettingsGeneralSkeleton() {
 /** Settings > Members: inviting, then the members. */
 export function MembersSkeleton() {
   return (
-    <div className="flex flex-col gap-8" aria-busy="true" aria-label="Loading members">
+    <div
+      className="flex flex-col gap-8"
+      aria-busy="true"
+      aria-label={m.cn_skeleton_loading_members()}>
       <CardSkeleton
         description={2}
         body={
@@ -659,7 +676,7 @@ export function AdministrationSkeleton() {
 /** A card listing people (e.g. workspace members). */
 export function PeopleCardSkeleton({rows: count = 6}: {rows?: number}) {
   return (
-    <Card aria-busy="true" aria-label="Loading">
+    <Card aria-busy="true" aria-label={m.cn_skeleton_loading()}>
       <Card.Header className="gap-1">
         <Skeleton className="h-5 w-32" />
         <Skeleton className="h-4 w-full" />
@@ -684,7 +701,7 @@ export function PeopleCardSkeleton({rows: count = 6}: {rows?: number}) {
 export function RecapSkeleton() {
   return (
     <PageSkeleton
-      title="Stats"
+      title={m.cn_skeleton_stats()}
       actions={<Skeleton className="h-8 w-40" />}
       headerClassName={READING_WIDTH}>
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
@@ -708,7 +725,7 @@ function RecapBodySkeleton() {
 /** The public site's header around the page loading below it (routes/_public). */
 export function PublicSkeleton() {
   return (
-    <div className="flex h-screen flex-col" aria-busy="true" aria-label="Loading">
+    <div className="flex h-screen flex-col" aria-busy="true" aria-label={m.cn_skeleton_loading()}>
       <div className="mx-auto flex h-16 w-full max-w-7xl shrink-0 items-center gap-4 px-6">
         <Skeleton className="size-6 rounded-full" />
         <Skeleton className="h-5 w-56" />
@@ -738,7 +755,7 @@ export function AuthSkeleton({
     <div
       className="relative flex w-full flex-1 flex-col items-center justify-center"
       aria-busy="true"
-      aria-label="Loading">
+      aria-label={m.cn_skeleton_loading()}>
       <Card className="w-full max-w-sm">
         <Card.Header className="gap-1">
           <Skeleton className="h-6 w-40" />
@@ -786,7 +803,7 @@ export function DocsSkeleton() {
     <div
       className="mx-auto flex w-full max-w-7xl gap-10 px-4 py-6 md:px-8 md:py-8"
       aria-busy="true"
-      aria-label="Loading">
+      aria-label={m.cn_skeleton_loading()}>
       <aside className="hidden w-60 shrink-0 lg:block">
         <div className="flex flex-col gap-5 pb-6">
           <Skeleton className="h-9 w-full" />
@@ -841,7 +858,10 @@ export function DocsSkeleton() {
 /** A docs page's text while it loads: paragraphs of lines, a screen's worth. */
 export function DocTextSkeleton() {
   return (
-    <div className="flex min-h-[60vh] flex-col gap-6" aria-busy="true" aria-label="Loading">
+    <div
+      className="flex min-h-[60vh] flex-col gap-6"
+      aria-busy="true"
+      aria-label={m.cn_skeleton_loading()}>
       {rows(3, p => (
         <div key={p} className="flex flex-col gap-3">
           <Skeleton className="h-4 w-full" />

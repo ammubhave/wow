@@ -7,6 +7,7 @@ import {NativeTooltip} from "@/components/icon-button";
 import {PresencesCard} from "@/components/presences-card";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useMountedAt} from "@/lib/arrivals";
+import {m} from "@/paraglide/messages";
 import {Route} from "@/routes/_workspace/$workspaceSlug";
 
 import {ActivityLogItem} from "./activity-log";
@@ -28,12 +29,12 @@ export function WorkspaceFooter() {
         <div className="hidden flex-1 items-center justify-end overflow-hidden md:flex">
           {latest && (
             <div className="flex min-w-0 items-center overflow-hidden px-3">
-              <NativeTooltip label="Activity log">
+              <NativeTooltip label={m.cn_footer_activity_log()}>
                 <Link
                   className={buttonVariants({variant: "ghost"})}
                   to="/$workspaceSlug/activity-log"
                   params={{workspaceSlug}}
-                  aria-label="Activity log">
+                  aria-label={m.cn_footer_activity_log()}>
                   <HistoryIcon className="text-muted shrink-0" />
                 </Link>
               </NativeTooltip>

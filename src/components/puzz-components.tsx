@@ -6,6 +6,7 @@ import {cn} from "tailwind-variants";
 import {useAppForm} from "@/components/form";
 import {normalizeAnswer} from "@/lib/answers";
 import {celebrate} from "@/lib/confetti";
+import {m} from "@/paraglide/messages";
 
 type PuzzHint = {label: string; hints: Array<string | React.ReactNode>};
 type PuzzAlmostAnswer = {answer: string; message: string};
@@ -40,7 +41,7 @@ export function PuzzMain({
       const checkAnswer = toAnswerFormat(value.value.answer);
       if (checkAnswer !== "" && checkAnswer === toAnswerFormat(answer)) {
         await celebrate();
-        setCheckResponse({status: "success", message: `${checkAnswer} is correct!`});
+        setCheckResponse({status: "success", message: m.pub_puzz_correct({answer: checkAnswer})});
       } else if (
         almostAnswers &&
         almostAnswers.some(almostAnswer => toAnswerFormat(almostAnswer.answer) === checkAnswer)
@@ -50,7 +51,7 @@ export function PuzzMain({
         )?.message;
         setCheckResponse({status: "warning", message: message!});
       } else {
-        setCheckResponse({status: "danger", message: `${checkAnswer} is incorrect.`});
+        setCheckResponse({status: "danger", message: m.pub_puzz_incorrect({answer: checkAnswer})});
       }
     },
   });
@@ -60,7 +61,7 @@ export function PuzzMain({
         <div className="flex w-full flex-col items-center gap-4 text-lg font-semibold">
           <form.AppForm>
             <form.Form className="w-full max-w-lg">
-              <TextField aria-label="Answer" variant="secondary">
+              <TextField aria-label={m.pub_puzz_answer_label()} variant="secondary">
                 <InputGroup>
                   <form.AppField name="answer">
                     {field => (
@@ -73,7 +74,7 @@ export function PuzzMain({
                     )}
                   </form.AppField>
                   <InputGroup.Suffix>
-                    <Button type="submit">Submit answer</Button>
+                    <Button type="submit">{m.pub_puzz_submit_answer()}</Button>
                   </InputGroup.Suffix>
                 </InputGroup>
               </TextField>
@@ -113,7 +114,7 @@ export function PuzzHints({hints}: {hints: Array<PuzzHint>}) {
   const [hintsHidden, setHintsHidden] = useState(Array<boolean>(count).fill(true));
   return (
     <PuzzCard>
-      <h2 className="text-2xl font-bold">Hints</h2>
+      <h2 className="text-2xl font-bold">{m.pub_puzz_hints()}</h2>
       {indexedHints.map(indexedHint => (
         <div key={indexedHint.label}>
           <div className="text-lg">{indexedHint.label}</div>
@@ -123,7 +124,9 @@ export function PuzzHints({hints}: {hints: Array<PuzzHint>}) {
                 onPress={() =>
                   setHintsHidden(prev => prev.map((hidden, i) => (i === index ? !hidden : hidden)))
                 }>
-                <span className="min-w-10">{hintsHidden[index] ? "Show" : "Hide"}</span>
+                <span className="min-w-10">
+                  {hintsHidden[index] ? m.pub_puzz_show() : m.pub_puzz_hide()}
+                </span>
               </Button>
               <span className="ml-2">{index + 1})</span>
               <PuzzHidden className="mr-30 ml-4 pl-1" hidden={hintsHidden[index]!}>
@@ -171,29 +174,33 @@ export function PuzzSolution({
   const [authorHidden, setAuthorHidden] = useState(true);
   return (
     <PuzzCard>
-      <h2 className="text-2xl font-bold">Solution</h2>
+      <h2 className="text-2xl font-bold">{m.pub_puzz_solution()}</h2>
       <div className="flex flex-col gap-2 text-xl font-bold">
         <div className="flex">
-          ANSWER:{"  "}
+          {m.pub_puzz_solution_answer()}
+          {"  "}
           <PuzzHidden className="mr-30 ml-5 inline-block w-full pl-1" hidden={answerHidden}>
             {toAnswerFormat(answer)}
           </PuzzHidden>
           <Button className="mr-10" onPress={() => setAnswerHidden(!answerHidden)}>
-            <span className="min-w-10">{answerHidden ? "Show" : "Hide"}</span>
+            <span className="min-w-10">{answerHidden ? m.pub_puzz_show() : m.pub_puzz_hide()}</span>
           </Button>
         </div>
         <div className="flex">
-          AUTHOR:{"  "}
+          {m.pub_puzz_solution_author()}
+          {"  "}
           <PuzzHidden className="mr-30 ml-5 inline-block w-full pl-1" hidden={authorHidden}>
             {author}
           </PuzzHidden>
           <Button className="mr-10" onPress={() => setAuthorHidden(!authorHidden)}>
-            <span className="min-w-10">{authorHidden ? "Show" : "Hide"}</span>
+            <span className="min-w-10">{authorHidden ? m.pub_puzz_show() : m.pub_puzz_hide()}</span>
           </Button>
         </div>
       </div>
       <Button className="mr-10" onPress={() => setSolutionHidden(!solutionHidden)}>
-        <span className="min-w-10">{solutionHidden ? "Show solution" : "Hide solution"}</span>
+        <span className="min-w-10">
+          {solutionHidden ? m.pub_puzz_show_solution() : m.pub_puzz_hide_solution()}
+        </span>
       </Button>
       {!solutionHidden && <div className="prose flex max-w-full flex-col">{children}</div>}
     </PuzzCard>

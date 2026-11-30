@@ -1,4 +1,5 @@
 import {formatPuzzleTime} from "@/hooks/use-puzzle-time";
+import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
 
 /**
@@ -87,48 +88,48 @@ export function computeRecap(recap: Recap, solvedNow: Set<string>, metaIds: Set<
   }[] = [
     {
       emoji: "🏆",
-      title: "MVP",
+      title: m.core_awards_mvp(),
       counts: helped,
-      stat: n => `helped solve ${n} ${n === 1 ? "puzzle" : "puzzles"}`,
-      short: n => `${n} ${n === 1 ? "puzzle" : "puzzles"}`,
+      stat: n => m.core_awards_mvp_stat({count: n}),
+      short: n => m.core_awards_puzzles_short({count: n}),
     },
     {
       emoji: "👑",
-      title: "Meta Maestro",
+      title: m.core_awards_meta_maestro(),
       counts: metasHelped,
-      stat: n => `helped solve ${n} ${n === 1 ? "meta" : "metas"}`,
-      short: n => `${n} ${n === 1 ? "meta" : "metas"}`,
+      stat: n => m.core_awards_meta_maestro_stat({count: n}),
+      short: n => m.core_awards_metas_short({count: n}),
     },
     {
       emoji: "🦉",
-      title: "Night Owl",
+      title: m.core_awards_night_owl(),
       counts: night,
-      stat: n => `${formatPuzzleTime(n)} on puzzles between midnight and 6am`,
+      stat: n => m.core_awards_night_owl_stat({time: formatPuzzleTime(n)}),
       short: formatPuzzleTime,
       min: MIN_AWARD_SECONDS,
     },
     {
       emoji: "🌅",
-      title: "Early Bird",
+      title: m.core_awards_early_bird(),
       counts: early,
-      stat: n => `${formatPuzzleTime(n)} on puzzles between 6 and 10am`,
+      stat: n => m.core_awards_early_bird_stat({time: formatPuzzleTime(n)}),
       short: formatPuzzleTime,
       min: MIN_AWARD_SECONDS,
     },
     {
       emoji: "🏃",
-      title: "Marathoner",
+      title: m.core_awards_marathoner(),
       counts: activeTotal,
-      stat: n => `${formatPuzzleTime(n)} active on puzzles`,
+      stat: n => m.core_awards_marathoner_stat({time: formatPuzzleTime(n)}),
       short: formatPuzzleTime,
       min: MIN_AWARD_SECONDS,
     },
     {
       emoji: "📋",
-      title: "Board Keeper",
+      title: m.core_awards_board_keeper(),
       counts: boardUpdates,
-      stat: n => `made ${n} board updates`,
-      short: n => `${n} ${n === 1 ? "update" : "updates"}`,
+      stat: n => m.core_awards_board_keeper_stat({count: n}),
+      short: n => m.core_awards_updates_short({count: n}),
     },
   ];
   const standings: Standing[] = races.map(race => ({

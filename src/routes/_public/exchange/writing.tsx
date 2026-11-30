@@ -2,6 +2,7 @@ import {Breadcrumbs, Card} from "@heroui/react";
 import {createFileRoute} from "@tanstack/react-router";
 
 import {ExchangeTopBar} from "@/components/exchange-top-bar";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/exchange/writing")({component: RouteComponent});
 
@@ -10,8 +11,8 @@ function RouteComponent() {
     <div className="flex max-w-5xl flex-1 flex-col items-stretch justify-center gap-4">
       <ExchangeTopBar>
         <Breadcrumbs>
-          <Breadcrumbs.Item href="/exchange">Puzzle Exchange</Breadcrumbs.Item>
-          <Breadcrumbs.Item>Writing</Breadcrumbs.Item>
+          <Breadcrumbs.Item href="/exchange">{m.pub_nav_puzzle_exchange()}</Breadcrumbs.Item>
+          <Breadcrumbs.Item>{m.pub_exchange_writing_breadcrumb()}</Breadcrumbs.Item>
         </Breadcrumbs>
       </ExchangeTopBar>
       <h1 className="mb-4 text-center text-2xl font-bold">Wafflehaüs's Guide to Writing Puzzles</h1>

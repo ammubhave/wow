@@ -2,6 +2,7 @@ import {ORPCError, os} from "@orpc/server";
 
 import {ARCHIVED_MESSAGE_START} from "@/lib/archived";
 import {auth} from "@/lib/auth";
+import {m} from "@/paraglide/messages";
 
 import {trackServerEvent} from "../posthog";
 import {getHeadersSession} from "../request-session";
@@ -130,7 +131,7 @@ export const requireOwner = os
   .$context<{role: WorkspaceRole}>()
   .middleware(async ({context, next}) => {
     if (context.role !== "owner") {
-      throw new ORPCError("FORBIDDEN", {message: "Only owners can do this."});
+      throw new ORPCError("FORBIDDEN", {message: m.core_server_owners_only()});
     }
     return next();
   });

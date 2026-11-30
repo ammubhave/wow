@@ -24,6 +24,7 @@ import {track} from "@/lib/analytics";
 import {authClient} from "@/lib/auth-client";
 import {orpc} from "@/lib/orpc";
 import {SUPPORT_URL, trackSupportClick} from "@/lib/support";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/recap")({
   // Fetched before the page shows (and on link hover), so it opens whole; prefetching (unlike
@@ -35,17 +36,8 @@ export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/recap")({
     ]),
   pendingComponent: RecapSkeleton,
   component: RouteComponent,
-  head: () => ({meta: [{title: "Stats | WOW"}]}),
+  head: () => ({meta: [{title: m.ws_recap_head_title()}]}),
 });
-
-function formatSpan(ms: number) {
-  const hours = Math.round(ms / HOUR);
-  if (hours < 1) {
-    const minutes = Math.max(1, Math.round(ms / 60_000));
-    return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-  }
-  return hours === 1 ? "1 hour" : `${hours} hours`;
-}
 
 /**
  * "Chip in for WOW" after the hunt (any amount, no suggestion). Dismissable (remembered in this
@@ -91,13 +83,16 @@ function SupportCard({
       <Card.Header className="flex-row items-start gap-3">
         <HeartIcon className="text-accent mt-0.5 size-5 shrink-0" aria-hidden="true" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <Card.Title>Support WOW</Card.Title>
+          <Card.Title>{m.ws_recap_support_title()}</Card.Title>
           <Card.Description>
-            {teamName} solved {solves} {solves === 1 ? "puzzle" : "puzzles"} here. WOW is free and
-            made by Team Wafflehaüs. Any amount helps keep it free.
+            {m.ws_recap_support_description({team: teamName, count: solves})}
           </Card.Description>
         </div>
-        <IconButton size="sm" variant="ghost" label="Not now" onPress={dismiss}>
+        <IconButton
+          size="sm"
+          variant="ghost"
+          label={m.ws_recap_support_dismiss()}
+          onPress={dismiss}>
           <XIcon />
         </IconButton>
       </Card.Header>
@@ -109,11 +104,11 @@ function SupportCard({
           className={buttonVariants({size: "sm"})}
           onClick={() => trackSupportClick("recap", {solves, solvers})}>
           <HeartIcon />
-          Chip in
+          {m.ws_recap_support_chip_in()}
         </a>
         <Button size="sm" variant="secondary" onPress={onShare}>
           <DownloadIcon />
-          Save recap image
+          {m.ws_recap_support_save_image()}
         </Button>
       </Card.Footer>
     </Card>
@@ -122,9 +117,13 @@ function SupportCard({
 
 /** The card's "how long" figure: the number big, its unit in the label ("3" "hours of hunting"). */
 function spanStat(span: number | null | undefined): [string, string] {
-  if (!span) return ["—", "hours of hunting"];
-  const [value = "—", unit = "hours"] = formatSpan(span).split(" ");
-  return [value, `${unit} of hunting`];
+  if (!span) return ["—", m.ws_recap_span_none_label()];
+  const hours = Math.round(span / HOUR);
+  if (hours < 1) {
+    const minutes = Math.max(1, Math.round(span / 60_000));
+    return [String(minutes), m.ws_recap_span_minutes_label({count: minutes})];
+  }
+  return [String(hours), m.ws_recap_span_hours_label({count: hours})];
 }
 
 const busiestFormat = new Intl.DateTimeFormat(undefined, {weekday: "long", hour: "numeric"});
@@ -149,14 +148,16 @@ function StandingRow({
   return (
     <li className={cn("flex min-w-0 items-center gap-2 px-2 py-1 text-sm", isMe && "bg-accent/10")}>
       <span className="w-6 shrink-0 text-center tabular-nums">
-        {MEDALS[place - 1] ?? <span className="text-muted text-xs">#{place}</span>}
+        {MEDALS[place - 1] ?? (
+          <span className="text-muted text-xs">{m.ws_recap_place({place})}</span>
+        )}
       </span>
       <Avatar size="sm" className="size-5 shrink-0">
         <Avatar.Image src={userAvatarSrc(user)} alt="" />
         <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
       </Avatar>
       <span className={cn("min-w-0 truncate", isMe && "font-semibold")}>
-        {isMe ? "You" : user.name}
+        {isMe ? m.ws_recap_you() : user.name}
       </span>
       <span className="text-muted ms-auto shrink-0 text-xs tabular-nums">{stat}</span>
     </li>
@@ -180,14 +181,20 @@ function Standings({
   isOver: boolean;
 }) {
   return (
-    <section aria-label="Standings" className="flex flex-col gap-3">
+    <section aria-label={m.ws_recap_standings_aria()} className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">
-          {isLive ? "Live standings" : isOver ? "Final standings" : "Standings so far"}
+          {isLive
+            ? m.ws_recap_standings_live()
+            : isOver
+              ? m.ws_recap_standings_final()
+              : m.ws_recap_standings_so_far()}
         </h2>
         <span className="flex items-center gap-3">
-          {isLive && <span className="text-muted text-xs">Updates every minute</span>}
-          <HelpLink slug="guides/leaderboard">How awards work</HelpLink>
+          {isLive && (
+            <span className="text-muted text-xs">{m.ws_recap_updates_every_minute()}</span>
+          )}
+          <HelpLink slug="guides/leaderboard">{m.ws_recap_how_awards_work()}</HelpLink>
         </span>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -203,7 +210,7 @@ function Standings({
               </Card.Header>
               <Card.Content>
                 {standing.ranked.length === 0 ? (
-                  <p className="text-muted text-sm">No one yet.</p>
+                  <p className="text-muted text-sm">{m.ws_recap_no_one_yet()}</p>
                 ) : (
                   <ol className="flex flex-col gap-0.5">
                     {standing.ranked.slice(0, TOP).map((entry, i) => (
@@ -247,7 +254,7 @@ function RouteComponent() {
   const isLive =
     !isOver && !(workspace.huntStartsAt && now < new Date(workspace.huntStartsAt).getTime());
   // Always "Stats", like its tab: the team's pace, the awards race and (after the hunt) the recap.
-  const pageTitle = "Stats";
+  const pageTitle = m.ws_recap_title();
   const {data} = useQuery({
     ...orpc.workspaces.recap.queryOptions({input: {workspaceSlug}}),
     refetchInterval: isLive ? LIVE_REFRESH_MS : false,
@@ -281,12 +288,12 @@ function RouteComponent() {
       const {toPng} = await import("html-to-image");
       const url = await toPng(cardRef.current, {pixelRatio: 2, cacheBust: true});
       const link = document.createElement("a");
-      link.download = `${teamName} hunt recap.png`;
+      link.download = m.ws_recap_image_filename({team: teamName});
       link.href = url;
       link.click();
       track("recap_image_saved");
     } catch {
-      toast.error("Could not make the image. Take a screenshot.");
+      toast.error(m.ws_recap_image_failed_toast());
     }
   };
 
@@ -308,9 +315,9 @@ function RouteComponent() {
         </h2>
         <dl className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
           {[
-            [String(recap.solves), recap.solves === 1 ? "puzzle solved" : "puzzles solved"],
-            [String(recap.metas), recap.metas === 1 ? "meta" : "metas"],
-            [String(recap.solvers), recap.solvers === 1 ? "solver" : "solvers"],
+            [String(recap.solves), m.ws_recap_stat_puzzles_solved({count: recap.solves})],
+            [String(recap.metas), m.ws_recap_stat_metas({count: recap.metas})],
+            [String(recap.solvers), m.ws_recap_stat_solvers({count: recap.solvers})],
             spanStat(recap.span),
           ].map(([value, label]) => (
             <div key={label} className="flex flex-col">
@@ -334,8 +341,10 @@ function RouteComponent() {
         )}
         {recap.busiest && (
           <p className="mt-4 text-xs text-white/70">
-            Busiest hour: {busiestFormat.format(recap.busiest.at)} ({recap.busiest.count}{" "}
-            {recap.busiest.count === 1 ? "solve" : "solves"})
+            {m.ws_recap_busiest_hour({
+              time: busiestFormat.format(recap.busiest.at),
+              count: recap.busiest.count,
+            })}
           </p>
         )}
         <p className="absolute right-6 bottom-4 text-xs font-semibold text-white/60">
@@ -349,11 +358,11 @@ function RouteComponent() {
       {you && (you.helped > 0 || you.boardUpdates > 0 || you.activeSeconds > 0) && (
         <Card>
           <Card.Header className="gap-3">
-            <Card.Title>Your hunt</Card.Title>
+            <Card.Title>{m.ws_recap_your_hunt()}</Card.Title>
             <KPIGroup>
               <KPI>
                 <KPI.Header>
-                  <KPI.Title>Helped solve</KPI.Title>
+                  <KPI.Title>{m.ws_recap_kpi_helped()}</KPI.Title>
                 </KPI.Header>
                 <KPI.Content>
                   <KPI.Value value={you.helped} />
@@ -362,7 +371,7 @@ function RouteComponent() {
               <KPIGroup.Separator />
               <KPI>
                 <KPI.Header>
-                  <KPI.Title>Time on puzzles</KPI.Title>
+                  <KPI.Title>{m.ws_recap_kpi_time()}</KPI.Title>
                 </KPI.Header>
                 <KPI.Content>
                   {/* Minutes under an hour; hours (to a tenth) above. */}
@@ -385,7 +394,7 @@ function RouteComponent() {
               <KPIGroup.Separator />
               <KPI>
                 <KPI.Header>
-                  <KPI.Title>Board updates</KPI.Title>
+                  <KPI.Title>{m.ws_recap_kpi_board_updates()}</KPI.Title>
                 </KPI.Header>
                 <KPI.Content>
                   <KPI.Value value={you.boardUpdates} />
@@ -405,7 +414,7 @@ function RouteComponent() {
           </Card.Header>
           {myTopPuzzles.length > 0 && (
             <Card.Content>
-              <p className="text-muted mb-2 text-xs">Your top puzzles by time</p>
+              <p className="text-muted mb-2 text-xs">{m.ws_recap_top_puzzles()}</p>
               <ol className="flex flex-col gap-1.5 text-sm">
                 {myTopPuzzles.map(t => (
                   <li key={t.puzzleId} className="flex items-center gap-3">
@@ -453,12 +462,12 @@ function RouteComponent() {
           {isLive && (
             <Chip color="success" variant="soft">
               <span className="bg-success size-1.5 animate-pulse rounded-full" aria-hidden="true" />
-              <Chip.Label>Live</Chip.Label>
+              <Chip.Label>{m.ws_recap_live()}</Chip.Label>
             </Chip>
           )}
           <Button variant="outline" onPress={() => void download()}>
             <DownloadIcon />
-            Save as image
+            {m.ws_recap_save_as_image()}
           </Button>
         </>
       }>

@@ -3,6 +3,7 @@ import {createFileRoute} from "@tanstack/react-router";
 import {useState} from "react";
 
 import {Puzz, PuzzHidden, PuzzMain, PuzzHints, PuzzSolution} from "@/components/puzz-components";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/exchange/the-princess-and-the-pea")({
   component: RouteComponent,
@@ -39,7 +40,11 @@ function RouteComponent() {
           className="mr-10"
           onPress={() => setNumShown(numShown + 1)}
           isDisabled={numShown >= 9}>
-          <span className="min-w-10">{numShown < 9 ? "Reveal another" : "No more to show"}</span>
+          <span className="min-w-10">
+            {numShown < 9
+              ? m.pub_exchange_princess_reveal_another()
+              : m.pub_exchange_princess_no_more()}
+          </span>
         </Button>
       </PuzzMain>
       <PuzzHints

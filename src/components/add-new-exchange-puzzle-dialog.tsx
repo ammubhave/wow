@@ -6,6 +6,7 @@ import {z} from "zod";
 
 import {IconTooltip} from "@/components/icon-button";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
@@ -33,7 +34,7 @@ export function AddNewExchangePuzzleDialog({
           }
         )
         .catch(() => {
-          toast.error("Could not add the puzzle. Try again.");
+          toast.error(m.pub_exchange_add_puzzle_failed());
         }),
   });
 
@@ -41,22 +42,24 @@ export function AddNewExchangePuzzleDialog({
     <ControlledModal isOpen={open} onOpenChange={setOpen} trigger={children}>
       <Modal.Container>
         <Modal.Dialog aria-describedby={undefined}>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.pub_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Add puzzle</Modal.Heading>
+            <Modal.Heading>{m.pub_exchange_add_puzzle_title()}</Modal.Heading>
           </Modal.Header>
           <form.AppForm>
             <Modal.Body>
               <form.Form>
                 <form.AppField
                   name="title"
-                  validators={{onSubmit: z.string().trim().min(1, "Give the puzzle a title.")}}
+                  validators={{
+                    onSubmit: z.string().trim().min(1, m.pub_exchange_add_puzzle_title_required()),
+                  }}
                   children={field => (
                     <field.TextField
                       variant="secondary"
-                      label="Title"
+                      label={m.pub_exchange_add_puzzle_title_label()}
                       autoFocus
                       autoComplete="off"
                     />
@@ -65,7 +68,7 @@ export function AddNewExchangePuzzleDialog({
               </form.Form>
             </Modal.Body>
             <Modal.Footer>
-              <form.SubmitButton>Save</form.SubmitButton>
+              <form.SubmitButton>{m.pub_common_save()}</form.SubmitButton>
             </Modal.Footer>
           </form.AppForm>
         </Modal.Dialog>

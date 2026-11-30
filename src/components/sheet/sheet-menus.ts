@@ -3,6 +3,7 @@ import {toast} from "sonner";
 
 import {track} from "@/lib/analytics";
 import {searchImage} from "@/lib/image-search";
+import {m} from "@/paraglide/messages";
 
 import {makeCrosswordGrid, removeCrosswordGrids} from "./sheet-crossword";
 import {peerColor} from "./sheet-presence";
@@ -48,13 +49,13 @@ export function registerSheetMenus(
   api
     .createMenu({
       id: "wow.search-image",
-      title: "Search the web for this image",
+      title: m.cn_sheet_menu_search_image(),
       icon: "SearchIcon",
       action: () => {
         const image = api.getActiveWorkbook()?.getActiveSheet()?.getActiveImages()[0];
         const source = image?.toBuilder().getSource();
         if (!source) {
-          toast.error("Select an image in the sheet first.");
+          toast.error(m.cn_sheet_menu_select_image_first());
           return;
         }
         searchImage(source);
@@ -66,7 +67,7 @@ export function registerSheetMenus(
   api
     .createMenu({
       id: "wow.puzzle-tools",
-      title: "Puzzle tools…",
+      title: m.cn_sheet_menu_puzzle_tools(),
       icon: "FunctionIcon",
       action: () => {
         openTools();
@@ -78,8 +79,8 @@ export function registerSheetMenus(
   const highlight = (id: string) =>
     api.createMenu({
       id,
-      title: "Highlight in my color",
-      tooltip: "Highlight in my color. Teammates see which cells you are working on.",
+      title: m.cn_sheet_menu_highlight(),
+      tooltip: m.cn_sheet_menu_highlight_tooltip(),
       icon: "PaintBucketDoubleIcon",
       action: () => {
         const userId = currentUserId();
@@ -96,7 +97,7 @@ export function registerSheetMenus(
   api
     .createMenu({
       id: "wow.crossword.make",
-      title: "Make crossword grid",
+      title: m.cn_sheet_menu_make_crossword(),
       icon: "GridIcon",
       action: () => {
         const current = selection(api);
@@ -105,37 +106,34 @@ export function registerSheetMenus(
         const rows = range.endRow - range.startRow + 1;
         const cols = range.endColumn - range.startColumn + 1;
         if (rows < 2 || cols < 2) {
-          toast.info("Select the cells for the grid first, for example 15 × 15.", {
-            id: "crossword",
-          });
+          toast.info(m.cn_sheet_menu_select_grid_first(), {id: "crossword"});
           return;
         }
         if (rows > MAX_GRID_SIDE || cols > MAX_GRID_SIDE) {
-          toast.info(`The maximum grid size is ${MAX_GRID_SIDE} × ${MAX_GRID_SIDE}.`, {
-            id: "crossword",
-          });
+          toast.info(m.cn_sheet_menu_max_grid({max: MAX_GRID_SIDE}), {id: "crossword"});
           return;
         }
         makeCrosswordGrid(api, current.sheet, range);
         track("sheet_crossword_created", {rows, cols});
-        toast.success("The crossword grid is ready. Type # or . for a black square.", {
-          id: "crossword",
-        });
+        toast.success(m.cn_sheet_menu_crossword_ready(), {id: "crossword"});
       },
     })
     .appendTo(CELL_MENU);
   api
     .createMenu({
       id: "wow.crossword.remove",
-      title: "Remove crossword numbering",
+      title: m.cn_sheet_menu_remove_crossword(),
       action: () => {
         const current = selection(api);
         const range = current?.ranges[0]?.getRange();
         if (!current || !range) return;
         const removed = removeCrosswordGrids(api, current.sheet, range);
-        toast.info(removed ? "Clue numbers removed." : "Select a cell in a crossword grid first.", {
-          id: "crossword",
-        });
+        toast.info(
+          removed
+            ? m.cn_sheet_menu_clue_numbers_removed()
+            : m.cn_sheet_menu_select_crossword_cell(),
+          {id: "crossword"}
+        );
       },
     })
     .appendTo(CELL_MENU);

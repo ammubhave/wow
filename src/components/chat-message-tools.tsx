@@ -12,6 +12,7 @@ import {useEffect, useRef, useState} from "react";
 import {cn} from "tailwind-variants";
 
 import {IconButton} from "@/components/icon-button";
+import {m} from "@/paraglide/messages";
 import type {ChatMessage as ChatMessageData} from "@/server/do/chat";
 import {MENTION_PATTERN, mentionMarkdown, plainMentions} from "@/server/notifications";
 
@@ -36,31 +37,41 @@ export function MessageActions({
   return (
     <>
       {onReply && (
-        <ChatMessage.Action aria-label="Reply" tooltip="Reply" onPress={onReply}>
+        <ChatMessage.Action
+          aria-label={m.ca_chat_reply()}
+          tooltip={m.ca_chat_reply()}
+          onPress={onReply}>
           <ReplyIcon className="size-4" />
         </ChatMessage.Action>
       )}
       <ChatMessage.Action
-        aria-label={message.pinned ? "Unpin message" : "Pin message"}
-        tooltip={message.pinned ? "Unpin" : "Pin to the top of the chat"}
+        aria-label={message.pinned ? m.ca_chat_unpin_message() : m.ca_chat_pin_message()}
+        tooltip={message.pinned ? m.ca_chat_unpin() : m.ca_chat_pin_tooltip()}
         onPress={() => onPin(!message.pinned)}>
         {message.pinned ? <PinOffIcon className="size-4" /> : <PinIcon className="size-4" />}
       </ChatMessage.Action>
       {isMine && (
         <>
-          <ChatMessage.Action aria-label="Edit message" tooltip="Edit" onPress={onEdit}>
+          <ChatMessage.Action
+            aria-label={m.ca_chat_edit_message()}
+            tooltip={m.ca_chat_edit()}
+            onPress={onEdit}>
             <PencilIcon className="size-4" />
           </ChatMessage.Action>
           <Popover isOpen={isConfirming} onOpenChange={setIsConfirming}>
-            <ChatMessage.Action aria-label="Delete message" tooltip="Delete">
+            <ChatMessage.Action
+              aria-label={m.ca_chat_delete_message()}
+              tooltip={m.ca_chat_delete()}>
               <Trash2Icon className="size-4" />
             </ChatMessage.Action>
             <Popover.Content placement="top end">
-              <Popover.Dialog aria-label="Delete message" className="flex flex-col gap-2 p-3">
-                <p className="text-sm">Delete this message for everyone?</p>
+              <Popover.Dialog
+                aria-label={m.ca_chat_delete_message()}
+                className="flex flex-col gap-2 p-3">
+                <p className="text-sm">{m.ca_chat_delete_confirm()}</p>
                 <div className="flex justify-end gap-2">
                   <Button size="sm" variant="ghost" onPress={() => setIsConfirming(false)}>
-                    Cancel
+                    {m.ca_common_cancel()}
                   </Button>
                   <Button
                     size="sm"
@@ -69,7 +80,7 @@ export function MessageActions({
                       setIsConfirming(false);
                       onDelete();
                     }}>
-                    Delete
+                    {m.ca_chat_delete()}
                   </Button>
                 </div>
               </Popover.Dialog>
@@ -116,7 +127,7 @@ export function MessageEditor({
   return (
     <div className="flex flex-col gap-1">
       <TextArea
-        aria-label="Edit message"
+        aria-label={m.ca_chat_edit_message()}
         ref={inputRef}
         value={text}
         onChange={event => setText(event.target.value)}
@@ -133,13 +144,13 @@ export function MessageEditor({
         className="min-h-16 text-sm"
       />
       <p className="text-muted text-xs">
-        Enter to save · Esc to cancel
+        {m.ca_chat_editor_hint()}
         <span className="ms-2 inline-flex gap-1">
           <Button size="sm" variant="ghost" className="h-6 px-2" onPress={onCancel}>
-            Cancel
+            {m.ca_common_cancel()}
           </Button>
           <Button size="sm" className="h-6 px-2" onPress={save}>
-            Save
+            {m.ca_common_save()}
           </Button>
         </span>
       </p>
@@ -166,7 +177,7 @@ export function PinnedBar({
   const shown = isOpen ? sorted : sorted.slice(0, 1);
   return (
     <section
-      aria-label="Pinned messages"
+      aria-label={m.ca_chat_pinned_messages()}
       className="border-separator bg-surface-secondary/50 mx-2 mb-1 border px-2 py-1.5">
       <button
         type="button"
@@ -174,7 +185,7 @@ export function PinnedBar({
         aria-expanded={isOpen}
         onClick={() => setIsOpen(open => !open)}>
         <PinIcon className="size-3" />
-        {pinned.length === 1 ? "Pinned" : `${pinned.length} pinned`}
+        {m.ca_chat_pinned_count({count: pinned.length})}
         {pinned.length > 1 && (
           <ChevronDownIcon className={cn("ms-auto size-3.5 transition", isOpen && "rotate-180")} />
         )}
@@ -188,14 +199,15 @@ export function PinnedBar({
               onClick={() => onJump(message.id)}>
               <span className="font-medium">{message.name}: </span>
               <span className="line-clamp-2">
-                {plainMentions(message.text) || (message.images?.length ? "🖼 an image" : "")}
+                {plainMentions(message.text) ||
+                  (message.images?.length ? m.ca_chat_an_image() : "")}
               </span>
             </button>
             <IconButton
               size="sm"
               variant="ghost"
               className="h-6 w-6 min-w-6 opacity-60 group-hover/pin:opacity-100"
-              label={`Unpin ${message.name}'s message`}
+              label={m.ca_chat_unpin_named({name: message.name})}
               onPress={() => onUnpin(message.id)}>
               <PinOffIcon className="size-3.5" />
             </IconButton>

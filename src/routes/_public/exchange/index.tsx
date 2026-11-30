@@ -1,4 +1,5 @@
 import {Accordion, Button, buttonVariants, Code, Kbd, SearchField} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useSuspenseQuery} from "@tanstack/react-query";
 import {createFileRoute, Link, useNavigate} from "@tanstack/react-router";
 import {PlusIcon} from "lucide-react";
@@ -11,6 +12,7 @@ import {HuntListSkeleton} from "@/components/exchange-skeletons";
 import {huntDate, issueNumbers, sortHunts, splitHuntName} from "@/lib/exchange-hunts";
 import {monthColors} from "@/lib/month-colors";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/exchange/")({
   // The search and the expanded archive years live in the URL, so links and Back keep them.
@@ -58,16 +60,14 @@ function RouteComponent() {
       <header className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex max-w-2xl flex-col gap-2">
-            <h1 className="text-3xl font-bold tracking-tight">Wafflehaüs Puzzle Exchange</h1>
-            <p className="text-muted">
-              Short, hunt-style puzzles from Wafflehaüs and other hunts, released each month.
-            </p>
+            <h1 className="text-3xl font-bold tracking-tight">{m.pub_exchange_title()}</h1>
+            <p className="text-muted">{m.pub_exchange_subtitle()}</p>
           </div>
           {isAdmin && (
             <AddNewExchangeHuntDialog>
               <Button>
                 <PlusIcon />
-                Add hunt
+                {m.pub_exchange_add_hunt_title()}
               </Button>
             </AddNewExchangeHuntDialog>
           )}
@@ -81,7 +81,7 @@ function RouteComponent() {
         <>
           {isAdmin && drafts.length > 0 && (
             <section className="flex flex-col gap-2">
-              <h2 className="text-lg font-semibold">Drafts</h2>
+              <h2 className="text-lg font-semibold">{m.pub_exchange_drafts()}</h2>
               <HuntRows hunts={drafts} />
             </section>
           )}
@@ -112,13 +112,13 @@ function PuzzleSearch({value, onChange}: {value: string; onChange: (value: strin
   }, []);
   return (
     <SearchField
-      aria-label="Search puzzles"
+      aria-label={m.pub_exchange_search_label()}
       className="w-full max-w-md"
       value={value}
       onChange={onChange}>
       <SearchField.Group>
         <SearchField.SearchIcon />
-        <SearchField.Input ref={inputRef} placeholder="Search by title or month…" />
+        <SearchField.Input ref={inputRef} placeholder={m.pub_exchange_search_placeholder()} />
         <SearchField.ClearButton />
         {!value && (
           <Kbd className="me-2 hidden sm:inline-flex" aria-hidden="true">
@@ -142,8 +142,8 @@ function SearchResults({hunts, query}: {hunts: Hunt[]; query: string}) {
     <section className="flex flex-col gap-2" aria-live="polite">
       <h2 className="text-muted text-sm">
         {results.length === 0
-          ? `No puzzles match “${query.trim()}”.`
-          : `${results.length} ${results.length === 1 ? "puzzle" : "puzzles"}`}
+          ? m.pub_exchange_search_no_results({query: query.trim()})
+          : m.pub_exchange_puzzle_count({count: results.length})}
       </h2>
       {results.length > 0 && (
         <ul className="flex flex-col">
@@ -174,9 +174,9 @@ function SearchResults({hunts, query}: {hunts: Hunt[]; query: string}) {
 /** The newest month, with its puzzles one click away. */
 function LatestHunt({hunt, issue}: {hunt: Hunt; issue: number}) {
   return (
-    <ExchangeCover hunt={hunt} issue={issue} badge="Latest" linkToHunt>
+    <ExchangeCover hunt={hunt} issue={issue} badge={m.pub_exchange_latest()} linkToHunt>
       {hunt.hunt_puzzles.length === 0 ? (
-        <p className="text-white/80">Puzzles coming soon.</p>
+        <p className="text-white/80">{m.pub_exchange_puzzles_coming_soon()}</p>
       ) : (
         <ul className="flex flex-wrap gap-2">
           {hunt.hunt_puzzles.map(puzzle => (
@@ -204,7 +204,7 @@ function Archive({hunts}: {hunts: Hunt[]}) {
   const expanded = years !== undefined ? years.split(",").filter(Boolean) : allYears.slice(0, 1);
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-lg font-semibold">Archive</h2>
+      <h2 className="text-lg font-semibold">{m.pub_exchange_archive()}</h2>
       <Accordion
         allowsMultipleExpanded
         expandedKeys={new Set(expanded)}
@@ -224,7 +224,7 @@ function Archive({hunts}: {hunts: Hunt[]}) {
                   <span className="flex items-baseline gap-2">
                     {year}
                     <span className="text-muted text-sm font-normal tabular-nums">
-                      {yearHunts.length} {yearHunts.length === 1 ? "month" : "months"}
+                      {m.pub_exchange_month_count({count: yearHunts.length})}
                     </span>
                   </span>
                   <Accordion.Indicator />
@@ -268,7 +268,7 @@ function HuntRows({hunts, year}: {hunts: Hunt[]; year?: string}) {
                 </span>
               </span>
               <span className="text-muted shrink-0 text-sm tabular-nums">
-                {count} {count === 1 ? "puzzle" : "puzzles"}
+                {m.pub_exchange_puzzle_count({count})}
               </span>
             </Link>
           </li>
@@ -295,11 +295,12 @@ function Invitations() {
     <div className="grid gap-8 md:grid-cols-2">
       <section className="flex flex-col items-start gap-4">
         <div className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">Solve with others</h2>
+          <h2 className="text-lg font-semibold">{m.pub_exchange_solve_with_others()}</h2>
           <p className="text-muted text-sm">
-            Solve alone or with friends. Then react to the puzzle message on Discord. To solve as a
-            team, use the shared WPE workspace. The password is <Code>sumhint</Code>. Be polite: the
-            whole team uses it.
+            <ParaglideMessage
+              message={m.pub_exchange_solve_with_others_text}
+              markup={{code: ({children}) => <Code>{children}</Code>}}
+            />
           </p>
         </div>
         <a
@@ -307,20 +308,18 @@ function Invitations() {
           target="_blank"
           rel="noopener noreferrer"
           className={buttonVariants({className: "mt-auto"})}>
-          Open the WPE workspace
+          {m.pub_exchange_open_wpe()}
         </a>
       </section>
       <section className="flex flex-col items-start gap-4">
         <div className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">Write puzzles</h2>
-          <p className="text-muted text-sm">
-            We want more puzzles. Send a message to Allen on Discord.
-          </p>
+          <h2 className="text-lg font-semibold">{m.pub_exchange_write_puzzles()}</h2>
+          <p className="text-muted text-sm">{m.pub_exchange_write_puzzles_text()}</p>
         </div>
         <Link
           to="/exchange/writing"
           className={buttonVariants({variant: "secondary", className: "mt-auto"})}>
-          How to write puzzles
+          {m.pub_exchange_how_to_write()}
         </Link>
       </section>
     </div>

@@ -1,4 +1,5 @@
 import {AlertDialog, Button, Card, Chip, Modal, Separator, Skeleton} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import type {TurnstileInstance} from "@marsidev/react-turnstile";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {useRouter} from "@tanstack/react-router";
@@ -10,6 +11,7 @@ import {z} from "zod";
 import {IconTooltip} from "@/components/icon-button";
 import {authClient} from "@/lib/auth-client";
 import {authErrorMessage} from "@/lib/auth-helpers";
+import {m} from "@/paraglide/messages";
 
 import {FormError, GoogleLogo} from "./auth-layout";
 import {Captcha, captchaHeaders} from "./captcha";
@@ -61,7 +63,7 @@ function MethodRow({
 
 async function connectGoogle() {
   const {error} = await authClient.linkSocial({provider: "google", callbackURL: "/profile"});
-  if (error) toast.error(authErrorMessage(error, "Could not connect Google."));
+  if (error) toast.error(authErrorMessage(error, m.ca_account_connect_google_error()));
 }
 
 /** Password and Google sign-in; passkeys have their own card. */
@@ -78,17 +80,17 @@ export function SignInMethodsCard({email}: {email: string}) {
     if (!accountId) return;
     const {error} = await authClient.unlinkAccount({accountId});
     if (error) {
-      toast.error(authErrorMessage(error, "Could not disconnect Google."));
+      toast.error(authErrorMessage(error, m.ca_account_disconnect_google_error()));
       return;
     }
-    toast.success("Google disconnected");
+    toast.success(m.ca_account_google_disconnected());
     await queryClient.invalidateQueries({queryKey: ACCOUNTS_KEY});
   };
 
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Sign-in methods</Card.Title>
+        <Card.Title>{m.ca_account_methods_title()}</Card.Title>
       </Card.Header>
       <Card.Content>
         {providers.isPending ? (
@@ -100,15 +102,15 @@ export function SignInMethodsCard({email}: {email: string}) {
           <>
             <MethodRow
               icon={<LockKeyholeIcon />}
-              title="Password"
-              description={hasPassword ? "Log in with your email and password" : "Not set"}>
+              title={m.ca_account_password()}
+              description={hasPassword ? m.ca_account_password_set() : m.ca_account_not_set()}>
               {hasPassword ? (
                 <Button size="sm" variant="secondary" onPress={() => setIsChangeOpen(true)}>
-                  Change
+                  {m.ca_account_change()}
                 </Button>
               ) : (
                 <Button size="sm" variant="secondary" onPress={() => setIsSetOpen(true)}>
-                  Set a password
+                  {m.ca_account_set_password()}
                 </Button>
               )}
             </MethodRow>
@@ -116,7 +118,9 @@ export function SignInMethodsCard({email}: {email: string}) {
             <MethodRow
               icon={<GoogleLogo />}
               title="Google"
-              description={hasGoogle ? "Connected" : "Log in with your Google account"}>
+              description={
+                hasGoogle ? m.ca_account_google_connected() : m.ca_account_google_hint()
+              }>
               {hasGoogle ? (
                 <Button
                   size="sm"
@@ -124,11 +128,11 @@ export function SignInMethodsCard({email}: {email: string}) {
                   // Keep at least one way in: better-auth also refuses to unlink the last method.
                   isDisabled={!hasPassword}
                   onPress={() => void disconnectGoogle()}>
-                  Disconnect
+                  {m.ca_common_disconnect()}
                 </Button>
               ) : (
                 <Button size="sm" variant="secondary" onPress={() => void connectGoogle()}>
-                  Connect
+                  {m.ca_drive_connect()}
                 </Button>
               )}
             </MethodRow>
@@ -161,10 +165,10 @@ function ChangePasswordDialog({
         revokeOtherSessions: true,
       });
       if (result.error) {
-        setError(authErrorMessage(result.error, "Could not change your password."));
+        setError(authErrorMessage(result.error, m.ca_account_change_password_error()));
         return;
       }
-      toast.success("Password changed. Other devices are signed out.");
+      toast.success(m.ca_account_password_changed());
       form.reset();
       onOpenChange(false);
       await queryClient.invalidateQueries({queryKey: SESSIONS_KEY});
@@ -182,11 +186,11 @@ function ChangePasswordDialog({
       }}>
       <Modal.Container size="sm">
         <Modal.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Change password</Modal.Heading>
+            <Modal.Heading>{m.ca_account_change_password()}</Modal.Heading>
           </Modal.Header>
           <Modal.Body>
             <form.AppForm>
@@ -195,7 +199,7 @@ function ChangePasswordDialog({
                   {field => (
                     <field.PasswordField
                       variant="secondary"
-                      label="Current password"
+                      label={m.ca_account_current_password()}
                       autoComplete="current-password"
                       autoFocus
                     />
@@ -203,12 +207,12 @@ function ChangePasswordDialog({
                 </form.AppField>
                 <form.AppField
                   name="newPassword"
-                  validators={{onSubmit: z.string().min(8, "Use at least 8 characters.")}}>
+                  validators={{onSubmit: z.string().min(8, m.ca_account_password_min())}}>
                   {field => (
                     <field.PasswordField
                       variant="secondary"
-                      label="New password"
-                      description="At least 8 characters."
+                      label={m.ca_account_new_password()}
+                      description={m.ca_account_new_password_description()}
                       autoComplete="new-password"
                     />
                   )}
@@ -219,10 +223,10 @@ function ChangePasswordDialog({
           </Modal.Body>
           <Modal.Footer>
             <Button slot="close" variant="tertiary">
-              Cancel
+              {m.ca_common_cancel()}
             </Button>
             <form.AppForm>
-              <form.SubmitButton>Change password</form.SubmitButton>
+              <form.SubmitButton>{m.ca_account_change_password()}</form.SubmitButton>
             </form.AppForm>
           </Modal.Footer>
         </Modal.Dialog>
@@ -256,36 +260,41 @@ function SetPasswordDialog({
     setIsSending(false);
     if (result.error) {
       turnstileRef.current?.reset();
-      setError(authErrorMessage(result.error, "Could not send the email."));
+      setError(authErrorMessage(result.error, m.ca_account_send_email_error()));
       return;
     }
-    toast.success(`Check ${email} for a link to set your password.`);
+    toast.success(m.ca_account_check_email({email}));
     onOpenChange(false);
   };
   return (
     <ControlledModal isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container size="sm">
         <Modal.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Set a password</Modal.Heading>
+            <Modal.Heading>{m.ca_account_set_password()}</Modal.Heading>
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-4">
             <p className="text-muted text-sm">
-              We will email a link to <span className="text-foreground">{email}</span>. Use it to
-              set a password and log in without Google.
+              <ParaglideMessage
+                message={m.ca_account_set_password_body}
+                inputs={{email}}
+                markup={{
+                  email: ({children}) => <span className="text-foreground">{children}</span>,
+                }}
+              />
             </p>
             <Captcha ref={turnstileRef} onToken={setToken} />
             <FormError error={error} />
           </Modal.Body>
           <Modal.Footer>
             <Button slot="close" variant="tertiary">
-              Cancel
+              {m.ca_common_cancel()}
             </Button>
             <Button isPending={isSending} onPress={() => void send()}>
-              Send link
+              {m.ca_account_send_link()}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>
@@ -318,7 +327,10 @@ function describeDevice(userAgent: string | null | undefined) {
             ? "Linux"
             : null;
   const isMobile = /iPhone|Android.+Mobile/.test(ua);
-  const name = browser && os ? `${browser} on ${os}` : (browser ?? os ?? "Unknown device");
+  const name =
+    browser && os
+      ? m.ca_account_device_on({browser, os})
+      : (browser ?? os ?? m.ca_account_unknown_device());
   return {name, isMobile};
 }
 
@@ -347,13 +359,13 @@ export function SessionsCard({current}: {current: Session}) {
 
   const revoke = async (token: string) => {
     const {error} = await authClient.revokeSession({token});
-    if (error) toast.error(authErrorMessage(error, "Could not sign out the device."));
+    if (error) toast.error(authErrorMessage(error, m.ca_account_signout_device_error()));
     await refresh();
   };
   const revokeOthers = async () => {
     const {error} = await authClient.revokeOtherSessions();
-    if (error) toast.error(authErrorMessage(error, "Could not sign out the other devices."));
-    else toast.success("Signed out of all other devices");
+    if (error) toast.error(authErrorMessage(error, m.ca_account_signout_others_error()));
+    else toast.success(m.ca_account_signed_out_others());
     await refresh();
   };
   const others = (sessions.data ?? []).filter(session => session.token !== currentToken);
@@ -364,11 +376,8 @@ export function SessionsCard({current}: {current: Session}) {
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Sessions</Card.Title>
-        <Card.Description>
-          Devices where you are logged in. Sign out of unknown devices and devices you used at hunt
-          HQ.
-        </Card.Description>
+        <Card.Title>{m.ca_account_sessions_title()}</Card.Title>
+        <Card.Description>{m.ca_account_sessions_description()}</Card.Description>
       </Card.Header>
       <Card.Content>
         {sessions.isPending ? (
@@ -389,18 +398,20 @@ export function SessionsCard({current}: {current: Session}) {
                   description={
                     <>
                       {isCurrent
-                        ? "Active now"
-                        : `Last active ${new Date(session.updatedAt).toLocaleString()}`}
+                        ? m.ca_account_active_now()
+                        : m.ca_account_last_active({
+                            time: new Date(session.updatedAt).toLocaleString(),
+                          })}
                       {session.ipAddress ? ` · ${session.ipAddress}` : ""}
                     </>
                   }>
                   {isCurrent ? (
                     <Chip size="sm" variant="soft" color="success">
-                      This device
+                      {m.ca_account_this_device()}
                     </Chip>
                   ) : (
                     <Button size="sm" variant="tertiary" onPress={() => void revoke(session.token)}>
-                      Sign out
+                      {m.ca_account_sign_out()}
                     </Button>
                   )}
                 </MethodRow>
@@ -416,7 +427,7 @@ export function SessionsCard({current}: {current: Session}) {
               size="sm"
               className="-ms-3 mt-2 self-start"
               onPress={() => setShowAll(!showAll)}>
-              {showAll ? "Show fewer" : `Show all ${all.length}`}
+              {showAll ? m.ca_account_show_fewer() : m.ca_account_show_all({count: all.length})}
             </Button>
           </>
         )}
@@ -424,7 +435,7 @@ export function SessionsCard({current}: {current: Session}) {
       {others.length > 0 && (
         <Card.Footer>
           <Button variant="secondary" onPress={() => void revokeOthers()}>
-            Sign out of all other devices
+            {m.ca_account_sign_out_others()}
           </Button>
         </Card.Footer>
       )}
@@ -444,7 +455,7 @@ export function DangerZoneCard() {
     onSubmit: async ({value}) => {
       setError(null);
       if (value.confirm.trim().toLowerCase() !== "delete") {
-        setError('Type "delete" to confirm.');
+        setError(m.ca_account_type_delete_error());
         return;
       }
       const result = await authClient.deleteUser(hasPassword ? {password: value.password} : {});
@@ -452,27 +463,24 @@ export function DangerZoneCard() {
         const message = result.error.message ?? "";
         setError(
           /fresh|expired|re-?auth/i.test(message)
-            ? "Log out and log in again. Then try again."
-            : authErrorMessage(result.error, "Could not delete your account.")
+            ? m.ca_account_reauth()
+            : authErrorMessage(result.error, m.ca_account_delete_error())
         );
         return;
       }
-      toast.success("Account deleted.");
+      toast.success(m.ca_account_deleted());
       await router.navigate({to: "/"});
     },
   });
   return (
     <Card className="border-danger/40 border">
       <Card.Header>
-        <Card.Title>Delete account</Card.Title>
-        <Card.Description>
-          Delete your account and leave all your workspaces. Your past activity stays and shows as
-          "Deleted user". You cannot undo this.
-        </Card.Description>
+        <Card.Title>{m.ca_account_delete_title()}</Card.Title>
+        <Card.Description>{m.ca_account_delete_description()}</Card.Description>
       </Card.Header>
       <Card.Footer>
         <Button variant="danger-soft" onPress={() => setIsOpen(true)}>
-          Delete account…
+          {m.ca_account_delete_button()}
         </Button>
       </Card.Footer>
       <ControlledAlertDialog
@@ -486,25 +494,23 @@ export function DangerZoneCard() {
         }}>
         <AlertDialog.Container size="sm">
           <AlertDialog.Dialog>
-            <IconTooltip label="Close">
+            <IconTooltip label={m.ca_common_close()}>
               <AlertDialog.CloseTrigger />
             </IconTooltip>
             <AlertDialog.Header>
               <AlertDialog.Icon status="danger" />
-              <AlertDialog.Heading>Delete your account?</AlertDialog.Heading>
+              <AlertDialog.Heading>{m.ca_account_delete_heading()}</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
               <form.AppForm>
                 <form.Form onChange={() => setError(null)}>
-                  <p className="text-muted text-sm">
-                    We will sign you out and remove you from all workspaces. You cannot undo this.
-                  </p>
+                  <p className="text-muted text-sm">{m.ca_account_delete_body()}</p>
                   {hasPassword && (
                     <form.AppField name="password">
                       {field => (
                         <field.PasswordField
                           variant="secondary"
-                          label="Password"
+                          label={m.ca_account_password()}
                           autoComplete="current-password"
                         />
                       )}
@@ -514,7 +520,7 @@ export function DangerZoneCard() {
                     {field => (
                       <field.TextField
                         variant="secondary"
-                        label='Type "delete" to confirm'
+                        label={m.ca_account_type_delete_label()}
                         autoComplete="off"
                       />
                     )}
@@ -525,10 +531,12 @@ export function DangerZoneCard() {
             </AlertDialog.Body>
             <AlertDialog.Footer>
               <Button slot="close" variant="tertiary">
-                Cancel
+                {m.ca_common_cancel()}
               </Button>
               <form.AppForm>
-                <form.SubmitButton variant="danger">Delete account</form.SubmitButton>
+                <form.SubmitButton variant="danger">
+                  {m.ca_account_delete_title()}
+                </form.SubmitButton>
               </form.AppForm>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>

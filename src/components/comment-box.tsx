@@ -1,4 +1,5 @@
 import {Alert, Button, InputGroup, Tooltip} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useMutation, useQuery} from "@tanstack/react-query";
 import {PencilIcon} from "lucide-react";
 import {useState} from "react";
@@ -7,6 +8,7 @@ import {toast} from "sonner";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {orpc} from "@/lib/orpc";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {RelativeTime} from "./activity-log";
 import {ConfirmDialog} from "./confirm-dialog";
@@ -46,7 +48,7 @@ export function CommentBox({
   puzzleId,
   commentUpdatedAt,
   commentUpdatedBy,
-  title = "Notes",
+  title = m.ca_comment_notes(),
 }: {
   comment: string | null;
   commentUpdatedAt: Date | null;
@@ -84,8 +86,8 @@ export function CommentBox({
     if (next === previous) return;
     saveComment(next);
     setSavedAt(Date.now());
-    toast(next ? `${title} updated` : `${title} cleared`, {
-      action: {label: "Undo", onClick: () => saveComment(previous)},
+    toast(next ? m.ca_comment_updated_toast({title}) : m.ca_comment_cleared_toast({title}), {
+      action: {label: m.ca_common_undo(), onClick: () => saveComment(previous)},
     });
   };
 
@@ -140,12 +142,12 @@ export function CommentBox({
                 variant="ghost"
                 size="sm"
                 isIconOnly
-                aria-label={`Edit ${title.toLowerCase()}`}
+                aria-label={m.ca_comment_edit({title: title.toLowerCase()})}
                 onPress={startEditing}>
                 <PencilIcon />
               </Button>
             </Tooltip.Trigger>
-            <Tooltip.Content>Edit {title.toLowerCase()}</Tooltip.Content>
+            <Tooltip.Content>{m.ca_comment_edit({title: title.toLowerCase()})}</Tooltip.Content>
           </Tooltip>
         )}
       </div>
@@ -158,7 +160,7 @@ export function CommentBox({
                 children={field => (
                   <field.InputGroupTextareaField
                     aria-label={title}
-                    placeholder="Markdown supported"
+                    placeholder={m.ca_comment_placeholder()}
                     autoFocus
                     className="max-h-90 min-h-30 w-full resize-none"
                     onKeyDown={e => {
@@ -181,21 +183,20 @@ export function CommentBox({
                 <Alert.Indicator />
                 <Alert.Content>
                   <Alert.Title>
-                    {commentUpdatedBy ?? "A member"} changed the notes while you were editing
+                    {m.ca_comment_changed_underneath({
+                      name: commentUpdatedBy ?? m.ca_comment_a_member(),
+                    })}
                   </Alert.Title>
-                  <Alert.Description>
-                    If you save, your notes replace theirs. If you keep theirs, your draft is
-                    discarded.
-                  </Alert.Description>
+                  <Alert.Description>{m.ca_comment_changed_description()}</Alert.Description>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Button size="sm" variant="secondary" onPress={takeTheirs}>
-                      Keep theirs
+                      {m.ca_comment_keep_theirs()}
                     </Button>
                     <Button
                       size="sm"
                       variant="danger-soft"
                       onPress={() => updateComment(form.state.values.comment)}>
-                      Overwrite with mine
+                      {m.ca_comment_overwrite()}
                     </Button>
                   </div>
                 </Alert.Content>
@@ -204,27 +205,27 @@ export function CommentBox({
             <div className="flex items-center gap-2">
               {comment && (
                 <Button variant="danger-soft" size="sm" onPress={() => updateComment(null)}>
-                  Clear
+                  {m.ca_comment_clear()}
                 </Button>
               )}
               <Button variant="ghost" size="sm" className="ms-auto" onPress={cancelEditing}>
-                Cancel
+                {m.ca_common_cancel()}
               </Button>
               <Button size="sm" type="submit" isDisabled={changedUnderneath}>
-                Save
+                {m.ca_common_save()}
               </Button>
             </div>
           </form.Form>
           <ConfirmDialog
             isOpen={isConfirmingDiscard}
             onOpenChange={setIsConfirmingDiscard}
-            heading="Discard your changes?"
-            confirmLabel="Discard"
+            heading={m.ca_comment_discard_heading()}
+            confirmLabel={m.ca_comment_discard()}
             onConfirm={() => {
               setIsConfirmingDiscard(false);
               setIsEditing(false);
             }}>
-            Your changes to the {title.toLowerCase()} are not saved.
+            {m.ca_comment_discard_body({title: title.toLowerCase()})}
           </ConfirmDialog>
         </form.AppForm>
       ) : comment ? (
@@ -234,12 +235,34 @@ export function CommentBox({
           </div>
           {(commentUpdatedAt || commentUpdatedBy) && (
             <p className="text-muted text-xs">
-              Updated {commentUpdatedAt ? <RelativeTime date={commentUpdatedAt} /> : ""}
-              {commentUpdatedBy && (
-                <>
-                  {" by "}
-                  <EditorName workspaceSlug={workspaceSlug} name={commentUpdatedBy} />
-                </>
+              {commentUpdatedBy && commentUpdatedAt ? (
+                <ParaglideMessage
+                  message={m.ca_comment_updated_at_by}
+                  inputs={{name: commentUpdatedBy}}
+                  markup={{
+                    time: () => <RelativeTime date={commentUpdatedAt} />,
+                    editor: () => (
+                      <EditorName workspaceSlug={workspaceSlug} name={commentUpdatedBy} />
+                    ),
+                  }}
+                />
+              ) : commentUpdatedBy ? (
+                <ParaglideMessage
+                  message={m.ca_comment_updated_by}
+                  inputs={{name: commentUpdatedBy}}
+                  markup={{
+                    editor: () => (
+                      <EditorName workspaceSlug={workspaceSlug} name={commentUpdatedBy} />
+                    ),
+                  }}
+                />
+              ) : (
+                commentUpdatedAt && (
+                  <ParaglideMessage
+                    message={m.ca_comment_updated_at}
+                    markup={{time: () => <RelativeTime date={commentUpdatedAt} />}}
+                  />
+                )
               )}
             </p>
           )}
@@ -252,7 +275,7 @@ export function CommentBox({
           className="text-muted -mx-2.5 w-[calc(100%+1.25rem)] justify-start"
           onPress={startEditing}>
           <PencilIcon />
-          Add a note…
+          {m.ca_comment_add_note()}
         </Button>
       )}
     </section>

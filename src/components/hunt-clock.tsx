@@ -4,6 +4,7 @@ import {TimerIcon} from "lucide-react";
 import {useNow} from "use-intl";
 
 import {useWorkspace} from "@/hooks/use-workspace";
+import {m} from "@/paraglide/messages";
 
 /** In the viewer's own time zone. */
 const timeFormat = new Intl.DateTimeFormat(undefined, {
@@ -18,9 +19,9 @@ function formatDuration(ms: number) {
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const mins = minutes % 60;
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins}m`;
+  if (days > 0) return m.ca_hunt_clock_duration_days({days, hours});
+  if (hours > 0) return m.ca_hunt_clock_duration_hours({hours, minutes: mins});
+  return m.ca_hunt_clock_duration_minutes({minutes: mins});
 }
 
 /**
@@ -35,14 +36,15 @@ export function HuntClock() {
   const end = huntEndsAt ? new Date(huntEndsAt).getTime() : undefined;
 
   let label: string;
-  if (start !== undefined && now < start) label = `Starts in ${formatDuration(start - now)}`;
-  else if (end !== undefined && now >= end) label = "Hunt over";
-  else if (end !== undefined) label = `${formatDuration(end - now)} left`;
-  else label = `${formatDuration(now - start!)} in`;
+  if (start !== undefined && now < start)
+    label = m.ca_hunt_clock_starts_in({duration: formatDuration(start - now)});
+  else if (end !== undefined && now >= end) label = m.ca_hunt_clock_over();
+  else if (end !== undefined) label = m.ca_hunt_clock_left({duration: formatDuration(end - now)});
+  else label = m.ca_hunt_clock_elapsed({duration: formatDuration(now - start!)});
 
   const details = [
-    start !== undefined && `Starts ${timeFormat.format(start)}`,
-    end !== undefined && `Ends ${timeFormat.format(end)}`,
+    start !== undefined && m.ca_hunt_clock_starts_at({time: timeFormat.format(start)}),
+    end !== undefined && m.ca_hunt_clock_ends_at({time: timeFormat.format(end)}),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -116,19 +118,23 @@ export function HuntCountdown({fallback}: {fallback?: React.ReactNode}) {
   return (
     <div
       role="timer"
-      aria-label={`The hunt starts in ${formatDuration(left)}`}
+      aria-label={m.ca_hunt_countdown_aria({duration: formatDuration(left)})}
       className="mb-3 flex flex-col items-center gap-3">
       <span className="text-muted text-xs font-medium tracking-wider uppercase">
-        Hunt starts in
+        {m.ca_hunt_countdown_title()}
       </span>
       <NumberFlowGroup>
         <div className="flex items-start gap-4 sm:gap-6" aria-hidden="true">
           {days > 0 && (
-            <CountdownUnit value={days} label={days === 1 ? "day" : "days"} pad={false} />
+            <CountdownUnit
+              value={days}
+              label={m.ca_hunt_countdown_days({count: days})}
+              pad={false}
+            />
           )}
-          <CountdownUnit value={hours} label="hours" />
-          <CountdownUnit value={minutes} label="min" max={5} />
-          <CountdownUnit value={seconds} label="sec" max={5} />
+          <CountdownUnit value={hours} label={m.ca_hunt_countdown_hours()} />
+          <CountdownUnit value={minutes} label={m.ca_hunt_countdown_minutes()} max={5} />
+          <CountdownUnit value={seconds} label={m.ca_hunt_countdown_seconds()} max={5} />
         </div>
       </NumberFlowGroup>
     </div>

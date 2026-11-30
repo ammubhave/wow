@@ -14,18 +14,12 @@ import {DecryptedText} from "@/components/decrypted-text";
 import {BoardDemo} from "@/components/landing/board-demo";
 import {LetterGlitch} from "@/components/letter-glitch";
 import {PublicFooter, PublicNavbar} from "@/components/public-chrome";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
   head: () => ({
-    meta: [
-      {title: "WOW · The workspace for puzzle hunt teams"},
-      {
-        name: "description",
-        content:
-          "A live board for every round and puzzle. Each puzzle gets a sheet, a voice call and a chat.",
-      },
-    ],
+    meta: [{title: m.pub_home_title()}, {name: "description", content: m.pub_home_tagline()}],
   }),
 });
 
@@ -55,25 +49,22 @@ function Hero() {
       <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-6 pt-16 pb-20 md:pt-24 lg:grid-cols-[1fr_1.1fr] lg:pb-28">
         <div className="flex flex-col items-start gap-6">
           <Chip variant="soft" color="accent">
-            For puzzle hunt teams
+            {m.pub_home_hero_chip()}
           </Chip>
           <h1 className="text-5xl font-bold tracking-tight text-balance md:text-6xl">
-            Solve the hunt,
+            {m.pub_home_hero_title_line1()}
             <br />
             <span className="text-accent">
-              <DecryptedText text="not the logistics." speed={45} />
+              <DecryptedText text={m.pub_home_hero_title_line2()} speed={45} />
             </span>
           </h1>
-          <p className="text-muted max-w-lg text-lg text-pretty">
-            A live board for every round and puzzle. Each puzzle gets a sheet, a voice call and a
-            chat.
-          </p>
+          <p className="text-muted max-w-lg text-lg text-pretty">{m.pub_home_tagline()}</p>
           <div className="flex flex-wrap gap-3">
             <Link to="/workspaces/create" className={buttonVariants({size: "lg"})}>
-              Start a workspace
+              {m.pub_home_start_workspace()}
             </Link>
             <Link to="/docs" className={buttonVariants({variant: "tertiary", size: "lg"})}>
-              Read the docs
+              {m.pub_home_read_docs()}
             </Link>
           </div>
         </div>
@@ -83,36 +74,32 @@ function Hero() {
   );
 }
 
-const FEATURES = [
+const FEATURES = () => [
   {
     Icon: LayoutListIcon,
-    title: "A live board",
-    text: "Every round, meta and puzzle, with its answer, status and solvers. Everyone sees changes live.",
+    title: m.pub_home_feature_board_title(),
+    text: m.pub_home_feature_board_text(),
   },
-  {
-    Icon: SheetIcon,
-    title: "A page per puzzle",
-    text: "A shared sheet with puzzle formulas, a whiteboard and a chat.",
-  },
+  {Icon: SheetIcon, title: m.pub_home_feature_page_title(), text: m.pub_home_feature_page_text()},
   {
     Icon: HeadphonesIcon,
-    title: "Calls built in",
-    text: "A lobby call for the team and a call on every puzzle. Your call stays on when you move around.",
+    title: m.pub_home_feature_calls_title(),
+    text: m.pub_home_feature_calls_text(),
   },
   {
     Icon: ListChecksIcon,
-    title: "A guess queue",
-    text: "Queue answers to submit and record each result. Never repeat a wrong guess.",
+    title: m.pub_home_feature_guesses_title(),
+    text: m.pub_home_feature_guesses_text(),
   },
   {
     Icon: TrophyIcon,
-    title: "A live leaderboard",
-    text: "Live standings and awards. Share a recap card after the hunt.",
+    title: m.pub_home_feature_leaderboard_title(),
+    text: m.pub_home_feature_leaderboard_text(),
   },
   {
     Icon: CalendarDaysIcon,
-    title: "Every upcoming hunt",
-    text: "All hunts from the community calendar in one list. Make a workspace for a hunt in one click.",
+    title: m.pub_home_feature_hunts_title(),
+    text: m.pub_home_feature_hunts_text(),
   },
 ];
 
@@ -120,10 +107,10 @@ function Features() {
   return (
     <section aria-labelledby="features" className="mx-auto max-w-7xl px-6 pt-4 pb-8">
       <h2 id="features" className="text-2xl font-bold tracking-tight">
-        What is in a workspace
+        {m.pub_home_features_heading()}
       </h2>
       <ul className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-        {FEATURES.map(({Icon, title, text}) => (
+        {FEATURES().map(({Icon, title, text}) => (
           <li key={title} className="flex gap-4">
             <span className="bg-default text-foreground flex size-10 shrink-0 items-center justify-center">
               <Icon className="size-5" aria-hidden="true" />
@@ -145,16 +132,13 @@ function ExchangeTeaser() {
       <Card className="flex-col items-start gap-6 p-8 md:flex-row md:items-center md:p-10">
         <div className="flex flex-1 flex-col gap-2">
           <span className="text-accent text-xs font-semibold tracking-wider uppercase">
-            Between hunts
+            {m.pub_home_exchange_eyebrow()}
           </span>
-          <h2 className="text-2xl font-bold tracking-tight">The Wafflehaüs Puzzle Exchange</h2>
-          <p className="text-muted max-w-2xl">
-            Short, hunt-style puzzles from Wafflehaüs and other hunts, released each month. Solve
-            them alone or with friends.
-          </p>
+          <h2 className="text-2xl font-bold tracking-tight">{m.pub_home_exchange_title()}</h2>
+          <p className="text-muted max-w-2xl">{m.pub_home_exchange_text()}</p>
         </div>
         <Link to="/exchange" className={buttonVariants({variant: "secondary"})}>
-          Browse puzzles
+          {m.pub_home_exchange_browse()}
           <ArrowRightIcon />
         </Link>
       </Card>

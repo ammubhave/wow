@@ -3,6 +3,7 @@ import {posthog} from "posthog-js";
 import {Component, lazy, type ReactNode, Suspense} from "react";
 
 import {SheetSkeleton} from "@/components/page-skeletons";
+import {m} from "@/paraglide/messages";
 
 // Univer is large (a few MB), so it's in its own chunk, loaded by the first sheet opened (or
 // ahead of time, by preloadSheet).
@@ -47,12 +48,12 @@ class SheetErrorBoundary extends Component<
     if (this.state.failed) {
       return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <p className="text-muted text-sm">Could not show the sheet.</p>
+          <p className="text-muted text-sm">{m.cn_sheet_error()}</p>
           <Button
             size="sm"
             variant="secondary"
             onPress={() => this.setState(s => ({failed: false, attempt: s.attempt + 1}))}>
-            Reload sheet
+            {m.cn_sheet_reload()}
           </Button>
         </div>
       );
@@ -70,7 +71,7 @@ class SheetErrorBoundary extends Component<
 export function PuzzleSheet({puzzleId}: {puzzleId: string}) {
   return (
     <SheetErrorBoundary>
-      <Suspense fallback={<SheetSkeleton label="Loading sheet" />}>
+      <Suspense fallback={<SheetSkeleton label={m.cn_skeleton_loading_sheet()} />}>
         <SheetCanvas puzzleId={puzzleId} />
       </Suspense>
     </SheetErrorBoundary>

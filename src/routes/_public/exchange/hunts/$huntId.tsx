@@ -1,4 +1,5 @@
 import {Breadcrumbs, Button, buttonVariants, Chip, Code} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useSuspenseQuery} from "@tanstack/react-query";
 import {createFileRoute, Link} from "@tanstack/react-router";
 import {ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, PlusIcon} from "lucide-react";
@@ -11,6 +12,7 @@ import {ExchangeTopBar} from "@/components/exchange-top-bar";
 import {huntDate, issueNumbers, sortHunts} from "@/lib/exchange-hunts";
 import {monthColors} from "@/lib/month-colors";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 // The month's colours, set on the page and used by the puzzle tiles.
 declare module "react" {
@@ -32,7 +34,13 @@ export const Route = createFileRoute("/_public/exchange/hunts/$huntId")({
     return {title: hunt.name};
   },
   head: ({loaderData}) => ({
-    meta: [{title: `${loaderData?.title ?? "Hunt"} | Wafflehaüs Puzzle Exchange`}],
+    meta: [
+      {
+        title: m.pub_exchange_hunt_head_title({
+          title: loaderData?.title ?? m.pub_exchange_hunt_fallback(),
+        }),
+      },
+    ],
   }),
   pendingComponent: HuntListSkeleton,
   component: RouteComponent,
@@ -60,7 +68,7 @@ function RouteComponent() {
       style={{"--month-light": light, "--month-mid": mid}}>
       <ExchangeTopBar className="flex flex-wrap items-center justify-between gap-4">
         <Breadcrumbs>
-          <Breadcrumbs.Item href="/exchange">Puzzle Exchange</Breadcrumbs.Item>
+          <Breadcrumbs.Item href="/exchange">{m.pub_nav_puzzle_exchange()}</Breadcrumbs.Item>
           <Breadcrumbs.Item>{hunt.name}</Breadcrumbs.Item>
         </Breadcrumbs>
         {isAdmin && (
@@ -69,7 +77,7 @@ function RouteComponent() {
             <AddNewExchangePuzzleDialog huntId={huntId}>
               <Button size="sm">
                 <PlusIcon />
-                Add puzzle
+                {m.pub_exchange_add_puzzle_title()}
               </Button>
             </AddNewExchangePuzzleDialog>
           </div>
@@ -79,9 +87,17 @@ function RouteComponent() {
       <ExchangeCover
         hunt={hunt}
         issue={issueNumbers(allHunts).get(huntId)}
-        badge={hunt.draft ? "Draft" : isLatest ? "Latest" : undefined}>
+        badge={
+          hunt.draft
+            ? m.pub_exchange_status_draft()
+            : isLatest
+              ? m.pub_exchange_latest()
+              : undefined
+        }>
         <p className="text-white/80 tabular-nums">
-          {count === 0 ? "Puzzles coming soon." : `${count} ${count === 1 ? "puzzle" : "puzzles"}`}
+          {count === 0
+            ? m.pub_exchange_puzzles_coming_soon()
+            : m.pub_exchange_puzzle_count({count})}
         </p>
       </ExchangeCover>
 
@@ -107,7 +123,7 @@ function RouteComponent() {
                   <span className="text-lg font-semibold text-balance">{puzzle.title}</span>
                   {puzzle.draft && (
                     <Chip size="sm" className="w-fit">
-                      Draft
+                      {m.pub_exchange_status_draft()}
                     </Chip>
                   )}
                 </div>
@@ -118,20 +134,26 @@ function RouteComponent() {
       )}
 
       <p className="text-muted text-sm">
-        To solve with friends, use the shared{" "}
-        <a
-          href="https://www.wafflehaus.io/wpe"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-foreground underline underline-offset-4">
-          WPE workspace
-        </a>{" "}
-        (password <Code>sumhint</Code>). When you solve the puzzle, react to its message on Discord.
+        <ParaglideMessage
+          message={m.pub_exchange_hunt_solve_with_friends}
+          markup={{
+            link: ({children}) => (
+              <a
+                href="https://www.wafflehaus.io/wpe"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-foreground underline underline-offset-4">
+                {children}
+              </a>
+            ),
+            code: ({children}) => <Code>{children}</Code>,
+          }}
+        />
       </p>
 
       {(newer || older) && (
         <nav
-          aria-label="Other months"
+          aria-label={m.pub_exchange_other_months()}
           className="border-separator flex justify-between gap-4 border-t pt-6">
           {older ? <MonthLink hunt={older} direction="older" /> : <span />}
           {newer && <MonthLink hunt={newer} direction="newer" />}

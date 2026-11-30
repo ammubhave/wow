@@ -3,6 +3,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import {IconTooltip} from "@/components/icon-button";
+import {m} from "@/paraglide/messages";
 
 import {ControlledAlertDialog} from "./controlled-dialog";
 
@@ -21,7 +22,7 @@ export function ExchangePuzzleHintDialog({
     <ControlledAlertDialog isOpen={open} onOpenChange={setOpen}>
       <AlertDialog.Container size="sm">
         <AlertDialog.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.pub_common_close()}>
             <AlertDialog.CloseTrigger />
           </IconTooltip>
           <AlertDialog.Header>
@@ -34,7 +35,7 @@ export function ExchangePuzzleHintDialog({
           </AlertDialog.Body>
           <AlertDialog.Footer>
             <Button slot="close" variant="tertiary">
-              Close
+              {m.pub_common_close()}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>

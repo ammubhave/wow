@@ -23,6 +23,7 @@ import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {newTourState, tourStateSchema} from "@/lib/tour-state";
 import {parseTheme, workspaceThemeSchema} from "@/lib/workspace-theme";
+import {m} from "@/paraglide/messages";
 
 import {setRoomsReadOnly} from "../archived-rooms";
 import {fetchDiscord, postDiscordMessage} from "../do/discord-client";
@@ -34,7 +35,7 @@ import {
   type WorkspaceRoomWireState,
 } from "../do/workspace";
 import {startDriveAccess} from "../drive-access";
-import {DRIVE_DISCONNECTED_DETAIL, shareDriveFolder} from "../drive-share";
+import {driveDisconnectedDetail, shareDriveFolder} from "../drive-share";
 import {trackServerEvent} from "../posthog";
 import {getWorkspaceCost} from "../usage-cost";
 import {toWorkspaceRole} from "../workspace-access";
@@ -63,17 +64,16 @@ const themeColumn = schema.organization.theme;
 const themeJson = sql`(case when json_valid(${themeColumn}) then ${themeColumn} else '{}' end)`;
 
 /** Archived workspaces are read-only, and that includes who's in them. */
-const ARCHIVED_JOIN_MESSAGE = "This workspace is archived. It does not take new members.";
+const archivedJoinMessage = () => m.core_server_ws_archived_join();
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 /** New invitations one person may send in a day, across all their workspaces. */
 const INVITATIONS_PER_USER_PER_DAY = 300;
-const TOO_MANY_INVITATIONS_MESSAGE =
-  "You sent too many invitations today. Try again tomorrow, or share the join link.";
+const tooManyInvitationsMessage = () => m.core_server_ws_too_many_invitations();
 const invitationRefusalMessage = (refusal: InvitationEmailRefusal) =>
   refusal === "address"
-    ? "This address got too many invitation emails today. Try again tomorrow."
-    : "The team sent too many invitation emails today. Try again tomorrow, or share the join link.";
+    ? m.core_server_ws_address_too_many_emails()
+    : m.core_server_ws_team_too_many_emails();
 
 /** Whether `userId` is a member of the workspace. */
 const isMember = async (workspaceId: string, userId: string) =>
@@ -142,7 +142,7 @@ export const workspacesRouter = {
       const {success} = await env.JOIN_RATE_LIMIT.limit({key: context.session.user.id});
       if (!success) {
         throw new ORPCError("TOO_MANY_REQUESTS", {
-          message: "Too many attempts. Wait a minute, then try again.",
+          message: m.core_server_ws_join_too_many_attempts(),
         });
       }
       const workspace = await db
@@ -163,9 +163,7 @@ export const workspacesRouter = {
         .get();
       if (!workspace) {
         // One answer for a wrong ID and a wrong password, so IDs can't be probed.
-        throw new ORPCError("FORBIDDEN", {
-          message: "No workspace matches that ID and password. Check both and try again.",
-        });
+        throw new ORPCError("FORBIDDEN", {message: m.core_server_ws_join_no_match()});
       }
       // Already in (a double submit, or the join link opened again): just go to the workspace.
       // addMember would throw "User is already a member", which surfaced as a failed join.
@@ -180,7 +178,7 @@ export const workspacesRouter = {
         )
         .get();
       if (existing) return {id: workspace.id, name: workspace.name, slug: workspace.slug};
-      if (workspace.archivedAt) throw new ORPCError("CONFLICT", {message: ARCHIVED_JOIN_MESSAGE});
+      if (workspace.archivedAt) throw new ORPCError("CONFLICT", {message: archivedJoinMessage()});
       try {
         await auth.api.addMember({
           // Joining with the password makes you a member; owners can promote people after.
@@ -254,9 +252,7 @@ export const workspacesRouter = {
         input.emoji,
       ];
       if (context.role !== "owner" && ownerFields.some(value => value !== undefined)) {
-        throw new ORPCError("FORBIDDEN", {
-          message: "Only owners can change the names, password, hunt dates, location and look.",
-        });
+        throw new ORPCError("FORBIDDEN", {message: m.core_server_ws_update_owners_only()});
       }
       let theme: SQL | undefined;
       if (input.accent !== undefined || input.emoji !== undefined) {
@@ -346,7 +342,7 @@ export const workspacesRouter = {
     .use(preauthorize)
     .use(requireOwner)
     .handler(async () => {
-      throw new Error("You cannot delete a workspace here. Contact support to delete it.");
+      throw new Error(m.core_server_ws_delete_unsupported());
     }),
 
   leave: procedure
@@ -369,9 +365,7 @@ export const workspacesRouter = {
         )
         .returning({id: schema.member.id});
       if (left.length === 0) {
-        throw new ORPCError("BAD_REQUEST", {
-          message: "You are the only owner. Make another member an owner, then leave.",
-        });
+        throw new ORPCError("BAD_REQUEST", {message: m.core_server_ws_leave_only_owner()});
       }
       // Their access to the team's Drive folder goes too, in the background.
       if (context.workspace.googleFolderId) {
@@ -500,11 +494,11 @@ export const workspacesRouter = {
     .handler(async ({context}) => {
       const workspace = context.workspace;
       if (!workspace.googleFolderId) {
-        throw new ORPCError("BAD_REQUEST", {message: "Choose a Drive folder first."});
+        throw new ORPCError("BAD_REQUEST", {message: m.core_server_ws_choose_drive_folder()});
       }
       const googleAccessToken = await context.google.getAccessToken(workspace.id);
       if (!googleAccessToken) {
-        throw new ORPCError("BAD_REQUEST", {message: DRIVE_DISCONNECTED_DETAIL});
+        throw new ORPCError("BAD_REQUEST", {message: driveDisconnectedDetail()});
       }
       const members = await db
         .select({userId: schema.member.userId, name: schema.user.name, email: schema.user.email})
@@ -746,7 +740,7 @@ export const workspacesRouter = {
         const theme = parseTheme(context.workspace.theme);
         const others = (theme.customEmoji ?? []).filter(e => e.name !== input.name);
         if (others.length >= 100) {
-          throw new ORPCError("BAD_REQUEST", {message: "A team can have up to 100 emoji."});
+          throw new ORPCError("BAD_REQUEST", {message: m.core_server_ws_emoji_limit({max: 100})});
         }
         // Replaces any emoji of that name, and adds this one at the end.
         await db
@@ -841,7 +835,7 @@ export const workspacesRouter = {
         // One at a time: the plugin checks the pending-invitation limit as it goes.
         for (const [index, email] of emails.entries()) {
           if (index >= allowed.length) {
-            results.push({email, ok: false, message: TOO_MANY_INVITATIONS_MESSAGE});
+            results.push({email, ok: false, message: tooManyInvitationsMessage()});
             continue;
           }
           const refusal = refused[email];
@@ -866,9 +860,9 @@ export const workspacesRouter = {
               ok: false,
               // The plugin's wording, made friendlier for the two common cases.
               message: /already invited/i.test(message)
-                ? "Already invited. Resend the invitation from the list below."
+                ? m.core_server_ws_invite_already_invited()
                 : /already a member/i.test(message)
-                  ? "Already on the team."
+                  ? m.core_server_ws_invite_already_member()
                   : message,
             });
           }
@@ -1019,7 +1013,7 @@ export const workspacesRouter = {
           .get();
         if (!workspace) throw new ORPCError("NOT_FOUND");
         if (workspace.archivedAt) {
-          throw new ORPCError("CONFLICT", {message: ARCHIVED_JOIN_MESSAGE});
+          throw new ORPCError("CONFLICT", {message: archivedJoinMessage()});
         }
         try {
           await auth.api.acceptInvitation({
@@ -1068,9 +1062,7 @@ export const workspacesRouter = {
       .use(requireOwner)
       .handler(async ({context, input}) => {
         if (input.userId === context.session.user.id) {
-          throw new ORPCError("BAD_REQUEST", {
-            message: "To remove yourself, leave the workspace instead.",
-          });
+          throw new ORPCError("BAD_REQUEST", {message: m.core_server_ws_remove_self()});
         }
         const removed = await db
           .delete(schema.member)
@@ -1132,9 +1124,7 @@ export const workspacesRouter = {
           )
           .get();
         if (!isMember) throw new ORPCError("NOT_FOUND");
-        throw new ORPCError("BAD_REQUEST", {
-          message: "A workspace needs at least one owner. Make another member an owner first.",
-        });
+        throw new ORPCError("BAD_REQUEST", {message: m.core_server_ws_needs_owner()});
       }),
 
     get: procedure
@@ -1218,7 +1208,7 @@ export const workspacesRouter = {
         if (channel.guild_id !== context.workspace.discordGuildId) throw new ORPCError("NOT_FOUND");
         await postDiscordMessage(
           input.channelId,
-          `**Announcement from ${context.session.user.name}**\n${input.message}`
+          `${m.core_server_ws_announcement_heading({name: context.session.user.name})}\n${input.message}`
         );
       }
     }),
@@ -1291,7 +1281,7 @@ async function welcomeNewMember(
 
 /** A better-auth error's message, for showing to the person (it's written for that). */
 const authErrorMessage = (error: unknown) =>
-  error instanceof Error && error.message ? error.message : "Something went wrong.";
+  error instanceof Error && error.message ? error.message : m.core_server_something_went_wrong();
 
 /** "a•••@example.com": enough to recognise your own address, not to read someone else's. */
 const maskEmail = (email: string) => {

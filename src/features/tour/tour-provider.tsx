@@ -15,6 +15,7 @@ import {errorMessage} from "@/lib/errors";
 import {orpc} from "@/lib/orpc";
 import {type TourKind, type TourState, parseTourState} from "@/lib/tour-state";
 import {newId, workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {EXAMPLE_NAMES, TOURS, type TourContext, type TourStep, allPuzzles} from "./steps";
 import {TourCard} from "./tour-card";
@@ -61,9 +62,7 @@ export function TourProvider({
         // Archived workspaces are reported once by the global handler (router.tsx); one message
         // however many steps fail.
         if (!error.message.startsWith(ARCHIVED_MESSAGE_START)) {
-          toast.error(errorMessage(error, "Could not save your tour progress."), {
-            id: "tour-save-failed",
-          });
+          toast.error(errorMessage(error, m.core_tour_save_failed()), {id: "tour-save-failed"});
         }
       },
     })
@@ -167,7 +166,7 @@ export function TourProvider({
     if (!to) {
       save({...state, status: "done"});
       track("tour_completed", {kind: state.kind});
-      toast.success("Tour complete. You can start it again from Help.");
+      toast.success(m.core_tour_complete());
       return;
     }
     save({...state, step: to.id});
@@ -181,7 +180,7 @@ export function TourProvider({
     if (!state || !step) return;
     save({...state, status: "dismissed"});
     track("tour_skipped", {kind: state.kind, step: step.id});
-    toast("Tour closed. You can start it again from Help.");
+    toast(m.core_tour_closed());
   };
 
   // A task moves on as soon as it's done (not if it was already done when the step came up, so
@@ -306,11 +305,11 @@ export function TourProvider({
           <div className="fixed inset-x-0 bottom-12 z-60 flex justify-center px-4">
             <div className="bg-overlay shadow-overlay border-separator flex items-center gap-1 rounded-full border py-1 ps-3 pe-1 text-sm">
               <CompassIcon className="text-accent size-4" aria-hidden />
-              <span className="ms-1">Tour paused</span>
+              <span className="ms-1">{m.core_tour_paused()}</span>
               <Button size="sm" variant="ghost" onPress={() => goToPage(step)}>
-                Resume
+                {m.core_tour_resume()}
               </Button>
-              <IconButton size="sm" variant="ghost" label="End tour" onPress={close}>
+              <IconButton size="sm" variant="ghost" label={m.core_tour_end()} onPress={close}>
                 <XIcon />
               </IconButton>
             </div>

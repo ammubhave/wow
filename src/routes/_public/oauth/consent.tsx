@@ -7,6 +7,7 @@ import {z} from "zod";
 import {AuthLayout} from "@/components/auth-layout";
 import {authClient} from "@/lib/auth-client";
 import {getSession} from "@/lib/session";
+import {m} from "@/paraglide/messages";
 
 /**
  * The OAuth provider's consent page (`consentPage` in src/lib/auth.ts): an app asking to use your
@@ -22,15 +23,15 @@ export const Route = createFileRoute("/_public/oauth/consent")({
     }
   },
   component: RouteComponent,
-  head: () => ({meta: [{title: "Allow access | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_consent_head_title()}]}),
 });
 
-const SCOPE_LABELS: Record<string, string> = {
-  openid: "Know who you are",
-  profile: "See your name and picture",
-  email: "See your email address",
-  offline_access: "Stay signed in",
-};
+const scopeLabels = (): Record<string, string> => ({
+  openid: m.pub_consent_scope_openid(),
+  profile: m.pub_consent_scope_profile(),
+  email: m.pub_consent_scope_email(),
+  offline_access: m.pub_consent_scope_offline_access(),
+});
 
 function RouteComponent() {
   const {client_id: clientId, scope} = Route.useSearch();
@@ -45,16 +46,15 @@ function RouteComponent() {
     const {error} = await authClient.oauth2.consent({accept});
     if (error) setAnswering(undefined);
   };
-  const name = client?.client_name ?? "This app";
+  const name = client?.client_name ?? m.pub_consent_this_app();
+  const SCOPE_LABELS = scopeLabels();
   const scopes = (scope ?? "").split(" ").filter(s => SCOPE_LABELS[s]);
   return (
     <AuthLayout>
       <Card>
         <Card.Header>
-          <Card.Title className="text-lg font-semibold">
-            {name} wants to use your WOW account
-          </Card.Title>
-          <Card.Description>It can see and change everything that you can in WOW.</Card.Description>
+          <Card.Title className="text-lg font-semibold">{m.pub_consent_title({name})}</Card.Title>
+          <Card.Description>{m.pub_consent_description()}</Card.Description>
         </Card.Header>
         {scopes.length > 0 && (
           <Card.Content>
@@ -71,13 +71,13 @@ function RouteComponent() {
             isPending={answering === false}
             isDisabled={answering !== undefined}
             onPress={() => void answer(false)}>
-            Deny
+            {m.pub_consent_deny()}
           </Button>
           <Button
             isPending={answering === true}
             isDisabled={answering !== undefined}
             onPress={() => void answer(true)}>
-            Allow
+            {m.pub_consent_allow()}
           </Button>
         </Card.Footer>
       </Card>

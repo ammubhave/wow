@@ -5,6 +5,7 @@ import {TransformComponent, TransformWrapper} from "react-zoom-pan-pinch";
 
 import {IconTooltip} from "@/components/icon-button";
 import {searchImage} from "@/lib/image-search";
+import {m} from "@/paraglide/messages";
 
 function ControlButton({
   label,
@@ -45,7 +46,7 @@ export function ImageLightbox({src, alt}: {src: string; alt: string}) {
       <Modal.Backdrop variant="blur">
         <Modal.Container size="cover">
           <Modal.Dialog aria-label={alt} className="relative h-full overflow-hidden p-0">
-            <IconTooltip label="Close">
+            <IconTooltip label={m.ca_common_close()}>
               <Modal.CloseTrigger className="z-10" />
             </IconTooltip>
             <TransformWrapper doubleClick={{mode: "toggle"}} centerOnInit>
@@ -55,22 +56,24 @@ export function ImageLightbox({src, alt}: {src: string; alt: string}) {
                     <img src={src} alt={alt} className="size-full object-contain" />
                   </TransformComponent>
                   <div className="bg-overlay/80 absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full p-1 shadow-lg backdrop-blur">
-                    <ControlButton label="Zoom out" onPress={() => void zoomOut()}>
+                    <ControlButton label={m.ca_lightbox_zoom_out()} onPress={() => void zoomOut()}>
                       <MinusIcon />
                     </ControlButton>
-                    <ControlButton label="Reset zoom" onPress={() => void resetTransform()}>
+                    <ControlButton
+                      label={m.ca_lightbox_reset_zoom()}
+                      onPress={() => void resetTransform()}>
                       <RotateCcwIcon />
                     </ControlButton>
-                    <ControlButton label="Zoom in" onPress={() => void zoomIn()}>
+                    <ControlButton label={m.ca_lightbox_zoom_in()} onPress={() => void zoomIn()}>
                       <PlusIcon />
                     </ControlButton>
                     <ControlButton
-                      label="Search the web for this image"
+                      label={m.ca_lightbox_search_web()}
                       onPress={() => searchImage(src)}>
                       <ScanSearchIcon />
                     </ControlButton>
                     <ControlButton
-                      label="Open original"
+                      label={m.ca_lightbox_open_original()}
                       onPress={() => window.open(src, "_blank", "noopener,noreferrer")}>
                       <ExternalLinkIcon />
                     </ControlButton>

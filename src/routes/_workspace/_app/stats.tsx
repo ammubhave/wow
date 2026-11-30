@@ -11,6 +11,7 @@ import {StatsBodySkeleton, StatsSkeleton} from "@/components/page-skeletons";
 import {userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {formatPuzzleTime} from "@/hooks/use-puzzle-time";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
 
 export const Route = createFileRoute("/_workspace/_app/stats")({
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/_workspace/_app/stats")({
   loader: ({context: {queryClient}}) => queryClient.prefetchQuery(orpc.me.stats.queryOptions()),
   pendingComponent: StatsSkeleton,
   component: RouteComponent,
-  head: () => ({meta: [{title: "My stats | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_stats_head_title()}]}),
 });
 
 type Stats = RouterOutputs["me"]["stats"];
@@ -29,7 +30,9 @@ const isSolved = (status: string | null) => status === "solved" || status === "b
 function formatHours(seconds: number) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.round((seconds % 3600) / 60);
-  return hours > 0 ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`;
+  return hours > 0
+    ? m.pub_stats_hours_minutes({hours, minutes: String(minutes).padStart(2, "0")})
+    : m.pub_stats_minutes({minutes});
 }
 
 const hourLabel = (hour: number) =>
@@ -92,7 +95,7 @@ function computeStats(stats: Stats) {
 function RouteComponent() {
   const {data} = useQuery(orpc.me.stats.queryOptions());
   return (
-    <Page title="My stats">
+    <Page title={m.pub_stats_title()}>
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
         {data ? <StatsBody stats={data} /> : <StatsBodySkeleton />}
       </div>
@@ -119,7 +122,7 @@ function MinutesTooltip({
       <ChartTooltip.Header>{title(label)}</ChartTooltip.Header>
       <ChartTooltip.Item>
         <ChartTooltip.Indicator color="var(--accent)" />
-        <ChartTooltip.Label>On puzzles</ChartTooltip.Label>
+        <ChartTooltip.Label>{m.pub_stats_on_puzzles()}</ChartTooltip.Label>
         <ChartTooltip.Value>{formatHours(Number(payload[0]?.value ?? 0) * 60)}</ChartTooltip.Value>
       </ChartTooltip.Item>
     </ChartTooltip>
@@ -129,12 +132,7 @@ function MinutesTooltip({
 function StatsBody({stats}: {stats: Stats}) {
   const s = computeStats(stats);
   if (s.total === 0 && s.solved === 0) {
-    return (
-      <p className="text-muted py-8 text-center text-sm">
-        No stats yet. Your time on puzzles and the puzzles you mark &ldquo;I helped&rdquo; show
-        here.
-      </p>
-    );
+    return <p className="text-muted py-8 text-center text-sm">{m.pub_stats_empty()}</p>;
   }
   return (
     <>
@@ -142,7 +140,7 @@ function StatsBody({stats}: {stats: Stats}) {
       <KPIGroup className="grid grid-cols-2 sm:flex">
         <KPI>
           <KPI.Header>
-            <KPI.Title>Puzzles helped solve</KPI.Title>
+            <KPI.Title>{m.pub_stats_kpi_solved()}</KPI.Title>
           </KPI.Header>
           <KPI.Content>
             <KPI.Value value={s.solved} />
@@ -151,7 +149,7 @@ function StatsBody({stats}: {stats: Stats}) {
         <KPIGroup.Separator className="max-sm:hidden" />
         <KPI>
           <KPI.Header>
-            <KPI.Title>Metas</KPI.Title>
+            <KPI.Title>{m.pub_stats_kpi_metas()}</KPI.Title>
           </KPI.Header>
           <KPI.Content>
             <KPI.Value value={s.metas} />
@@ -160,7 +158,7 @@ function StatsBody({stats}: {stats: Stats}) {
         <KPIGroup.Separator className="max-sm:hidden" />
         <KPI>
           <KPI.Header>
-            <KPI.Title>Time on puzzles</KPI.Title>
+            <KPI.Title>{m.pub_stats_kpi_time()}</KPI.Title>
           </KPI.Header>
           <KPI.Content>
             {/* Minutes under an hour; hours (to a tenth) above. */}
@@ -179,7 +177,7 @@ function StatsBody({stats}: {stats: Stats}) {
         <KPIGroup.Separator className="max-sm:hidden" />
         <KPI>
           <KPI.Header>
-            <KPI.Title>Hunts</KPI.Title>
+            <KPI.Title>{m.pub_header_hunts()}</KPI.Title>
           </KPI.Header>
           <KPI.Content>
             <KPI.Value value={s.hunts} />
@@ -190,10 +188,10 @@ function StatsBody({stats}: {stats: Stats}) {
       {s.total > 0 && (
         <Card>
           <Card.Header>
-            <Card.Title>When you puzzle</Card.Title>
+            <Card.Title>{m.pub_stats_when_title()}</Card.Title>
             {s.peakHour !== null && (
               <Card.Description>
-                Most active around {hourLabel(s.peakHour)}, your local time.
+                {m.pub_stats_peak_hour({hour: hourLabel(s.peakHour)})}
               </Card.Description>
             )}
           </Card.Header>
@@ -212,7 +210,7 @@ function StatsBody({stats}: {stats: Stats}) {
               <BarChart.YAxis width={32} allowDecimals={false} />
               <BarChart.Bar
                 dataKey="minutes"
-                name="Minutes"
+                name={m.pub_stats_minutes_series()}
                 fill="var(--accent)"
                 radius={[4, 4, 0, 0]}
                 isAnimationActive={false}
@@ -228,7 +226,7 @@ function StatsBody({stats}: {stats: Stats}) {
       {s.tags.length > 0 && (
         <Card>
           <Card.Header>
-            <Card.Title>Favourite puzzle types</Card.Title>
+            <Card.Title>{m.pub_stats_types_title()}</Card.Title>
           </Card.Header>
           <Card.Content>
             <BarChart
@@ -241,7 +239,7 @@ function StatsBody({stats}: {stats: Stats}) {
               <BarChart.YAxis dataKey="tag" type="category" width={96} tickMargin={4} />
               <BarChart.Bar
                 dataKey="minutes"
-                name="Minutes"
+                name={m.pub_stats_minutes_series()}
                 fill="var(--accent)"
                 barSize={14}
                 radius={[0, 8, 8, 0]}
@@ -262,7 +260,7 @@ function StatsBody({stats}: {stats: Stats}) {
       {stats.teammates.length > 0 && (
         <Card>
           <Card.Header>
-            <Card.Title>Who you solve with</Card.Title>
+            <Card.Title>{m.pub_stats_teammates_title()}</Card.Title>
           </Card.Header>
           <Card.Content>
             <ul className="flex flex-col gap-2 text-sm">
@@ -274,7 +272,7 @@ function StatsBody({stats}: {stats: Stats}) {
                   </Avatar>
                   <span className="min-w-0 flex-1 truncate">{teammate.name}</span>
                   <span className="text-muted tabular-nums">
-                    {teammate.puzzles} {teammate.puzzles === 1 ? "puzzle" : "puzzles"}
+                    {m.pub_exchange_puzzle_count({count: teammate.puzzles})}
                   </span>
                 </li>
               ))}
@@ -286,7 +284,7 @@ function StatsBody({stats}: {stats: Stats}) {
       {s.longest.length > 0 && (
         <Card>
           <Card.Header>
-            <Card.Title>Where your time went</Card.Title>
+            <Card.Title>{m.pub_stats_longest_title()}</Card.Title>
           </Card.Header>
           <Card.Content>
             <ol className="flex flex-col gap-1.5 text-sm">
@@ -321,7 +319,7 @@ function StatsBody({stats}: {stats: Stats}) {
       {s.workspaces.length > 0 && (
         <Card>
           <Card.Header>
-            <Card.Title>By hunt</Card.Title>
+            <Card.Title>{m.pub_stats_by_hunt_title()}</Card.Title>
           </Card.Header>
           <Card.Content>
             <ul className="flex flex-col gap-2 text-sm">
@@ -339,7 +337,7 @@ function StatsBody({stats}: {stats: Stats}) {
                     )}
                   </span>
                   <span className="text-muted text-right text-xs tabular-nums">
-                    {w.solved} solved · {formatHours(w.seconds)}
+                    {m.pub_stats_by_hunt_row({solved: w.solved, time: formatHours(w.seconds)})}
                   </span>
                 </li>
               ))}

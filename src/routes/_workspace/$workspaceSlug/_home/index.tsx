@@ -93,6 +93,7 @@ import {
   statusDotColor,
 } from "@/lib/puzzleStatuses";
 import {setFavoritesMutationOptions, workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 import {WorkspaceRoomState} from "@/server/do/workspace";
 import type {RouterInputs} from "@/server/router";
 
@@ -438,7 +439,7 @@ function DragHandle({label}: {label: string}) {
       slot="drag"
       variant="ghost"
       size="sm"
-      label={`Drag ${label}`}
+      label={m.ws_board_drag_aria({name: label})}
       // `!`: HeroUI's button sets its own cursor, which would otherwise win.
       className="text-muted !cursor-grab active:!cursor-grabbing">
       <GripVerticalIcon className="size-4" />
@@ -593,10 +594,10 @@ function AnswerInput({
   return (
     <>
       <input
-        aria-label={`Answer for ${puzzleName}`}
+        aria-label={m.ws_board_answer_aria({name: puzzleName})}
         className={ANSWER_INPUT_CLASS}
-        placeholder={isMulti ? `${found}/${count} answers` : undefined}
-        title={isMulti ? `${found} of ${count} answers. Separate the answers with ";".` : undefined}
+        placeholder={isMulti ? m.ws_board_answers_placeholder({found, count}) : undefined}
+        title={isMulti ? m.ws_board_answers_title({found, count}) : undefined}
         value={draft ?? decrypting ?? shown}
         onFocus={() => {
           if (isMulti) setDraft(splitAnswers(value).join("; "));
@@ -644,7 +645,11 @@ function TagsCell({
       <button
         type="button"
         // Named explicitly: with no tags the button would otherwise have no accessible name.
-        aria-label={`Edit tags for ${puzzleName}${value.length > 0 ? `: ${value.join(", ")}` : ""}`}
+        aria-label={
+          value.length > 0
+            ? m.ws_board_tags_edit_with_tags_aria({name: puzzleName, tags: value.join(", ")})
+            : m.ws_board_tags_edit_aria({name: puzzleName})
+        }
         onClick={() => {
           // Start from the latest tags, which may have changed since the last edit.
           form.reset({tags: value});
@@ -771,12 +776,13 @@ function DeferredSelect({
   );
 }
 
-const PUZZLE_STATUS_OPTIONS = getPuzzleStatusOptions();
-
 // No status yet: instead of "None" on every row, just the Select's muted chevron, so the statuses
 // that matter stand out and the cell still reads as a picker. "None" stays in the trigger's
 // accessible name.
-const NO_STATUS = <span className="sr-only">None</span>;
+function NoStatus() {
+  return <span className="sr-only">{m.ws_board_none()}</span>;
+}
+const NO_STATUS = <NoStatus />;
 
 function PuzzleStatusSelect({
   value,
@@ -787,18 +793,18 @@ function PuzzleStatusSelect({
   onChange: (value: string | null) => void;
   triggerClassName: string | undefined;
 }) {
-  const label = PUZZLE_STATUS_OPTIONS.find(option => option.value === value)?.label ?? "";
+  const label = getPuzzleStatusOptions().find(option => option.value === value)?.label ?? "";
   return (
     <SolveSpark isSolved={isSolvedStatus(value)}>
       <DeferredSelect
-        aria-label="Status"
+        aria-label={m.ws_board_status_aria()}
         valueText={label}
         value={value === null ? NO_STATUS : label}
         triggerClassName={triggerClassName}>
         {deferred => (
           <Select
             {...deferred}
-            aria-label="Status"
+            aria-label={m.ws_board_status_aria()}
             value={value ?? NONE_KEY}
             onChange={key => onChange(fromKey(key))}>
             <Select.Trigger className={triggerClassName}>
@@ -855,11 +861,11 @@ function FavoriteToggle({
   const [starred, setStarred] = useState(0);
   const celebrating = starred > 0 && isFavorite;
   return (
-    <IconTooltip label="Favorite">
+    <IconTooltip label={m.ws_board_favorite()}>
       <ToggleButton
         variant="ghost"
         isIconOnly
-        aria-label="Favorite"
+        aria-label={m.ws_board_favorite()}
         isSelected={isFavorite}
         onChange={value => {
           if (value) setStarred(count => count + 1);
@@ -1047,7 +1053,10 @@ function PhoneAnswer({answer}: {answer: string | null}) {
 function SolvedMark({status}: {status: string | null}) {
   if (!isSolvedStatus(status)) return null;
   return (
-    <CheckIcon aria-label="Solved" className="text-success me-1.5 inline size-3.5 align-[-2px]" />
+    <CheckIcon
+      aria-label={m.ws_board_solved()}
+      className="text-success me-1.5 inline size-3.5 align-[-2px]"
+    />
   );
 }
 
@@ -1087,15 +1096,15 @@ function PuzzleImportanceSelect({
   const selected = getPuzzleImportances().find(importance => importance.value === value);
   return (
     <DeferredSelect
-      aria-label="Importance"
-      valueText={selected?.label ?? "None"}
+      aria-label={m.ws_board_importance()}
+      valueText={selected?.label ?? m.ws_board_none()}
       value={selected?.icon ?? UNSET_IMPORTANCE_ICON}
       showIndicator={false}
       triggerClassName={triggerClassName}>
       {deferred => (
         <Select
           {...deferred}
-          aria-label="Importance"
+          aria-label={m.ws_board_importance()}
           value={value ?? NONE_KEY}
           onChange={key => onChange(fromKey(key))}>
           <Select.Trigger className={triggerClassName}>
@@ -1312,28 +1321,33 @@ function BlackboardPage() {
     (!onlyShowFavorites || favoriteSet.has(p.id));
   // A meta stays when it or any of its feeders (at any depth) match; its feeders are filtered too.
   type Meta = WorkspaceRoomState["rounds"][0]["topLevelMetaPuzzles"][0];
-  const filterMeta = (m: Meta): Meta | null => {
+  const filterMeta = (meta: Meta): Meta | null => {
     const childPuzzles = filtered(
-      m.childPuzzles.flatMap(c => (c.isMetaPuzzle ? (filterMeta(c) ?? []) : matches(c) ? [c] : [])),
+      meta.childPuzzles.flatMap(c =>
+        c.isMetaPuzzle ? (filterMeta(c) ?? []) : matches(c) ? [c] : []
+      ),
       () => true
     );
     const same =
-      childPuzzles.length === m.childPuzzles.length &&
-      childPuzzles.every((c, i) => c === m.childPuzzles[i]);
-    if (hideSolvedMetas && isSolvedStatus(m.status)) return null;
-    if (childPuzzles.length === 0 && !matches(m)) return null;
-    return same ? m : {...m, childPuzzles};
+      childPuzzles.length === meta.childPuzzles.length &&
+      childPuzzles.every((c, i) => c === meta.childPuzzles[i]);
+    if (hideSolvedMetas && isSolvedStatus(meta.status)) return null;
+    if (childPuzzles.length === 0 && !matches(meta)) return null;
+    return same ? meta : {...meta, childPuzzles};
   };
   const rounds = workspace.rounds.map(r => {
     const puzzles = filtered(r.puzzles, matches);
-    const topLevelMetaPuzzles = r.topLevelMetaPuzzles.flatMap(m => filterMeta(m) ?? []);
-    const metaPuzzles = filtered(r.metaPuzzles, m => matches(m) || m.childPuzzles.some(matches));
+    const topLevelMetaPuzzles = r.topLevelMetaPuzzles.flatMap(meta => filterMeta(meta) ?? []);
+    const metaPuzzles = filtered(
+      r.metaPuzzles,
+      meta => matches(meta) || meta.childPuzzles.some(matches)
+    );
     const unassignedPuzzles = filtered(r.unassignedPuzzles, matches);
     return puzzles === r.puzzles &&
       unassignedPuzzles === r.unassignedPuzzles &&
       metaPuzzles === r.metaPuzzles &&
       topLevelMetaPuzzles.length === r.topLevelMetaPuzzles.length &&
-      topLevelMetaPuzzles.every((m, i) => m === r.topLevelMetaPuzzles[i])
+      topLevelMetaPuzzles.every((meta, i) => meta === r.topLevelMetaPuzzles[i])
       ? r
       : {...r, puzzles, metaPuzzles, topLevelMetaPuzzles, unassignedPuzzles};
   });
@@ -1342,7 +1356,7 @@ function BlackboardPage() {
   const expandableIds = workspace.rounds.flatMap(r => [
     r.id,
     unassignedGroupId(r.id),
-    ...r.metaPuzzles.map(m => m.id),
+    ...r.metaPuzzles.map(meta => meta.id),
   ]);
   const expandableKey = expandableIds.join(",");
   const expandedKeys = useMemo(() => {
@@ -1485,7 +1499,7 @@ function BlackboardPage() {
 
   const importanceFilterOptions = [
     ...getPuzzleImportances(),
-    {value: null, label: "None", icon: <SignalIcon className="text-muted" />, color: ""},
+    {value: null, label: m.ws_board_none(), icon: <SignalIcon className="text-muted" />, color: ""},
   ];
 
   // Every tag to filter by: the workspace's, then any a puzzle still has that the workspace doesn't
@@ -1533,13 +1547,16 @@ function BlackboardPage() {
               data-tour="board-toolbar"
               className="@container flex shrink-0 flex-wrap items-center gap-2 p-2">
               <SearchField
-                aria-label="Search puzzles"
+                aria-label={m.ws_board_search_aria()}
                 className="min-w-0 flex-1 sm:w-56 sm:flex-none lg:w-64"
                 value={search}
                 onChange={setSearch}>
                 <SearchField.Group>
                   <SearchField.SearchIcon />
-                  <SearchField.Input ref={searchInputRef} placeholder="Search puzzles…" />
+                  <SearchField.Input
+                    ref={searchInputRef}
+                    placeholder={m.ws_board_search_placeholder()}
+                  />
                   <SearchField.ClearButton />
                   {!search && (
                     <Kbd className="me-2 hidden sm:inline-flex" aria-hidden="true">
@@ -1550,7 +1567,7 @@ function BlackboardPage() {
               </SearchField>
               <div
                 role="toolbar"
-                aria-label="Filters"
+                aria-label={m.ws_board_filters_aria()}
                 className="order-last -mx-2 flex min-w-0 basis-full [scrollbar-width:none] items-center gap-1.5 overflow-x-auto px-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 @min-[80rem]:order-none @min-[80rem]:flex-1 @min-[80rem]:basis-0">
                 <ToggleButton
                   size="sm"
@@ -1559,7 +1576,7 @@ function BlackboardPage() {
                   isSelected={hideSolved}
                   onChange={setHideSolved}>
                   <CircleCheckIcon />
-                  Hide solved
+                  {m.ws_board_filter_hide_solved()}
                 </ToggleButton>
                 <ToggleButton
                   size="sm"
@@ -1568,7 +1585,7 @@ function BlackboardPage() {
                   isSelected={hideSolvedMetas}
                   onChange={setHideSolvedMetas}>
                   <CircleCheckBigIcon />
-                  Hide solved metas
+                  {m.ws_board_filter_hide_solved_metas()}
                 </ToggleButton>
                 <ToggleButton
                   size="sm"
@@ -1577,7 +1594,7 @@ function BlackboardPage() {
                   isSelected={onlyShowFavorites}
                   onChange={setOnlyShowFavorites}>
                   <StarIcon />
-                  Favorites
+                  {m.ws_board_filter_favorites()}
                 </ToggleButton>
                 <ToggleButton
                   size="sm"
@@ -1587,7 +1604,7 @@ function BlackboardPage() {
                   onChange={setHideObsolete}>
                   {/* Not the importance's own bars icon: that one barely shows at this size. */}
                   <ArchiveIcon />
-                  Hide obsolete
+                  {m.ws_board_filter_hide_obsolete()}
                 </ToggleButton>
                 <Dropdown>
                   <Button
@@ -1595,7 +1612,9 @@ function BlackboardPage() {
                     variant="ghost"
                     className={cn("shrink-0", tags.length > 0 && FILTER_ON)}>
                     <TagIcon />
-                    {tags.length > 0 ? `Tags · ${tags.length}` : "Tags"}
+                    {tags.length > 0
+                      ? m.ws_board_filter_tags_count({count: tags.length})
+                      : m.ws_board_filter_tags()}
                     <ChevronDownIcon />
                   </Button>
                   <Dropdown.Popover className="w-fit">
@@ -1614,17 +1633,19 @@ function BlackboardPage() {
                             <Label>{tag}</Label>
                           </Dropdown.Item>
                         ))}
-                        <Dropdown.Item id={NONE_KEY} textValue="(Untagged)">
+                        <Dropdown.Item id={NONE_KEY} textValue={m.ws_board_filter_untagged()}>
                           <Dropdown.ItemIndicator />
-                          <Label>(Untagged)</Label>
+                          <Label>{m.ws_board_filter_untagged()}</Label>
                         </Dropdown.Item>
                       </Dropdown.Section>
                       <Separator />
-                      <Dropdown.Item id="tags-select-all" textValue="Select all">
-                        <Label>Select all</Label>
+                      <Dropdown.Item
+                        id="tags-select-all"
+                        textValue={m.ws_board_filter_select_all()}>
+                        <Label>{m.ws_board_filter_select_all()}</Label>
                       </Dropdown.Item>
-                      <Dropdown.Item id="tags-reset" textValue="Reset filter">
-                        <Label>Reset filter</Label>
+                      <Dropdown.Item id="tags-reset" textValue={m.ws_board_filter_reset()}>
+                        <Label>{m.ws_board_filter_reset()}</Label>
                       </Dropdown.Item>
                     </Dropdown.Menu>
                   </Dropdown.Popover>
@@ -1635,7 +1656,9 @@ function BlackboardPage() {
                     variant="ghost"
                     className={cn("shrink-0", importances.length > 0 && FILTER_ON)}>
                     <SignalIcon />
-                    {importances.length > 0 ? `Importance · ${importances.length}` : "Importance"}
+                    {importances.length > 0
+                      ? m.ws_board_filter_importance_count({count: importances.length})
+                      : m.ws_board_importance()}
                     <ChevronDownIcon />
                   </Button>
                   <Dropdown.Popover className="w-fit">
@@ -1665,25 +1688,27 @@ function BlackboardPage() {
                         ))}
                       </Dropdown.Section>
                       <Separator />
-                      <Dropdown.Item id="importance-select-all" textValue="Select all">
-                        <Label>Select all</Label>
+                      <Dropdown.Item
+                        id="importance-select-all"
+                        textValue={m.ws_board_filter_select_all()}>
+                        <Label>{m.ws_board_filter_select_all()}</Label>
                       </Dropdown.Item>
-                      <Dropdown.Item id="importance-reset" textValue="Reset filter">
-                        <Label>Reset filter</Label>
+                      <Dropdown.Item id="importance-reset" textValue={m.ws_board_filter_reset()}>
+                        <Label>{m.ws_board_filter_reset()}</Label>
                       </Dropdown.Item>
                     </Dropdown.Menu>
                   </Dropdown.Popover>
                 </Dropdown>
                 {filterCount > 0 && (
-                  <IconTooltip label="Clear filters">
+                  <IconTooltip label={m.ws_board_clear_filters()}>
                     <Button
                       size="sm"
                       variant="ghost"
                       className="shrink-0"
-                      aria-label="Clear filters"
+                      aria-label={m.ws_board_clear_filters()}
                       onPress={clearFilters}>
                       <XIcon />
-                      <span className="hidden xl:inline">Clear</span>
+                      <span className="hidden xl:inline">{m.ws_board_clear()}</span>
                     </Button>
                   </IconTooltip>
                 )}
@@ -1695,10 +1720,10 @@ function BlackboardPage() {
                   size="sm"
                   // Kept at the right end when the filters move to their own row.
                   className="ms-auto shrink-0"
-                  aria-label="Add a puzzle"
+                  aria-label={m.ws_board_add_puzzle_aria()}
                   onPress={() => openDialog({kind: "add-puzzle"})}>
                   <PlusIcon />
-                  <span className="max-sm:hidden">Add puzzle</span>
+                  <span className="max-sm:hidden">{m.ws_board_add_puzzle()}</span>
                 </Button>
               )}
               {!isReadOnly && (
@@ -1710,7 +1735,7 @@ function BlackboardPage() {
                   isSelected={isArranging}
                   onChange={setIsArranging}>
                   <MoveIcon />
-                  Arrange
+                  {m.ws_board_arrange()}
                 </ToggleButton>
               )}
               <SidebarDrawerButton workspaceSlug={workspaceSlug} rounds={rounds} />
@@ -1720,9 +1745,7 @@ function BlackboardPage() {
               <div className="contents">
                 {isArranging && (
                   <p className="bg-accent-soft text-accent-soft-foreground px-3 py-2 text-xs">
-                    Drag a row by its handle to move it. Drop a puzzle on a meta to make it a
-                    feeder. Drop it on a round to move it to that round. Filters are off while you
-                    arrange.
+                    {m.ws_board_arrange_hint()}
                   </p>
                 )}
                 <ReadOnlyContext value={isReadOnly}>
@@ -1765,7 +1788,7 @@ function BlackboardPage() {
                                 <Table.ScrollContainer className="h-full overflow-visible">
                                   <Table.Content
                                     ref={boardScrollRef}
-                                    aria-label="Board"
+                                    aria-label={m.ws_board_aria()}
                                     className="h-full overflow-auto text-xs"
                                     treeColumn="tree"
                                     expandedKeys={expandedKeys}
@@ -1776,15 +1799,19 @@ function BlackboardPage() {
                                       <Table.Column
                                         {...columnWidth(isPhone ? 0 : 32)}
                                         className={cn("h-full p-0", DESKTOP_ONLY)}
-                                        aria-label="Hunt link">
-                                        <span className="sr-only">Hunt link</span>
+                                        aria-label={m.ws_board_column_hunt_link()}>
+                                        <span className="sr-only">
+                                          {m.ws_board_column_hunt_link()}
+                                        </span>
                                       </Table.Column>
                                       <Table.Column
                                         id="tree"
                                         {...columnWidth(28)}
                                         className="h-full p-0"
-                                        aria-label="Expand">
-                                        <span className="sr-only">Expand</span>
+                                        aria-label={m.ws_board_column_expand()}>
+                                        <span className="sr-only">
+                                          {m.ws_board_column_expand()}
+                                        </span>
                                       </Table.Column>
                                       <Table.Column
                                         id="name"
@@ -1792,42 +1819,42 @@ function BlackboardPage() {
                                         width={isPhone ? "1fr" : "2fr"}
                                         minWidth={isPhone ? 0 : 140}
                                         className={COLUMN}>
-                                        Name
+                                        {m.ws_board_column_name()}
                                       </Table.Column>
                                       <Table.Column
                                         width={isPhone ? 0 : "1fr"}
                                         minWidth={isPhone ? 0 : 100}
                                         maxWidth={isPhone ? 0 : 200}
                                         className={cn(COLUMN, PHONE_COLLAPSED)}>
-                                        <span>Answer</span>
+                                        <span>{m.ws_board_column_answer()}</span>
                                       </Table.Column>
                                       <Table.Column {...columnWidth(112)} className={COLUMN}>
-                                        Status
+                                        {m.ws_board_column_status()}
                                       </Table.Column>
                                       <Table.Column
                                         {...columnWidth(isPhone ? 0 : 44)}
                                         className={cn(COLUMN, DESKTOP_ONLY)}
-                                        aria-label="Importance">
+                                        aria-label={m.ws_board_importance()}>
                                         <SignalIcon className="size-4" aria-hidden />
                                       </Table.Column>
                                       <Table.Column
                                         width={isPhone ? 0 : "1fr"}
                                         minWidth={isPhone ? 0 : 72}
                                         className={cn(COLUMN, DESKTOP_ONLY)}>
-                                        Tags
+                                        {m.ws_board_column_tags()}
                                       </Table.Column>
                                       <Table.Column
                                         data-tour="working-on"
                                         {...columnWidth(isPhone || isNarrow ? 0 : 112)}
                                         className={cn(COLUMN, DESKTOP_ONLY, NARROW_HIDDEN)}>
-                                        Working on this
+                                        {m.ws_board_column_working_on()}
                                       </Table.Column>
                                       <Table.Column
                                         {...columnWidth(
                                           isPhone ? PHONE_ACTIONS_WIDTH : ACTIONS_WIDTH
                                         )}
                                         className={COLUMN}
-                                        aria-label="Actions">
+                                        aria-label={m.ws_board_column_actions()}>
                                         <div className="ml-auto flex items-center justify-end">
                                           {!isReadOnly && (
                                             <Tooltip delay={300}>
@@ -1835,11 +1862,13 @@ function BlackboardPage() {
                                                 data-tour="add-round"
                                                 variant="ghost"
                                                 isIconOnly
-                                                aria-label="Add a round"
+                                                aria-label={m.ws_board_add_round()}
                                                 onPress={() => openDialog({kind: "add-round"})}>
                                                 <PlusIcon />
                                               </Button>
-                                              <Tooltip.Content>Add a round</Tooltip.Content>
+                                              <Tooltip.Content>
+                                                {m.ws_board_add_round()}
+                                              </Tooltip.Content>
                                             </Tooltip>
                                           )}
                                           {/* Holds the ⋯ menus' place so this + lines up with the rows' + buttons (phones have none). */}
@@ -1901,13 +1930,13 @@ function BlackboardPage() {
                       <EmptyState.Media variant="icon">
                         <SearchXIcon />
                       </EmptyState.Media>
-                      <EmptyState.Title>No puzzles match</EmptyState.Title>
+                      <EmptyState.Title>{m.ws_board_no_matches_title()}</EmptyState.Title>
                       <EmptyState.Description>
                         {query && filterCount > 0
-                          ? "Your search and filters hide all puzzles."
+                          ? m.ws_board_no_matches_search_and_filters()
                           : query
-                            ? `No puzzle matches “${search.trim()}”.`
-                            : "The filters hide all puzzles."}
+                            ? m.ws_board_no_matches_search({search: search.trim()})
+                            : m.ws_board_no_matches_filters()}
                       </EmptyState.Description>
                     </EmptyState.Header>
                     <EmptyState.Content>
@@ -1918,10 +1947,10 @@ function BlackboardPage() {
                           clearFilters();
                         }}>
                         {query && filterCount > 0
-                          ? "Clear search and filters"
+                          ? m.ws_board_clear_search_and_filters()
                           : query
-                            ? "Clear search"
-                            : "Clear filters"}
+                            ? m.ws_board_clear_search()
+                            : m.ws_board_clear_filters()}
                       </Button>
                     </EmptyState.Content>
                   </EmptyState>
@@ -1950,11 +1979,11 @@ function BlackboardPage() {
                             </EmptyState.Media>
                           }
                         />
-                        <EmptyState.Title>No rounds yet</EmptyState.Title>
+                        <EmptyState.Title>{m.ws_board_empty_title()}</EmptyState.Title>
                         {/* How to start, unless nothing can be added. */}
                         {!isReadOnly && (
                           <EmptyState.Description>
-                            Add a round when the hunt unlocks one. Then add its puzzles.
+                            {m.ws_board_empty_description()}
                           </EmptyState.Description>
                         )}
                       </EmptyState.Header>
@@ -1964,7 +1993,7 @@ function BlackboardPage() {
                             data-tour="add-first-round"
                             onPress={() => openDialog({kind: "add-round"})}>
                             <PlusIcon />
-                            Add a round
+                            {m.ws_board_add_round()}
                           </Button>
                         </EmptyState.Content>
                       )}
@@ -2045,7 +2074,10 @@ const BlackboardRound = memo(function BlackboardRound({
         {({isExpanded, hasChildItems}) => (
           <span className="flex justify-center">
             {hasChildItems && (
-              <RowChevron label={`Toggle round ${round.name}`} isExpanded={isExpanded} />
+              <RowChevron
+                label={m.ws_board_toggle_round({name: round.name})}
+                isExpanded={isExpanded}
+              />
             )}
           </span>
         )}
@@ -2071,7 +2103,11 @@ const BlackboardRound = memo(function BlackboardRound({
                 {!isExpanded && progress && <RoundStatusDots statuses={progress.statuses} />}
                 <ProgressBar
                   key={round.id}
-                  aria-label={`${round.name}: ${solvedCount} of ${puzzleCount} puzzles solved`}
+                  aria-label={m.ws_board_round_progress_aria({
+                    name: round.name,
+                    solved: solvedCount,
+                    total: puzzleCount,
+                  })}
                   value={(solvedCount / puzzleCount) * 100}
                   size="sm"
                   color={solvedCount === puzzleCount ? "success" : "accent"}
@@ -2098,14 +2134,14 @@ const BlackboardRound = memo(function BlackboardRound({
       <Table.Cell className={CELL}>
         <DeferredSelect
           key={round.id}
-          aria-label="Round status"
-          valueText={round.status === "solved" ? "Solved" : "None"}
-          value={round.status === "solved" ? "Solved" : NO_STATUS}
+          aria-label={m.ws_board_round_status()}
+          valueText={round.status === "solved" ? m.ws_board_solved() : m.ws_board_none()}
+          value={round.status === "solved" ? m.ws_board_solved() : NO_STATUS}
           triggerClassName={SELECT_TRIGGER_CLASS}>
           {deferred => (
             <Select
               {...deferred}
-              aria-label="Round status"
+              aria-label={m.ws_board_round_status()}
               value={round.status ?? NONE_KEY}
               onChange={value => onStatusChange(fromKey(value))}>
               <Select.Trigger className={SELECT_TRIGGER_CLASS}>
@@ -2118,15 +2154,15 @@ const BlackboardRound = memo(function BlackboardRound({
               </Select.Trigger>
               <Select.Popover>
                 <ListBox>
-                  <ListBox.Item id={NONE_KEY} textValue="None">
-                    None
+                  <ListBox.Item id={NONE_KEY} textValue={m.ws_board_none()}>
+                    {m.ws_board_none()}
                     <ListBox.ItemIndicator />
                   </ListBox.Item>
                   <ListBox.Item
                     id="solved"
-                    textValue="Solved"
+                    textValue={m.ws_board_solved()}
                     className={getBgColorClassNamesForPuzzleStatus("solved")}>
-                    Solved
+                    {m.ws_board_solved()}
                     <ListBox.ItemIndicator />
                   </ListBox.Item>
                 </ListBox>
@@ -2146,20 +2182,20 @@ const BlackboardRound = memo(function BlackboardRound({
                 variant="ghost"
                 isIconOnly
                 isDisabled={isBeingCreated}
-                aria-label={`Add a puzzle to ${round.name}`}
+                aria-label={m.ws_board_add_puzzle_to({name: round.name})}
                 // Phones have the toolbar's Add puzzle, and little room in the row.
                 className="max-md:hidden"
                 onPress={() => openDialog({kind: "add-puzzle", roundId: round.id})}>
                 <PlusIcon />
               </Button>
-              <Tooltip.Content>Add a puzzle to {round.name}</Tooltip.Content>
+              <Tooltip.Content>{m.ws_board_add_puzzle_to({name: round.name})}</Tooltip.Content>
             </Tooltip>
           )}
           {/* Everything in it changes the round. */}
           {!isReadOnly && (
             <Dropdown>
               <IconButton
-                label={`Actions for ${round.name}`}
+                label={m.ws_board_actions_for({name: round.name})}
                 data-tour="round-menu"
                 data-tour-id={round.id}
                 isDisabled={isBeingCreated}
@@ -2170,25 +2206,25 @@ const BlackboardRound = memo(function BlackboardRound({
                 <Dropdown.Menu>
                   <Dropdown.Item
                     id="add-meta"
-                    textValue="Add a meta"
+                    textValue={m.ws_board_menu_add_meta()}
                     onAction={() => openDialog({kind: "add-meta", roundId: round.id})}>
-                    <Label>Add a meta</Label>
+                    <Label>{m.ws_board_menu_add_meta()}</Label>
                   </Dropdown.Item>
                   <Dropdown.Item
                     id="add-unassigned"
-                    textValue="Add a puzzle (no meta)"
+                    textValue={m.ws_board_menu_add_unassigned()}
                     onAction={() => openDialog({kind: "add-puzzle", roundId: round.id})}>
-                    <Label>Add a puzzle (no meta)</Label>
+                    <Label>{m.ws_board_menu_add_unassigned()}</Label>
                   </Dropdown.Item>
                   <Dropdown.Item
                     id="edit-round"
-                    textValue="Edit round"
+                    textValue={m.ws_board_menu_edit_round()}
                     onAction={() => openDialog({kind: "edit-round", round})}>
-                    <Label>Edit round</Label>
+                    <Label>{m.ws_board_menu_edit_round()}</Label>
                   </Dropdown.Item>
                   <Dropdown.Item
                     id="delete-round"
-                    textValue="Delete round"
+                    textValue={m.ws_board_menu_delete_round()}
                     variant="danger"
                     onAction={() =>
                       openDialog({
@@ -2198,7 +2234,7 @@ const BlackboardRound = memo(function BlackboardRound({
                         puzzleCount,
                       })
                     }>
-                    <Label>Delete round</Label>
+                    <Label>{m.ws_board_menu_delete_round()}</Label>
                   </Dropdown.Item>
                 </Dropdown.Menu>
               </Dropdown.Popover>
@@ -2244,35 +2280,39 @@ const BlackboardUnassigned = memo(function BlackboardUnassigned({
   const openDialog = useContext(OpenBoardDialogContext);
   const isReadOnly = useContext(ReadOnlyContext);
   return (
-    <Table.Row id={group.id} textValue="Unassigned puzzles" className="group">
+    <Table.Row id={group.id} textValue={m.ws_board_unassigned()} className="group">
       <Table.Cell className={cn("flex items-center p-0", DESKTOP_ONLY)}>{null}</Table.Cell>
       <Table.Cell className={TREE_CELL}>
         {({isExpanded}) => (
           <span className="flex justify-center">
-            <RowChevron label="Toggle unassigned puzzles" isExpanded={isExpanded} color="grey" />
+            <RowChevron
+              label={m.ws_board_toggle_unassigned()}
+              isExpanded={isExpanded}
+              color="grey"
+            />
           </span>
         )}
       </Table.Cell>
-      <Table.Cell colSpan={6} className={CELL} textValue="Unassigned puzzles">
-        <span className="font-semibold italic">Unassigned puzzles</span>
+      <Table.Cell colSpan={6} className={CELL} textValue={m.ws_board_unassigned()}>
+        <span className="font-semibold italic">{m.ws_board_unassigned()}</span>
       </Table.Cell>
       <Table.Cell className={CELL}>
         <div className="-my-3 ml-auto flex items-center justify-end">
           {/* Its only item moves puzzles. */}
           {!isReadOnly && (
             <Dropdown>
-              <IconButton label="Actions for unassigned puzzles" variant="ghost">
+              <IconButton label={m.ws_board_actions_unassigned()} variant="ghost">
                 <EllipsisIcon />
               </IconButton>
               <Dropdown.Popover className="w-fit" placement="bottom end">
                 <Dropdown.Menu>
                   <Dropdown.Item
                     id="assign-all"
-                    textValue="Assign all unassigned puzzles"
+                    textValue={m.ws_board_menu_assign_all()}
                     onAction={() =>
                       openDialog({kind: "assign-unassigned", roundId: group.roundId})
                     }>
-                    <Label>Assign all unassigned puzzles</Label>
+                    <Label>{m.ws_board_menu_assign_all()}</Label>
                   </Dropdown.Item>
                 </Dropdown.Menu>
               </Dropdown.Popover>
@@ -2342,7 +2382,7 @@ const BlackboardMetaPuzzle = memo(function BlackboardMetaPuzzle({
   const chevron = ({isExpanded, hasChildItems}: {isExpanded: boolean; hasChildItems: boolean}) =>
     hasChildItems ? (
       <RowChevron
-        label={`Toggle meta puzzle ${metaPuzzle.name}`}
+        label={m.ws_board_toggle_meta({name: metaPuzzle.name})}
         isExpanded={isExpanded}
         color={color}
       />
@@ -2367,10 +2407,10 @@ const BlackboardMetaPuzzle = memo(function BlackboardMetaPuzzle({
           <DragHandle label={metaPuzzle.name} />
         ) : (
           metaPuzzle.link && (
-            <NativeTooltip label={`Hunt link to ${metaPuzzle.name}`}>
+            <NativeTooltip label={m.ws_board_hunt_link_to({name: metaPuzzle.name})}>
               <a
                 className={buttonVariants({variant: "ghost", isIconOnly: true})}
-                aria-label={`Hunt link to ${metaPuzzle.name}`}
+                aria-label={m.ws_board_hunt_link_to({name: metaPuzzle.name})}
                 href={metaPuzzle.link}
                 target="_blank"
                 rel="noopener noreferrer">
@@ -2471,7 +2511,7 @@ const BlackboardMetaPuzzle = memo(function BlackboardMetaPuzzle({
               <Button
                 variant="ghost"
                 isIconOnly
-                aria-label={`Add a feeder to ${metaPuzzle.name}`}
+                aria-label={m.ws_board_add_feeder_to({name: metaPuzzle.name})}
                 // Phones have the toolbar's Add puzzle, and little room in the row.
                 className="max-md:hidden"
                 onPress={() =>
@@ -2483,14 +2523,14 @@ const BlackboardMetaPuzzle = memo(function BlackboardMetaPuzzle({
                 }>
                 <PlusIcon />
               </Button>
-              <Tooltip.Content>Add a feeder to {metaPuzzle.name}</Tooltip.Content>
+              <Tooltip.Content>{m.ws_board_add_feeder_to({name: metaPuzzle.name})}</Tooltip.Content>
             </Tooltip>
           )}
           {/* Read-only, only phones' favorite item is left (or nothing, so no menu). */}
           {(!isReadOnly || isPhone) && (
             <Dropdown>
               <IconButton
-                label={`Actions for ${metaPuzzle.name}`}
+                label={m.ws_board_actions_for({name: metaPuzzle.name})}
                 data-tour="meta-menu"
                 data-tour-id={metaPuzzle.id}
                 variant="ghost">
@@ -2503,24 +2543,28 @@ const BlackboardMetaPuzzle = memo(function BlackboardMetaPuzzle({
                   {isPhone && (
                     <Dropdown.Item
                       id="favorite"
-                      textValue={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                      textValue={
+                        isFavorite ? m.ws_board_menu_unfavorite() : m.ws_board_menu_favorite()
+                      }
                       onAction={() => toggleFavorite(metaPuzzle.id, !isFavorite)}>
-                      <Label>{isFavorite ? "Remove from favorites" : "Add to favorites"}</Label>
+                      <Label>
+                        {isFavorite ? m.ws_board_menu_unfavorite() : m.ws_board_menu_favorite()}
+                      </Label>
                     </Dropdown.Item>
                   )}
                   {isPhone && metaPuzzle.link && (
                     <Dropdown.Item
                       id="open-hunt-site"
-                      textValue="Open on the hunt site"
+                      textValue={m.ws_board_menu_open_hunt_site()}
                       href={metaPuzzle.link}
                       target="_blank">
-                      <Label>Open on the hunt site</Label>
+                      <Label>{m.ws_board_menu_open_hunt_site()}</Label>
                     </Dropdown.Item>
                   )}
                   {!isReadOnly && (
                     <Dropdown.Item
                       id="add-feeding"
-                      textValue="Add a feeder"
+                      textValue={m.ws_board_menu_add_feeder()}
                       onAction={() =>
                         openDialog({
                           kind: "add-puzzle",
@@ -2528,32 +2572,32 @@ const BlackboardMetaPuzzle = memo(function BlackboardMetaPuzzle({
                           parentPuzzleId: metaPuzzle.id,
                         })
                       }>
-                      <Label>Add a feeder</Label>
+                      <Label>{m.ws_board_menu_add_feeder()}</Label>
                     </Dropdown.Item>
                   )}
                   {!isReadOnly && (
                     <Dropdown.Item
                       id="edit-meta"
-                      textValue="Edit meta"
+                      textValue={m.ws_board_menu_edit_meta()}
                       onAction={() => openDialog({kind: "edit-puzzle", puzzle: metaPuzzle})}>
-                      <Label>Edit meta</Label>
+                      <Label>{m.ws_board_menu_edit_meta()}</Label>
                     </Dropdown.Item>
                   )}
                   {!isReadOnly && (
                     <Dropdown.Item
                       id="move-meta"
-                      textValue="Move to…"
+                      textValue={m.ws_board_menu_move()}
                       onAction={() => openDialog({kind: "move-puzzle", puzzle: metaPuzzle})}>
-                      <Label>Move to…</Label>
+                      <Label>{m.ws_board_menu_move()}</Label>
                     </Dropdown.Item>
                   )}
                   {!isReadOnly && (
                     <Dropdown.Item
                       id="delete-meta"
-                      textValue="Delete meta"
+                      textValue={m.ws_board_menu_delete_meta()}
                       variant="danger"
                       onAction={() => openDialog({kind: "delete-puzzle", puzzle: metaPuzzle})}>
-                      <Label>Delete meta</Label>
+                      <Label>{m.ws_board_menu_delete_meta()}</Label>
                     </Dropdown.Item>
                   )}
                 </Dropdown.Menu>
@@ -2645,10 +2689,10 @@ const BlackboardPuzzle = memo(function BlackboardPuzzle({
           <DragHandle label={puzzle.name} />
         ) : (
           puzzle.link && (
-            <NativeTooltip label={`Hunt link to ${puzzle.name}`}>
+            <NativeTooltip label={m.ws_board_hunt_link_to({name: puzzle.name})}>
               <a
                 className={buttonVariants({variant: "ghost", isIconOnly: true})}
-                aria-label={`Hunt link to ${puzzle.name}`}
+                aria-label={m.ws_board_hunt_link_to({name: puzzle.name})}
                 href={puzzle.link}
                 target="_blank"
                 rel="noopener noreferrer">
@@ -2734,7 +2778,7 @@ const BlackboardPuzzle = memo(function BlackboardPuzzle({
           {/* Read-only, only phones' favorite item is left (or nothing, so no menu). */}
           {(!isReadOnly || isPhone) && (
             <Dropdown>
-              <IconButton label={`Actions for ${puzzle.name}`} variant="ghost">
+              <IconButton label={m.ws_board_actions_for({name: puzzle.name})} variant="ghost">
                 <EllipsisIcon />
               </IconButton>
               <Dropdown.Popover className="w-fit" placement="bottom end">
@@ -2744,43 +2788,47 @@ const BlackboardPuzzle = memo(function BlackboardPuzzle({
                   {isPhone && (
                     <Dropdown.Item
                       id="favorite"
-                      textValue={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                      textValue={
+                        isFavorite ? m.ws_board_menu_unfavorite() : m.ws_board_menu_favorite()
+                      }
                       onAction={() => toggleFavorite(puzzle.id, !isFavorite)}>
-                      <Label>{isFavorite ? "Remove from favorites" : "Add to favorites"}</Label>
+                      <Label>
+                        {isFavorite ? m.ws_board_menu_unfavorite() : m.ws_board_menu_favorite()}
+                      </Label>
                     </Dropdown.Item>
                   )}
                   {isPhone && puzzle.link && (
                     <Dropdown.Item
                       id="open-hunt-site"
-                      textValue="Open on the hunt site"
+                      textValue={m.ws_board_menu_open_hunt_site()}
                       href={puzzle.link}
                       target="_blank">
-                      <Label>Open on the hunt site</Label>
+                      <Label>{m.ws_board_menu_open_hunt_site()}</Label>
                     </Dropdown.Item>
                   )}
                   {!isReadOnly && (
                     <Dropdown.Item
                       id="edit-puzzle"
-                      textValue="Edit puzzle"
+                      textValue={m.ws_board_menu_edit_puzzle()}
                       onAction={() => openDialog({kind: "edit-puzzle", puzzle})}>
-                      <Label>Edit puzzle</Label>
+                      <Label>{m.ws_board_menu_edit_puzzle()}</Label>
                     </Dropdown.Item>
                   )}
                   {!isReadOnly && (
                     <Dropdown.Item
                       id="move-puzzle"
-                      textValue="Move to…"
+                      textValue={m.ws_board_menu_move()}
                       onAction={() => openDialog({kind: "move-puzzle", puzzle})}>
-                      <Label>Move to…</Label>
+                      <Label>{m.ws_board_menu_move()}</Label>
                     </Dropdown.Item>
                   )}
                   {!isReadOnly && (
                     <Dropdown.Item
                       id="delete-puzzle"
-                      textValue="Delete puzzle"
+                      textValue={m.ws_board_menu_delete_puzzle()}
                       variant="danger"
                       onAction={() => openDialog({kind: "delete-puzzle", puzzle})}>
-                      <Label>Delete puzzle</Label>
+                      <Label>{m.ws_board_menu_delete_puzzle()}</Label>
                     </Dropdown.Item>
                   )}
                 </Dropdown.Menu>

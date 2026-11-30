@@ -1,12 +1,21 @@
 import {Button, Modal} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 
 import {ControlledModal} from "@/components/controlled-dialog";
 import {IconTooltip} from "@/components/icon-button";
 import {HelpLink} from "@/docs/components/help-link";
 import {PUZZLE_FORMULA_GROUPS} from "@/lib/formula-docs";
+import {m} from "@/paraglide/messages";
 
-/** The puzzle formulas, shared with the docs' formula reference (see lib/formula-docs.ts). */
-const GROUPS = PUZZLE_FORMULA_GROUPS.map(group => ({title: group.title, tools: group.formulas}));
+/** The puzzle formulas, shared with the docs' formula reference (see lib/formula-docs.ts). Read at
+ * render, so the titles and descriptions follow the language. */
+const groups = () =>
+  PUZZLE_FORMULA_GROUPS.map(group => ({title: group.title, tools: group.formulas}));
+
+/** How the actions' names are set off in the help sentences (module-level: a stable component). */
+const Emphasis = ({children}: {children?: React.ReactNode}) => (
+  <span className="text-foreground font-medium">{children}</span>
+);
 
 /** The built-in sheet's puzzle formulas and actions, with examples to drop into a cell. */
 export function SheetToolsDialog({
@@ -23,18 +32,16 @@ export function SheetToolsDialog({
     <ControlledModal isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.cn_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Puzzle tools</Modal.Heading>
-            <p className="text-muted text-sm">
-              Select a cell, then insert an example. Change its text to a cell reference, like A1.
-            </p>
-            <HelpLink slug="reference/formulas">All formulas and options</HelpLink>
+            <Modal.Heading>{m.cn_sheet_tools_heading()}</Modal.Heading>
+            <p className="text-muted text-sm">{m.cn_sheet_tools_description()}</p>
+            <HelpLink slug="reference/formulas">{m.cn_sheet_tools_all_formulas()}</HelpLink>
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-5">
-            {GROUPS.map(group => (
+            {groups().map(group => (
               <section key={group.title} className="flex flex-col gap-2">
                 <h3 className="text-muted text-xs font-medium tracking-wide uppercase">
                   {group.title}
@@ -47,17 +54,19 @@ export function SheetToolsDialog({
                         <span className="text-muted text-sm">{tool.what}</span>
                         <span className="text-xs">
                           <code className="bg-default rounded px-1 py-0.5">{tool.example}</code>
-                          <span className="text-muted"> → {tool.gives}</span>
+                          <span className="text-muted">
+                            {m.cn_sheet_tools_gives({gives: tool.gives})}
+                          </span>
                         </span>
                       </div>
                       <Button
                         size="sm"
                         variant="secondary"
-                        aria-label={`Insert ${tool.name} example`}
+                        aria-label={m.cn_sheet_tools_insert_aria({name: tool.name})}
                         onPress={() => {
                           if (onInsert(tool.example)) onOpenChange(false);
                         }}>
-                        Insert
+                        {m.cn_sheet_tools_insert()}
                       </Button>
                     </li>
                   ))}
@@ -66,18 +75,20 @@ export function SheetToolsDialog({
             ))}
             <section className="flex flex-col gap-2">
               <h3 className="text-muted text-xs font-medium tracking-wide uppercase">
-                Right-click a selection
+                {m.cn_sheet_tools_right_click()}
               </h3>
               <ul className="text-muted flex list-disc flex-col gap-1.5 ps-5 text-sm">
                 <li>
-                  <span className="text-foreground font-medium">Make crossword grid</span>: select
-                  the cells for the grid, for example 15 × 15. Type # or . for a black square. WOW
-                  adds the clue numbers.
+                  <ParaglideMessage
+                    message={m.cn_sheet_tools_crossword_help}
+                    markup={{b: Emphasis}}
+                  />
                 </li>
                 <li>
-                  <span className="text-foreground font-medium">Highlight in my color</span>: colors
-                  the cells in your cursor color. Teammates see which cells you are working on. It
-                  is also in the toolbar.
+                  <ParaglideMessage
+                    message={m.cn_sheet_tools_highlight_help}
+                    markup={{b: Emphasis}}
+                  />
                 </li>
               </ul>
             </section>

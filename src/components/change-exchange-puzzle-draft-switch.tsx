@@ -3,6 +3,7 @@ import {useMutation, useSuspenseQuery} from "@tanstack/react-query";
 import {toast} from "sonner";
 
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 export function ChangeExchangePuzzleDraftSwitch({huntPuzzleId}: {huntPuzzleId: string}) {
   const puzzle = useSuspenseQuery(
@@ -16,14 +17,16 @@ export function ChangeExchangePuzzleDraftSwitch({huntPuzzleId}: {huntPuzzleId: s
       onChange={checked =>
         mutation.mutate(
           {huntPuzzleId, draft: !checked},
-          {onError: () => toast.error("Could not change the status. Try again.")}
+          {onError: () => toast.error(m.pub_exchange_status_change_failed())}
         )
       }>
       <Switch.Content>
         <Switch.Control>
           <Switch.Thumb />
         </Switch.Control>
-        {puzzle.hunt_puzzles.draft ? "Draft" : "Published"}
+        {puzzle.hunt_puzzles.draft
+          ? m.pub_exchange_status_draft()
+          : m.pub_exchange_status_published()}
       </Switch.Content>
     </Switch>
   );

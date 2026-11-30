@@ -1,6 +1,7 @@
 import {z} from "zod";
 
 import {BEARER_PROTOCOL} from "@/lib/extension";
+import {m} from "@/paraglide/messages";
 import {
   type MentionNotification,
   NOTIFICATION_PING,
@@ -207,7 +208,10 @@ async function show(workspaceSlug: string, mentions: MentionNotification[]) {
       await browser.notifications.create(notificationId(workspaceSlug, mention), {
         type: "basic",
         iconUrl: browser.runtime.getURL("/icon/128.png"),
-        title: `${mention.from.name} mentioned you in ${mention.puzzleName}`,
+        title: m.core_lib_notif_mention_title({
+          name: mention.from.name,
+          puzzle: mention.puzzleName,
+        }),
         message: mention.text,
         eventTime: mention.timestamp,
       });

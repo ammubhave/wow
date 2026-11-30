@@ -6,13 +6,14 @@ import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {authClient} from "@/lib/auth-client";
 import {orpc} from "@/lib/orpc";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {UserPresenceAvatars} from "./user-hover-card";
 
 /** The workspace's members by id (for showing who helped). */
 function useMembersById(workspaceSlug: string) {
   const {data} = useQuery(orpc.workspaces.members.list.queryOptions({input: {workspaceSlug}}));
-  return new Map(data?.members.map(m => [m.user.id, m.user]));
+  return new Map(data?.members.map(member => [member.user.id, member.user]));
 }
 
 /** The people who say they helped solve a puzzle, as avatars (names on hover). */
@@ -61,13 +62,11 @@ export function HelpedToggle({
           isSelected={helped}
           onChange={contributed => mutate({workspaceSlug, puzzleId, userId: me, contributed})}>
           <HandIcon />
-          {helped ? "You helped" : "I helped"}
+          {helped ? m.cn_helped_you_helped() : m.cn_helped_i_helped()}
         </ToggleButton>
       </Tooltip.Trigger>
       <Tooltip.Content>
-        {helped
-          ? "You get credit for this solve. Press to undo."
-          : "Press if you helped solve this puzzle. This uses the honor code."}
+        {helped ? m.cn_helped_tooltip_on() : m.cn_helped_tooltip_off()}
       </Tooltip.Content>
     </Tooltip>
   );

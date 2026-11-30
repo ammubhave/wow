@@ -1,4 +1,5 @@
 import {Button, Kbd, Typography} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {Link} from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
@@ -14,6 +15,7 @@ import {cn} from "tailwind-variants";
 import {IconButton} from "@/components/icon-button";
 import {DocTextSkeleton} from "@/components/page-skeletons";
 import {PROSE_FLOW} from "@/lib/prose";
+import {m} from "@/paraglide/messages";
 
 import {
   DOC_PAGES,
@@ -46,7 +48,7 @@ function contentFor(slug: string) {
 function DocsNav({slug, onNavigate}: {slug: string; onNavigate?: () => void}) {
   const docHref = useDocHref();
   return (
-    <nav aria-label="Documentation" className="flex flex-col gap-6">
+    <nav aria-label={m.pub_docs_nav_label()} className="flex flex-col gap-6">
       {DOC_SECTIONS.map(section => (
         <div key={section} className="flex flex-col gap-1">
           <h2 className="text-foreground px-3 text-xs font-semibold">{section}</h2>
@@ -84,8 +86,8 @@ type Heading = {id: string; text: string; level: 2 | 3};
 function OnThisPage({headings, activeId}: {headings: Heading[]; activeId: string | undefined}) {
   if (headings.length < 2) return null;
   return (
-    <nav aria-label="On this page" className="flex flex-col gap-2">
-      <h2 className="text-foreground text-xs font-semibold">On this page</h2>
+    <nav aria-label={m.pub_docs_on_this_page()} className="flex flex-col gap-2">
+      <h2 className="text-foreground text-xs font-semibold">{m.pub_docs_on_this_page()}</h2>
       {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- as above. */}
       <ul role="list" className="border-separator flex flex-col border-s">
         {headings.map(heading => (
@@ -132,7 +134,7 @@ function Pager({page}: {page: DocPage}) {
           className="border-separator hover:bg-default/40 flex flex-col gap-1 border p-4 transition-colors">
           <span className="text-muted flex items-center gap-1 text-xs">
             <ArrowLeftIcon className="size-3" aria-hidden="true" />
-            Previous
+            {m.pub_docs_previous()}
           </span>
           <span className="font-medium">{previous.title}</span>
         </Link>
@@ -144,7 +146,7 @@ function Pager({page}: {page: DocPage}) {
           to={docHref(next.slug)}
           className="border-separator hover:bg-default/40 flex flex-col items-end gap-1 border p-4 text-end transition-colors">
           <span className="text-muted flex items-center gap-1 text-xs">
-            Next
+            {m.pub_docs_next()}
             <ArrowRightIcon className="size-3" aria-hidden="true" />
           </span>
           <span className="font-medium">{next.title}</span>
@@ -223,7 +225,7 @@ export function DocsShell({base, slug}: {base: string; slug: string}) {
       className="text-muted w-full justify-start"
       onPress={() => setIsSearchOpen(true)}>
       <SearchIcon />
-      <span className="flex-1 text-start">Search the docs</span>
+      <span className="flex-1 text-start">{m.pub_docs_search()}</span>
       <Kbd>/</Kbd>
     </Button>
   );
@@ -247,14 +249,14 @@ export function DocsShell({base, slug}: {base: string; slug: string}) {
                   aria-expanded={isNavOpen}
                   onPress={() => setIsNavOpen(open => !open)}>
                   <BookOpenIcon />
-                  Browse the docs
+                  {m.pub_docs_browse()}
                   <ChevronDownIcon
                     className={cn("transition-transform", isNavOpen && "rotate-180")}
                   />
                 </Button>
                 <IconButton
                   variant="secondary"
-                  label="Search the docs"
+                  label={m.pub_docs_search()}
                   onPress={() => setIsSearchOpen(true)}>
                   <SearchIcon />
                 </IconButton>
@@ -293,21 +295,25 @@ export function DocsShell({base, slug}: {base: string; slug: string}) {
                     rel="noopener noreferrer"
                     className="text-muted hover:text-foreground flex items-center gap-2 text-sm">
                     <MessageSquareWarningIcon className="size-4" aria-hidden="true" />
-                    Something missing, wrong or unclear? Tell us on GitHub.
+                    {m.pub_docs_feedback()}
                   </a>
                   <Pager page={page} />
                 </footer>
               </>
             ) : (
               <div className="flex flex-col gap-3">
-                <Typography type="h1">Page not found</Typography>
+                <Typography type="h1">{m.pub_not_found_title()}</Typography>
                 <p className="text-muted">
-                  This docs page doesn&apos;t exist (it may have moved). Try searching, or start
-                  from the{" "}
-                  <Link to={base} className="text-accent">
-                    welcome page
-                  </Link>
-                  .
+                  <ParaglideMessage
+                    message={m.pub_docs_not_found_text}
+                    markup={{
+                      link: ({children}) => (
+                        <Link to={base} className="text-accent">
+                          {children}
+                        </Link>
+                      ),
+                    }}
+                  />
                 </p>
               </div>
             )}

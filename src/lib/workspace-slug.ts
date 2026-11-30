@@ -1,3 +1,5 @@
+import {m} from "@/paraglide/messages";
+
 /**
  * Workspace IDs (slugs): a workspace's address is `/<slug>`, so a new one can't take a name the
  * app's own pages, API or files use. Checked when creating one (the create form and, for anyone
@@ -109,10 +111,9 @@ export const MAX_SLUG_LENGTH = 40;
 
 /** Why `slug` can't be a new workspace's ID, or null if it can. */
 export function workspaceSlugProblem(slug: string): string | null {
-  if (!slug) return "Choose a workspace ID.";
-  if (slug.length > MAX_SLUG_LENGTH)
-    return `Use ${MAX_SLUG_LENGTH} characters or fewer for the ID.`;
-  if (!SHAPE.test(slug)) return "Use only letters, numbers, dashes and underscores.";
-  if (RESERVED.has(slug.toLowerCase())) return `"${slug}" is reserved. Choose another ID.`;
+  if (!slug) return m.core_lib_slug_empty();
+  if (slug.length > MAX_SLUG_LENGTH) return m.core_lib_slug_too_long({max: MAX_SLUG_LENGTH});
+  if (!SHAPE.test(slug)) return m.core_lib_slug_bad_shape();
+  if (RESERVED.has(slug.toLowerCase())) return m.core_lib_slug_reserved({slug});
   return null;
 }

@@ -6,6 +6,7 @@ import {z} from "zod";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {isOAuthStateFromThisBrowser} from "@/lib/oauth-state";
+import {m} from "@/paraglide/messages";
 import {invalidateWorkspace} from "@/server/do/workspace";
 import {DiscordService} from "@/server/router/services/discord";
 import {authorizeWorkspaceRequest, safeRedirectPath} from "@/server/workspace-access";
@@ -47,16 +48,13 @@ export const Route = createFileRoute("/api/oauth/discord")({
           .safeParse(
             Object.fromEntries(new URLSearchParams(url.searchParams.get("state") ?? "").entries())
           );
-        if (!state.success)
-          return new Response("The link is not valid. Start again from settings.", {status: 400});
+        if (!state.success) return new Response(m.pub_api_oauth_link_invalid(), {status: 400});
         const {redirectUrl: rawRedirectUrl, workspaceSlug, nonce} = state.data;
         // `redirectUrl` comes from the (client-controlled) state: only allow same-origin paths.
         const redirectUrl = safeRedirectPath(rawRedirectUrl, request.url);
         // Only finish a flow this browser started (see oauth-state.ts).
         if (!isOAuthStateFromThisBrowser(request, nonce)) {
-          return new Response("This Discord link expired. Start again from settings.", {
-            status: 400,
-          });
+          return new Response(m.pub_api_oauth_discord_expired(), {status: 400});
         }
         // The state is client-controlled too: only an owner may connect an account to a workspace.
         const authz = await authorizeWorkspaceRequest(request, workspaceSlug, {ownerOnly: true});
@@ -68,7 +66,7 @@ export const Route = createFileRoute("/api/oauth/discord")({
         if (url.searchParams.get("error")) {
           let errorMessage = url.searchParams.get("error")!;
           if (errorMessage === "access_denied") {
-            errorMessage = "Discord access was denied. Try again and allow access.";
+            errorMessage = m.pub_api_oauth_discord_denied();
           }
           return fail(errorMessage);
         }
@@ -87,7 +85,7 @@ export const Route = createFileRoute("/api/oauth/discord")({
             ? await guildFromCode(code, `${url.origin}${url.pathname}`)
             : null;
           if (verifiedGuildId !== guildId) {
-            return fail("Could not confirm that the bot is on that Discord server. Try again.");
+            return fail(m.pub_api_oauth_discord_unverified());
           }
         }
         // ...and never take over a server another workspace is already using (its channels would
@@ -102,7 +100,7 @@ export const Route = createFileRoute("/api/oauth/discord")({
             )
           )
           .get();
-        if (taken) return fail("That Discord server is already connected to another workspace.");
+        if (taken) return fail(m.pub_api_oauth_discord_taken());
 
         await db
           .update(schema.organization)

@@ -7,6 +7,7 @@ import {createPortal} from "react-dom";
 import {cn} from "tailwind-variants";
 
 import {IconButton} from "@/components/icon-button";
+import {m} from "@/paraglide/messages";
 
 import type {TourContext, TourStep} from "./steps";
 
@@ -189,12 +190,12 @@ export function TourCard({
         <div className="flex items-center gap-2">
           <span className="text-accent flex items-center gap-1.5 text-xs font-medium">
             <SparklesIcon className="size-3.5" aria-hidden />
-            Tour · {position + 1} of {total}
+            {m.core_tour_card_position({position: position + 1, total})}
           </span>
           <IconButton
             size="sm"
             variant="ghost"
-            label="End tour"
+            label={m.core_tour_end()}
             className="ms-auto -me-2 -mt-1"
             onPress={onClose}>
             <XIcon />
@@ -202,7 +203,7 @@ export function TourCard({
         </div>
         <div className="flex flex-col gap-1.5">
           <h2 id={`tour-${step.id}`} className="text-base font-semibold">
-            {step.title}
+            {step.title()}
           </h2>
           <p className="text-muted leading-relaxed">{step.body(ctx)}</p>
         </div>
@@ -220,29 +221,37 @@ export function TourCard({
                 <span className="bg-accent relative inline-flex size-2 rounded-full" />
               </span>
             )}
-            {isDone ? "Done" : <TextShimmer>Waiting for you</TextShimmer>}
+            {isDone ? (
+              m.core_tour_card_done()
+            ) : (
+              <TextShimmer>{m.core_tour_card_waiting()}</TextShimmer>
+            )}
           </p>
         )}
         <div className="flex items-center gap-2">
           {isFirst ? (
             // A plain way out (not just the ✕), so the tour never feels like a trap.
             <Button size="sm" variant="ghost" className="-ms-2" onPress={onClose}>
-              Skip tour
+              {m.core_tour_card_skip()}
             </Button>
           ) : (
             <Button size="sm" variant="ghost" className="-ms-2" onPress={onBack}>
               <ArrowLeftIcon />
-              Back
+              {m.core_tour_card_back()}
             </Button>
           )}
           <div className="ms-auto flex gap-2">
             {waiting ? (
               <Button size="sm" variant="secondary" onPress={onDoItForMe}>
-                Do it for me
+                {m.core_tour_card_do_it()}
               </Button>
             ) : (
               <Button size="sm" onPress={onNext}>
-                {isLast ? "Finish" : isFirst ? "Start" : "Next"}
+                {isLast
+                  ? m.core_tour_card_finish()
+                  : isFirst
+                    ? m.core_tour_card_start()
+                    : m.core_tour_card_next()}
                 {!isLast && <ArrowRightIcon />}
               </Button>
             )}
@@ -250,7 +259,7 @@ export function TourCard({
         </div>
         {/* How far along. */}
         <ProgressBar
-          aria-label={`Step ${position + 1} of ${total}`}
+          aria-label={m.core_tour_card_step_of({position: position + 1, total})}
           size="sm"
           value={position + 1}
           maxValue={total}>

@@ -3,12 +3,9 @@ import {and, eq, inArray, ne, sql} from "drizzle-orm";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {m} from "@/paraglide/messages";
 import {getWorkspaceRoom} from "@/server/do/workspace";
-import {
-  DRIVE_DISCONNECTED_DETAIL,
-  shareDriveFolder,
-  unshareDriveFolder,
-} from "@/server/drive-share";
+import {driveDisconnectedDetail, shareDriveFolder, unshareDriveFolder} from "@/server/drive-share";
 import {GoogleService} from "@/server/router/services/google";
 
 /**
@@ -59,7 +56,7 @@ export class DriveAccessWorkflow extends WorkflowEntrypoint<Env, DriveAccessPara
       } catch (error) {
         // Google kept failing through every retry.
         const reason = error instanceof Error ? error.message : String(error);
-        outcome = {ok: false, detail: `Google Drive kept failing: ${reason}`};
+        outcome = {ok: false, detail: m.core_server_drive_kept_failing({reason})};
       }
       last = {access, folderId, outcome};
       // oxlint-disable-next-line no-await-in-loop -- as above.
@@ -109,7 +106,7 @@ async function applyAccess(
   access: Access
 ): Promise<Outcome> {
   const token = await new GoogleService().getAccessToken(workspaceId).catch(() => null);
-  if (!token) return {ok: false, detail: DRIVE_DISCONNECTED_DETAIL};
+  if (!token) return {ok: false, detail: driveDisconnectedDetail()};
   const room = getWorkspaceRoom(workspaceId);
   const current = email.toLowerCase();
   if (access === "share") {

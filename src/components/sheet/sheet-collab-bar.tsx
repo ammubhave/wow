@@ -1,6 +1,7 @@
 import {CheckIcon, CloudOffIcon, LoaderIcon, SquareFunctionIcon} from "lucide-react";
 import {cn} from "tailwind-variants";
 
+import {m} from "@/paraglide/messages";
 import type {SheetPeer} from "@/server/do/sheet";
 
 import {peerColor} from "./sheet-presence";
@@ -16,10 +17,10 @@ const initials = (name: string) =>
     .join("") || "?";
 
 const STATUS = {
-  connecting: {icon: LoaderIcon, label: "Connecting…", spin: true},
-  saving: {icon: LoaderIcon, label: "Saving…", spin: true},
-  saved: {icon: CheckIcon, label: "Saved", spin: false},
-  offline: {icon: CloudOffIcon, label: "Offline. Your edits sync when you reconnect.", spin: false},
+  connecting: {icon: LoaderIcon, label: m.cn_sheet_status_connecting, spin: true},
+  saving: {icon: LoaderIcon, label: m.cn_sheet_status_saving, spin: true},
+  saved: {icon: CheckIcon, label: m.cn_sheet_status_saved, spin: false},
+  offline: {icon: CloudOffIcon, label: m.cn_sheet_status_offline_long, spin: false},
 } as const;
 
 /**
@@ -40,19 +41,20 @@ export function CollabBar({
   status: SyncStatus;
   onOpenTools: () => void;
 }) {
-  const {icon: Icon, label, spin} = STATUS[status];
+  const {icon: Icon, label: statusLabel, spin} = STATUS[status];
+  const label = statusLabel();
   const followed = following ? peers.get(following) : undefined;
   return (
     <div className="absolute top-1 right-2 z-20 flex h-6 items-center gap-2">
       <button
         type="button"
         onClick={onOpenTools}
-        aria-label="Puzzle tools"
-        title="Word lookups, ciphers, extraction and crossword grids"
+        aria-label={m.cn_sheet_tools_heading()}
+        title={m.cn_sheet_tools_button_title()}
         className="text-foreground hover:bg-default flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium">
         <SquareFunctionIcon className="size-3.5" />
         {/* Icon only on phones, where the toolbar needs the room. */}
-        <span className="hidden sm:inline">Puzzle tools</span>
+        <span className="hidden sm:inline">{m.cn_sheet_tools_heading()}</span>
       </button>
       {followed && (
         <button
@@ -60,8 +62,8 @@ export function CollabBar({
           onClick={() => onFollow(null)}
           className="rounded-full px-2 text-[11px] leading-5 text-white"
           style={{background: peerColor(followed.userId)}}
-          title="Stop following">
-          Following {followed.name} ✕
+          title={m.cn_sheet_stop_following()}>
+          {m.cn_sheet_following({name: followed.name})}
         </button>
       )}
       <div className="flex -space-x-1">
@@ -73,8 +75,16 @@ export function CollabBar({
               key={peer.id}
               type="button"
               onClick={() => onFollow(isFollowed ? null : peer.id)}
-              aria-label={isFollowed ? `Stop following ${peer.name}` : `Follow ${peer.name}`}
-              title={isFollowed ? `Stop following ${peer.name}` : `Follow ${peer.name}`}
+              aria-label={
+                isFollowed
+                  ? m.cn_sheet_stop_following_name({name: peer.name})
+                  : m.cn_sheet_follow_name({name: peer.name})
+              }
+              title={
+                isFollowed
+                  ? m.cn_sheet_stop_following_name({name: peer.name})
+                  : m.cn_sheet_follow_name({name: peer.name})
+              }
               aria-pressed={isFollowed}
               className="ring-surface flex size-6 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2"
               style={{
@@ -96,7 +106,9 @@ export function CollabBar({
         aria-live="polite"
         title={label}>
         <Icon className={spin ? "size-3.5 animate-spin" : "size-3.5"} />
-        <span className="hidden sm:inline">{status === "offline" ? "Offline" : label}</span>
+        <span className="hidden sm:inline">
+          {status === "offline" ? m.cn_sheet_status_offline() : label}
+        </span>
       </output>
     </div>
   );

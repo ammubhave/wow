@@ -23,6 +23,7 @@ import {IconButton} from "@/components/icon-button";
 import {PageTitle} from "@/components/page";
 import {contactEmail} from "@/lib/contact-email";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
 
 /**
@@ -36,7 +37,7 @@ export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/inbox")({
     queryClient.ensureInfiniteQueryData(emailsQueryOptions(workspaceSlug)),
   pendingComponent: InboxSkeleton,
   component: RouteComponent,
-  head: () => ({meta: [{title: "Inbox | WOW"}]}),
+  head: () => ({meta: [{title: m.ws_inbox_head_title()}]}),
 });
 
 type ListedEmail = RouterOutputs["workspaces"]["emails"]["list"]["emails"][number];
@@ -54,11 +55,11 @@ function emailsQueryOptions(workspaceSlug: string) {
 const copyAddress = (address: string) =>
   navigator.clipboard.writeText(address).then(
     () => {
-      toast.success("Email address copied.");
+      toast.success(m.ws_inbox_address_copied_toast());
       return true;
     },
     () => {
-      toast.error("Could not copy. Select the address and copy it.");
+      toast.error(m.ws_inbox_copy_failed_toast());
       return false;
     }
   );
@@ -105,18 +106,18 @@ function RouteComponent() {
         <div className="flex flex-col gap-1">
           {/* Page's heading row is this tall, so the title sits at the same height as on other pages. */}
           <div className="flex min-h-9 items-center">
-            <PageTitle>Inbox</PageTitle>
+            <PageTitle>{m.ws_inbox_title()}</PageTitle>
           </div>
           <AddressLine workspaceSlug={workspaceSlug} />
         </div>
         <SearchField
-          aria-label="Search Inbox"
+          aria-label={m.ws_inbox_search_aria()}
           name="inbox-search"
           value={search}
           onChange={setSearch}>
           <SearchField.Group>
             <SearchField.SearchIcon />
-            <SearchField.Input placeholder="Search…" />
+            <SearchField.Input placeholder={m.ws_inbox_search_placeholder()} />
             <SearchField.ClearButton />
           </SearchField.Group>
         </SearchField>
@@ -130,12 +131,10 @@ function RouteComponent() {
                 !query && "lg:hidden"
               )}>
               <p className="text-sm font-medium">
-                {query ? "No matching emails" : "No emails yet"}
+                {query ? m.ws_inbox_no_matches_title() : m.ws_inbox_empty_title()}
               </p>
               <p className="text-muted max-w-[240px] text-xs">
-                {query
-                  ? "No loaded email matches. Show older emails to search them too."
-                  : "Emails to the workspace address show here."}
+                {query ? m.ws_inbox_no_matches_description() : m.ws_inbox_empty_description()}
               </p>
             </div>
           ) : (
@@ -157,7 +156,7 @@ function RouteComponent() {
                 variant="secondary"
                 isPending={emails.isFetchingNextPage}
                 onPress={() => void emails.fetchNextPage()}>
-                Show older emails
+                {m.ws_inbox_show_older()}
               </Button>
             </div>
           )}
@@ -195,7 +194,7 @@ function AddressLine({workspaceSlug}: {workspaceSlug: string}) {
       <IconButton
         size="sm"
         variant="ghost"
-        label="Copy email address"
+        label={m.ws_inbox_copy_address_aria()}
         className="size-6 min-w-6"
         onPress={() => void copyAddress(address).then(ok => ok && markCopied())}>
         <CopiedIcon copied={copied} className="[&_svg]:size-3.5" />
@@ -233,12 +232,17 @@ function EmailListItem({
             <span className="truncate text-sm leading-tight font-medium">{name}</span>
             <span className="text-muted flex shrink-0 items-center gap-1.5 text-xs leading-tight whitespace-nowrap tabular-nums">
               {email.hasAttachments && (
-                <PaperclipIcon className="size-3.5" aria-label="Has attachments" />
+                <PaperclipIcon
+                  className="size-3.5"
+                  aria-label={m.ws_inbox_has_attachments_aria()}
+                />
               )}
               <RelativeTime date={email.receivedAt} />
             </span>
           </div>
-          <span className="truncate text-xs leading-tight">{email.subject ?? "(no subject)"}</span>
+          <span className="truncate text-xs leading-tight">
+            {email.subject ?? m.ws_inbox_no_subject()}
+          </span>
           {email.preview && (
             <span className="text-muted truncate text-xs leading-tight">{email.preview}</span>
           )}
@@ -257,8 +261,8 @@ function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmai
         <div className="bg-surface shadow-surface flex size-12 items-center justify-center rounded-2xl">
           <InboxIcon className="text-muted size-5" />
         </div>
-        <h2 className="text-base font-semibold">Nothing open</h2>
-        <p className="text-muted text-sm">Select an email to read it.</p>
+        <h2 className="text-base font-semibold">{m.ws_inbox_nothing_open_title()}</h2>
+        <p className="text-muted text-sm">{m.ws_inbox_nothing_open_description()}</p>
       </div>
     );
   }
@@ -269,15 +273,12 @@ function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmai
         <InboxIcon className="text-muted size-5" />
       </div>
       <div className="flex flex-col gap-1">
-        <h2 className="text-base font-semibold">Your team's email address</h2>
-        <p className="text-muted max-w-[380px] text-sm">
-          Give it to the hunt as the team contact. Emails to it come here, and all members get a
-          notification.
-        </p>
+        <h2 className="text-base font-semibold">{m.ws_inbox_address_title()}</h2>
+        <p className="text-muted max-w-[380px] text-sm">{m.ws_inbox_address_description()}</p>
       </div>
       <InputGroup variant="secondary" className="w-full max-w-sm">
         <InputGroup.Input
-          aria-label="Team email address"
+          aria-label={m.ws_inbox_address_aria()}
           readOnly
           value={address}
           className="text-center font-mono text-base"
@@ -287,7 +288,7 @@ function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmai
           <IconButton
             size="sm"
             variant="ghost"
-            label="Copy the email address"
+            label={m.ws_inbox_copy_the_address_aria()}
             onPress={() => void copyAddress(address).then(ok => ok && markCopied())}>
             <CopiedIcon copied={copied} />
           </IconButton>
@@ -450,7 +451,7 @@ function EmailDetail({
             <IconButton
               size="sm"
               variant="ghost"
-              label="Back to Inbox"
+              label={m.ws_inbox_back()}
               onPress={() => open(undefined)}
               className={cn(TOOL, "lg:hidden")}>
               <ChevronLeftIcon className="size-4" />
@@ -458,7 +459,7 @@ function EmailDetail({
             <IconButton
               size="sm"
               variant="ghost"
-              label="Close"
+              label={m.ws_inbox_close()}
               onPress={() => open(undefined)}
               className={cn(TOOL, "hidden lg:inline-flex")}>
               <XIcon className="size-4" />
@@ -468,7 +469,7 @@ function EmailDetail({
                 size="sm"
                 variant="ghost"
                 className={TOOL}
-                label="Download email (.eml) with attachments"
+                label={m.ws_inbox_download()}
                 onPress={() => {
                   // Sent as an attachment, so the browser saves it and stays on this page.
                   window.location.href = `/api/workspaces/${encodeURIComponent(workspaceSlug)}/emails/${encodeURIComponent(id)}`;
@@ -480,7 +481,7 @@ function EmailDetail({
               <IconButton
                 size="sm"
                 variant="ghost"
-                label={plain ? "Show formatted" : "Show plain text"}
+                label={plain ? m.ws_inbox_show_formatted() : m.ws_inbox_show_plain()}
                 aria-pressed={plain}
                 onPress={() => setPlain(on => !on)}
                 className={cn(TOOL, plain && "text-foreground bg-default")}>
@@ -491,14 +492,14 @@ function EmailDetail({
           {position && (
             <div className="flex items-center gap-2 px-2">
               <span className="text-muted text-xs tabular-nums">
-                {position.index + 1} of {position.count}
+                {m.ws_inbox_position({index: position.index + 1, count: position.count})}
               </span>
               <div className="flex items-center">
                 <IconButton
                   size="sm"
                   variant="ghost"
                   className={TOOL}
-                  label="Newer email"
+                  label={m.ws_inbox_newer()}
                   isDisabled={!previousId}
                   onPress={() => open(previousId)}>
                   <ArrowLeftIcon className="size-4" />
@@ -507,7 +508,7 @@ function EmailDetail({
                   size="sm"
                   variant="ghost"
                   className={TOOL}
-                  label="Older email"
+                  label={m.ws_inbox_older()}
                   isDisabled={!nextId}
                   onPress={() => open(nextId)}>
                   <ArrowRightIcon className="size-4" />
@@ -520,7 +521,10 @@ function EmailDetail({
         <ScrollShadow hideScrollBar className="min-h-0 flex-1 overflow-y-auto lg:px-6">
           {email.isPending ? (
             // Shaped like the email (subject, sender, then text) so it lands without moving.
-            <div className="flex flex-col gap-6 pb-5" aria-busy aria-label="Loading the email">
+            <div
+              className="flex flex-col gap-6 pb-5"
+              aria-busy
+              aria-label={m.ws_inbox_loading_email_aria()}>
               <Skeleton className="h-6 w-2/3 rounded-lg" />
               <div className="flex items-center gap-3">
                 <Skeleton className="size-9 shrink-0 rounded-full" />
@@ -538,13 +542,11 @@ function EmailDetail({
               </div>
             </div>
           ) : !data ? (
-            <p className="text-danger py-10 text-center text-sm">
-              Could not load the email. Reload the page.
-            </p>
+            <p className="text-danger py-10 text-center text-sm">{m.ws_inbox_load_failed()}</p>
           ) : (
             <div className="flex flex-col gap-6 pb-5">
               <h2 className="text-base leading-normal font-semibold">
-                {data.subject ?? "(no subject)"}
+                {data.subject ?? m.ws_inbox_no_subject()}
               </h2>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
@@ -567,10 +569,13 @@ function EmailDetail({
                 </span>
               </div>
               {data.html && !plain ? (
-                <EmailHtml html={data.html} title={data.subject ?? "Email"} />
+                <EmailHtml
+                  html={data.html}
+                  title={data.subject ?? m.ws_inbox_email_frame_title()}
+                />
               ) : (
                 <div className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
-                  {data.text ?? "(no text)"}
+                  {data.text ?? m.ws_inbox_no_text()}
                 </div>
               )}
               {data.attachments.length > 0 && (
@@ -582,12 +587,11 @@ function EmailDetail({
                       key={index}
                       className="bg-default text-muted inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs">
                       <PaperclipIcon className="size-3" />
-                      {attachment.filename ?? "Attachment"} · {formatSize(attachment.size)}
+                      {attachment.filename ?? m.ws_inbox_attachment()} ·{" "}
+                      {formatSize(attachment.size)}
                     </span>
                   ))}
-                  <span className="text-muted text-xs">
-                    Download the email to open its attachments.
-                  </span>
+                  <span className="text-muted text-xs">{m.ws_inbox_attachments_hint()}</span>
                 </div>
               )}
             </div>
@@ -600,19 +604,19 @@ function EmailDetail({
 
 const formatSize = (bytes: number) =>
   bytes < 1024
-    ? `${bytes} B`
+    ? m.ws_inbox_size_bytes({size: bytes})
     : bytes < 1024 * 1024
-      ? `${Math.round(bytes / 1024)} KB`
-      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+      ? m.ws_inbox_size_kb({size: Math.round(bytes / 1024)})
+      : m.ws_inbox_size_mb({size: (bytes / 1024 / 1024).toFixed(1)});
 
 /** The page's own layout (list column beside the reading pane), so nothing moves when it loads. */
 function InboxSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading Inbox" className={INBOX_FRAME}>
+    <div aria-busy="true" aria-label={m.ws_inbox_loading_aria()} className={INBOX_FRAME}>
       <div className={cn(INBOX_LIST, "flex flex-1")}>
         <div className="flex flex-col gap-1">
           <div className="flex min-h-9 items-center">
-            <PageTitle>Inbox</PageTitle>
+            <PageTitle>{m.ws_inbox_title()}</PageTitle>
           </div>
           <div className="flex h-6 items-center">
             <Skeleton className="h-3 w-44" />

@@ -1,4 +1,5 @@
 import {Command} from "@heroui-pro/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useNavigate} from "@tanstack/react-router";
 import {
   CompassIcon,
@@ -27,6 +28,7 @@ import {useVoice} from "@/features/voice/voice-provider";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useSlidingHighlight} from "@/lib/sliding-highlight";
+import {m} from "@/paraglide/messages";
 import {VOICE_LOBBY} from "@/server/voice";
 
 /** Every word typed appears somewhere, in any order ("feeder keeper" finds "Add a feeder to Keeper's Log"). */
@@ -37,6 +39,9 @@ const matchesEveryWord = (textValue: string, inputValue: string) => {
     .split(/\s+/)
     .every(word => text.includes(word));
 };
+
+/** The bold part of a command's name (module-level: a stable component). */
+const Strong = ({children}: {children?: React.ReactNode}) => <strong>{children}</strong>;
 
 export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string}) {
   const [open, setOpen] = useState(false);
@@ -78,52 +83,56 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
         <Command.Container>
           <Command.Dialog filter={matchesEveryWord}>
             <Command.InputGroup>
-              <Command.InputGroup.Input placeholder="Type a command or search…" />
+              <Command.InputGroup.Input placeholder={m.cn_command_placeholder()} />
               <Command.InputGroup.ClearButton />
             </Command.InputGroup>
             <Command.List
               renderEmptyState={() => (
                 <div className="text-muted flex h-12 items-center justify-center text-sm">
-                  No results.
+                  {m.cn_command_no_results()}
                 </div>
               )}>
               {/* Things to do, not just places to go. Searchable: "add tide", "feeder keeper". */}
-              <Command.Group heading="Actions">
+              <Command.Group heading={m.cn_command_group_actions()}>
                 {!isReadOnly && (
                   <Command.Item
-                    textValue="Add round new"
+                    textValue={m.cn_command_add_round_search()}
                     onAction={() => run(() => setDialog({type: "round"}))}>
                     <PlusIcon />
-                    <span>Add round</span>
+                    <span>{m.cn_command_add_round()}</span>
                   </Command.Item>
                 )}
                 {!isReadOnly && (
                   <Command.Item
-                    textValue="Make an announcement announce megaphone"
+                    textValue={m.cn_command_announce_search()}
                     onAction={() => run(() => setDialog({type: "announce"}))}>
                     <MegaphoneIcon />
-                    <span>Make an announcement</span>
+                    <span>{m.cn_command_announce()}</span>
                   </Command.Item>
                 )}
                 <Command.Item
                   textValue={
-                    inLobby ? "Leave the lobby call voice" : "Join the lobby call voice listen"
+                    inLobby ? m.cn_command_leave_lobby_search() : m.cn_command_join_lobby_search()
                   }
                   onAction={() =>
                     run(() => (inLobby ? voice.leave() : void voice.join(VOICE_LOBBY)))
                   }>
                   <HeadphonesIcon />
-                  <span>{inLobby ? "Leave the lobby call" : "Join the lobby call"}</span>
+                  <span>{inLobby ? m.cn_command_leave_lobby() : m.cn_command_join_lobby()}</span>
                 </Command.Item>
                 {!isReadOnly &&
                   workspace.rounds.map(round => (
                     <Command.Item
                       key={`meta-${round.id}`}
-                      textValue={`Add a meta in ${round.name}`}
+                      textValue={m.cn_command_add_meta_search({round: round.name})}
                       onAction={() => run(() => setDialog({type: "meta", roundId: round.id}))}>
                       <PlusIcon />
                       <span>
-                        Add a meta in <strong>{round.name}</strong>
+                        <ParaglideMessage
+                          message={m.cn_command_add_meta}
+                          inputs={{round: round.name}}
+                          markup={{b: Strong}}
+                        />
                       </span>
                     </Command.Item>
                   ))}
@@ -131,11 +140,15 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                   workspace.rounds.map(round => (
                     <Command.Item
                       key={`puzzle-${round.id}`}
-                      textValue={`Add a puzzle in ${round.name}`}
+                      textValue={m.cn_command_add_puzzle_search({round: round.name})}
                       onAction={() => run(() => setDialog({type: "puzzle", roundId: round.id}))}>
                       <PlusIcon />
                       <span>
-                        Add a puzzle in <strong>{round.name}</strong>
+                        <ParaglideMessage
+                          message={m.cn_command_add_puzzle}
+                          inputs={{round: round.name}}
+                          markup={{b: Strong}}
+                        />
                       </span>
                     </Command.Item>
                   ))}
@@ -144,7 +157,7 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                     round.metaPuzzles.map(meta => (
                       <Command.Item
                         key={`feeder-${meta.id}`}
-                        textValue={`Add a feeder to ${meta.name}`}
+                        textValue={m.cn_command_add_feeder_search({meta: meta.name})}
                         onAction={() =>
                           run(() =>
                             setDialog({type: "puzzle", roundId: round.id, parentPuzzleId: meta.id})
@@ -152,72 +165,76 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                         }>
                         <PlusIcon />
                         <span>
-                          Add a feeder to <strong>{meta.name}</strong>
+                          <ParaglideMessage
+                            message={m.cn_command_add_feeder}
+                            inputs={{meta: meta.name}}
+                            markup={{b: Strong}}
+                          />
                         </span>
                       </Command.Item>
                     ))
                   )}
               </Command.Group>
-              <Command.Group heading="Workspace">
+              <Command.Group heading={m.cn_command_group_workspace()}>
                 <Command.Item
-                  textValue="Board home blackboard"
+                  textValue={m.cn_command_board_search()}
                   onAction={() => {
                     void navigate({to: "/$workspaceSlug", params: {workspaceSlug}});
                     setOpen(false);
                   }}>
                   <TableIcon />
-                  <span>Board</span>
+                  <span>{m.cn_command_board()}</span>
                 </Command.Item>
                 <Command.Item
-                  textValue="Stats leaderboard recap standings awards solve rate"
+                  textValue={m.cn_command_stats_search()}
                   onAction={() => {
                     void navigate({to: "/$workspaceSlug/recap", params: {workspaceSlug}});
                     setOpen(false);
                   }}>
                   <ChartColumnIcon />
-                  <span>Stats</span>
+                  <span>{m.cn_command_stats()}</span>
                 </Command.Item>
                 <Command.Item
-                  textValue="Settings"
+                  textValue={m.cn_command_settings()}
                   onAction={() => {
                     void navigate({to: "/$workspaceSlug/settings", params: {workspaceSlug}});
                     setOpen(false);
                   }}>
                   <SettingsIcon />
-                  <span>Settings</span>
+                  <span>{m.cn_command_settings()}</span>
                 </Command.Item>
                 <Command.Item
-                  textValue="Activity log"
+                  textValue={m.cn_command_activity_log()}
                   onAction={() => {
                     void navigate({to: "/$workspaceSlug/activity-log", params: {workspaceSlug}});
                     setOpen(false);
                   }}>
                   <HistoryIcon />
-                  <span>Activity log</span>
+                  <span>{m.cn_command_activity_log()}</span>
                 </Command.Item>
                 <Command.Item
-                  textValue="Help"
+                  textValue={m.cn_command_help()}
                   onAction={() => {
                     void navigate({to: "/$workspaceSlug/help", params: {workspaceSlug}});
                     setOpen(false);
                   }}>
                   <InfoIcon />
-                  <span>Help</span>
+                  <span>{m.cn_command_help()}</span>
                 </Command.Item>
                 {tour && (
                   <Command.Item
-                    textValue="Take the tour"
+                    textValue={m.cn_command_tour()}
                     onAction={() => {
                       tour.start();
                       setOpen(false);
                     }}>
                     <CompassIcon />
-                    <span>Take the tour</span>
+                    <span>{m.cn_command_tour()}</span>
                   </Command.Item>
                 )}
               </Command.Group>
               {/* Every docs page, opened in the workspace's Help tab. */}
-              <Command.Group heading="Help and docs">
+              <Command.Group heading={m.cn_command_group_help()}>
                 {DOC_PAGES.filter(page => page.slug).map(page => (
                   <Command.Item
                     key={page.slug}
@@ -234,7 +251,7 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                   </Command.Item>
                 ))}
               </Command.Group>
-              <Command.Group heading="Puzzles">
+              <Command.Group heading={m.cn_command_group_puzzles()}>
                 {workspace.rounds
                   .flatMap(round => round.puzzles)
                   .map(puzzle => (
@@ -253,7 +270,7 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                     </Command.Item>
                   ))}
               </Command.Group>
-              <Command.Group heading="Links">
+              <Command.Group heading={m.cn_command_group_links()}>
                 {workspace.links.map(link => (
                   <Command.Item
                     key={`${link.name}\n${link.url}`}
@@ -267,15 +284,15 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                   </Command.Item>
                 ))}
               </Command.Group>
-              <Command.Group heading="Account">
+              <Command.Group heading={m.cn_command_group_account()}>
                 <Command.Item
-                  textValue="Account settings, change password, passkeys, sessions"
+                  textValue={m.cn_command_account_search()}
                   onAction={() => {
                     void navigate({to: "/profile"});
                     setOpen(false);
                   }}>
                   <UserCogIcon />
-                  <span>Account settings</span>
+                  <span>{m.cn_command_account()}</span>
                 </Command.Item>
               </Command.Group>
             </Command.List>

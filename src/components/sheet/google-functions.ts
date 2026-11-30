@@ -1,5 +1,7 @@
 import type {FUniver} from "@univerjs/presets";
 
+import {m} from "@/paraglide/messages";
+
 /**
  * Google Sheets functions that Univer doesn't have, so formulas copied from (or typed out of
  * habit for) Google Sheets work in the built-in sheet. Univer covers 482 of Google's 514
@@ -51,10 +53,10 @@ export function elementwise(
       isMatrix(a) ? (a[0]?.length ?? 1) : 1,
       isMatrix(b) ? (b[0]?.length ?? 1) : 1
     );
-    const at = (m: unknown, r: number, c: number) =>
-      isMatrix(m)
-        ? (m[Math.min(r, m.length - 1)]?.[Math.min(c, (m[0]?.length ?? 1) - 1)] ?? null)
-        : scalar(m);
+    const at = (arg: unknown, r: number, c: number) =>
+      isMatrix(arg)
+        ? (arg[Math.min(r, arg.length - 1)]?.[Math.min(c, (arg[0]?.length ?? 1) - 1)] ?? null)
+        : scalar(arg);
     return Array.from({length: rows}, (_row, r) =>
       Array.from({length: cols}, (_col, c) => fn(at(a, r, c), at(b, r, c)))
     );
@@ -163,106 +165,115 @@ const comparison = (fn: (diff: number) => boolean) => (a: unknown, b: unknown) =
 const unary = (fn: (x: number) => number) => (a: unknown) =>
   elementwise(a, null, x => fn(toNumber(x)));
 
-const FUNCTIONS: [name: string, fn: (...args: unknown[]) => unknown, description: string][] = [
-  // Google's operator functions (what =A1+B1 and friends are called in Google Sheets).
-  ["ADD", arithmetic((x, y) => x + y), "Returns the sum of two numbers: =ADD(A1, B1)"],
+const FUNCTIONS: [name: string, fn: (...args: unknown[]) => unknown, description: () => string][] =
   [
-    "DIVIDE",
-    arithmetic((x, y) => (y === 0 ? DIV0 : x / y)),
-    "Divides one number by another: =DIVIDE(A1, B1)",
-  ],
-  ["POW", arithmetic((x, y) => x ** y), "Raises a number to a power: =POW(2, 10)"],
-  ["EQ", comparison(d => d === 0), "TRUE if two values are equal: =EQ(A1, B1)"],
-  ["NE", comparison(d => d !== 0), "TRUE if two values differ: =NE(A1, B1)"],
-  ["GT", comparison(d => d > 0), "TRUE if the first value is greater: =GT(A1, B1)"],
-  ["GTE", comparison(d => d >= 0), "TRUE if the first value is greater or equal: =GTE(A1, B1)"],
-  ["LT", comparison(d => d < 0), "TRUE if the first value is less: =LT(A1, B1)"],
-  ["LTE", comparison(d => d <= 0), "TRUE if the first value is less or equal: =LTE(A1, B1)"],
-  ["UMINUS", unary(x => -x), "Returns a number with its sign flipped: =UMINUS(A1)"],
-  [
-    "UPLUS",
-    (a: unknown) => (isMatrix(a) ? a : scalar(a)),
-    "Returns its argument unchanged: =UPLUS(A1)",
-  ],
-  ["UNARY_PERCENT", unary(x => x / 100), "Divides a number by 100: =UNARY_PERCENT(50)"],
-  // Univer computes arrays wherever Google needs ARRAYFORMULA, so it just passes them through.
-  [
-    "ARRAYFORMULA",
-    (a: unknown) => (isMatrix(a) ? a : scalar(a)),
-    "Shows the values of an array formula across cells: =ARRAYFORMULA(A1:A10 * 2)",
-  ],
-  [
-    "ISO.CEILING",
-    (value: unknown, significance: unknown = 1) => {
-      const x = toNumber(scalar(value));
-      const s = Math.abs(toNumber(scalar(significance)));
-      return s === 0 ? 0 : Math.ceil(x / s) * s;
-    },
-    "Rounds a number up to the nearest multiple: =ISO.CEILING(4.3, 2)",
-  ],
-  [
-    "JOIN",
-    (delimiter: unknown, ...values: unknown[]) =>
-      flatten(values)
-        .map(toText)
-        .join(toText(scalar(delimiter))),
-    'Joins values with a delimiter: =JOIN(", ", A1:A5)',
-  ],
-  [
-    "SPLIT",
-    (text: unknown, delimiter: unknown, byEach: unknown = true, removeEmpty: unknown = true) =>
-      split(
-        toText(scalar(text)),
-        toText(scalar(delimiter)),
-        scalar(byEach) !== false,
-        scalar(removeEmpty) !== false
-      ),
-    'Splits text into cells: =SPLIT("a,b,c", ",")',
-  ],
-  [
-    "COUNTUNIQUE",
-    (...values: unknown[]) => countUnique(flatten(values)),
-    "Counts the distinct values: =COUNTUNIQUE(A1:A20)",
-  ],
-  [
-    "SORTN",
-    (range: unknown, n: unknown = 1, ties: unknown = 0, ...sorts: unknown[]) => {
-      const keys: [number, boolean][] = [];
-      for (let i = 0; i < sorts.length; i += 2) {
-        keys.push([toNumber(scalar(sorts[i] ?? 1)), scalar(sorts[i + 1] ?? true) !== false]);
-      }
-      const rows = sortN(
-        isMatrix(range) ? range : [[scalar(range)]],
-        toNumber(scalar(n)),
-        toNumber(scalar(ties)),
-        keys.length > 0 ? keys : [[1, true]]
-      );
-      return rows.length > 0 ? rows : "#N/A";
-    },
-    "The first n rows of a range after sorting: =SORTN(A2:C20, 3, 0, 2, FALSE)",
-  ],
-  // Google's TO_* functions set a display format, which a function can't do here: they return
-  // the value, which is what other formulas see anyway.
-  ["TO_TEXT", (a: unknown) => toText(scalar(a)), "Converts a value to text: =TO_TEXT(A1)"],
-  [
-    "TO_PURE_NUMBER",
-    (a: unknown) => {
-      const n = toNumber(scalar(a));
-      return Number.isNaN(n) ? NUM : n;
-    },
-    "Converts a value to a plain number: =TO_PURE_NUMBER(A1)",
-  ],
-  [
-    "TO_PERCENT",
-    (a: unknown) => toNumber(scalar(a)),
-    "Converts a value to a percentage: =TO_PERCENT(0.5)",
-  ],
-  [
-    "TO_DOLLARS",
-    (a: unknown) => toNumber(scalar(a)),
-    "Converts a value to dollars: =TO_DOLLARS(A1)",
-  ],
-];
+    // Google's operator functions (what =A1+B1 and friends are called in Google Sheets).
+    ["ADD", arithmetic((x, y) => x + y), () => `${m.cn_sheet_fn_add()}: =ADD(A1, B1)`],
+    [
+      "DIVIDE",
+      arithmetic((x, y) => (y === 0 ? DIV0 : x / y)),
+      () => `${m.cn_sheet_fn_divide()}: =DIVIDE(A1, B1)`,
+    ],
+    ["POW", arithmetic((x, y) => x ** y), () => `${m.cn_sheet_fn_pow()}: =POW(2, 10)`],
+    ["EQ", comparison(d => d === 0), () => `${m.cn_sheet_fn_eq()}: =EQ(A1, B1)`],
+    ["NE", comparison(d => d !== 0), () => `${m.cn_sheet_fn_ne()}: =NE(A1, B1)`],
+    ["GT", comparison(d => d > 0), () => `${m.cn_sheet_fn_gt()}: =GT(A1, B1)`],
+    ["GTE", comparison(d => d >= 0), () => `${m.cn_sheet_fn_gte()}: =GTE(A1, B1)`],
+    ["LT", comparison(d => d < 0), () => `${m.cn_sheet_fn_lt()}: =LT(A1, B1)`],
+    ["LTE", comparison(d => d <= 0), () => `${m.cn_sheet_fn_lte()}: =LTE(A1, B1)`],
+    ["UMINUS", unary(x => -x), () => `${m.cn_sheet_fn_uminus()}: =UMINUS(A1)`],
+    [
+      "UPLUS",
+      (a: unknown) => (isMatrix(a) ? a : scalar(a)),
+      () => `${m.cn_sheet_fn_uplus()}: =UPLUS(A1)`,
+    ],
+    [
+      "UNARY_PERCENT",
+      unary(x => x / 100),
+      () => `${m.cn_sheet_fn_unary_percent()}: =UNARY_PERCENT(50)`,
+    ],
+    // Univer computes arrays wherever Google needs ARRAYFORMULA, so it just passes them through.
+    [
+      "ARRAYFORMULA",
+      (a: unknown) => (isMatrix(a) ? a : scalar(a)),
+      () => `${m.cn_sheet_fn_arrayformula()}: =ARRAYFORMULA(A1:A10 * 2)`,
+    ],
+    [
+      "ISO.CEILING",
+      (value: unknown, significance: unknown = 1) => {
+        const x = toNumber(scalar(value));
+        const s = Math.abs(toNumber(scalar(significance)));
+        return s === 0 ? 0 : Math.ceil(x / s) * s;
+      },
+      () => `${m.cn_sheet_fn_iso_ceiling()}: =ISO.CEILING(4.3, 2)`,
+    ],
+    [
+      "JOIN",
+      (delimiter: unknown, ...values: unknown[]) =>
+        flatten(values)
+          .map(toText)
+          .join(toText(scalar(delimiter))),
+      () => `${m.cn_sheet_fn_join()}: =JOIN(", ", A1:A5)`,
+    ],
+    [
+      "SPLIT",
+      (text: unknown, delimiter: unknown, byEach: unknown = true, removeEmpty: unknown = true) =>
+        split(
+          toText(scalar(text)),
+          toText(scalar(delimiter)),
+          scalar(byEach) !== false,
+          scalar(removeEmpty) !== false
+        ),
+      () => `${m.cn_sheet_fn_split()}: =SPLIT("a,b,c", ",")`,
+    ],
+    [
+      "COUNTUNIQUE",
+      (...values: unknown[]) => countUnique(flatten(values)),
+      () => `${m.cn_sheet_fn_countunique()}: =COUNTUNIQUE(A1:A20)`,
+    ],
+    [
+      "SORTN",
+      (range: unknown, n: unknown = 1, ties: unknown = 0, ...sorts: unknown[]) => {
+        const keys: [number, boolean][] = [];
+        for (let i = 0; i < sorts.length; i += 2) {
+          keys.push([toNumber(scalar(sorts[i] ?? 1)), scalar(sorts[i + 1] ?? true) !== false]);
+        }
+        const rows = sortN(
+          isMatrix(range) ? range : [[scalar(range)]],
+          toNumber(scalar(n)),
+          toNumber(scalar(ties)),
+          keys.length > 0 ? keys : [[1, true]]
+        );
+        return rows.length > 0 ? rows : "#N/A";
+      },
+      () => `${m.cn_sheet_fn_sortn()}: =SORTN(A2:C20, 3, 0, 2, FALSE)`,
+    ],
+    // Google's TO_* functions set a display format, which a function can't do here: they return
+    // the value, which is what other formulas see anyway.
+    [
+      "TO_TEXT",
+      (a: unknown) => toText(scalar(a)),
+      () => `${m.cn_sheet_fn_to_text()}: =TO_TEXT(A1)`,
+    ],
+    [
+      "TO_PURE_NUMBER",
+      (a: unknown) => {
+        const n = toNumber(scalar(a));
+        return Number.isNaN(n) ? NUM : n;
+      },
+      () => `${m.cn_sheet_fn_to_pure_number()}: =TO_PURE_NUMBER(A1)`,
+    ],
+    [
+      "TO_PERCENT",
+      (a: unknown) => toNumber(scalar(a)),
+      () => `${m.cn_sheet_fn_to_percent()}: =TO_PERCENT(0.5)`,
+    ],
+    [
+      "TO_DOLLARS",
+      (a: unknown) => toNumber(scalar(a)),
+      () => `${m.cn_sheet_fn_to_dollars()}: =TO_DOLLARS(A1)`,
+    ],
+  ];
 
 /** Registers the missing Google Sheets functions with a sheet's formula engine. */
 export function registerGoogleFunctions(univerAPI: FUniver) {
@@ -272,7 +283,7 @@ export function registerGoogleFunctions(univerAPI: FUniver) {
       name,
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Univer passes values or rows of values, and accepts either back.
       fn as Parameters<typeof formula.registerFunction>[1],
-      description
+      description()
     );
   }
 }

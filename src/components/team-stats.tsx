@@ -16,6 +16,7 @@ import {
   type TeamStats,
   type TimedSolve,
 } from "@/features/awards/team-stats";
+import {m} from "@/paraglide/messages";
 
 const hoverTime = new Intl.DateTimeFormat(undefined, {
   weekday: "short",
@@ -59,8 +60,8 @@ export function TeamStatsSection({
     .toReversed()
     .slice(0, LIST);
   return (
-    <section aria-label="Team stats" className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold">Team stats</h2>
+    <section aria-label={m.cn_team_stats_heading()} className="flex flex-col gap-3">
+      <h2 className="text-lg font-semibold">{m.cn_team_stats_heading()}</h2>
       <Card>
         <Card.Content className="flex flex-col gap-4">
           {/* Each value at the top of its tile, under its title: centered (HeroUI's default), a value
@@ -68,7 +69,7 @@ export function TeamStatsSection({
           <KPIGroup>
             <KPI>
               <KPI.Header>
-                <KPI.Title>Solves per hour</KPI.Title>
+                <KPI.Title>{m.cn_team_stats_per_hour()}</KPI.Title>
               </KPI.Header>
               <KPI.Content className="items-start">
                 <div className="flex flex-col">
@@ -81,7 +82,10 @@ export function TeamStatsSection({
                       size="sm"
                       trend={trendOf(stats.recentPerHour, stats.perHour)}
                       className="mt-1 w-fit tabular-nums">
-                      {rate(stats.recentPerHour)} in the last {RECENT_HOURS}h
+                      {m.cn_team_stats_recent_rate({
+                        rate: rate(stats.recentPerHour),
+                        hours: RECENT_HOURS,
+                      })}
                     </TrendChip>
                   )}
                 </div>
@@ -90,30 +94,35 @@ export function TeamStatsSection({
             <KPIGroup.Separator />
             <KPI>
               <KPI.Header>
-                <KPI.Title>Median time to solve</KPI.Title>
+                <KPI.Title>{m.cn_team_stats_median_title()}</KPI.Title>
               </KPI.Header>
               <KPI.Content className="items-start">
                 <div className="flex flex-col">
                   <span className="text-2xl font-semibold tabular-nums">
                     {stats.medianTook === null ? "—" : formatDuration(stats.medianTook)}
                   </span>
-                  <span className="text-muted text-xs">from unlock, without backsolves</span>
+                  <span className="text-muted text-xs">{m.cn_team_stats_median_caption()}</span>
                 </div>
               </KPI.Content>
             </KPI>
             <KPIGroup.Separator />
             <KPI>
               <KPI.Header>
-                <KPI.Title>Solved</KPI.Title>
+                <KPI.Title>{m.cn_team_stats_solved()}</KPI.Title>
               </KPI.Header>
               <KPI.Content className="items-start">
                 <div className="flex flex-col">
                   <span className="text-2xl font-semibold tabular-nums">
                     <CountUp value={stats.solved} />
-                    <span className="text-muted text-base font-normal"> of {stats.puzzles}</span>
+                    <span className="text-muted text-base font-normal">
+                      {m.cn_team_stats_of_total({total: stats.puzzles})}
+                    </span>
                   </span>
                   <span className="text-muted text-xs tabular-nums">
-                    {stats.forward} forward · {stats.backsolved} backsolved
+                    {m.cn_team_stats_forward_backsolved({
+                      forward: stats.forward,
+                      backsolved: stats.backsolved,
+                    })}
                   </span>
                 </div>
               </KPI.Content>
@@ -121,7 +130,7 @@ export function TeamStatsSection({
             <KPIGroup.Separator />
             <KPI>
               <KPI.Header>
-                <KPI.Title>Still open</KPI.Title>
+                <KPI.Title>{m.cn_team_stats_still_open()}</KPI.Title>
               </KPI.Header>
               <KPI.Content className="items-start">
                 <span className="text-2xl font-semibold tabular-nums">
@@ -137,14 +146,22 @@ export function TeamStatsSection({
       {(quickest.length > 0 || stats.metas.length > 0) && (
         <div className="grid gap-3 sm:grid-cols-2">
           {quickest.length > 0 && (
-            <SolveList title="Quickest solves" solves={quickest} workspaceSlug={workspaceSlug} />
+            <SolveList
+              title={m.cn_team_stats_quickest()}
+              solves={quickest}
+              workspaceSlug={workspaceSlug}
+            />
           )}
           {longest.length > 1 && (
-            <SolveList title="Longest solves" solves={longest} workspaceSlug={workspaceSlug} />
+            <SolveList
+              title={m.cn_team_stats_longest()}
+              solves={longest}
+              workspaceSlug={workspaceSlug}
+            />
           )}
           {stats.metas.length > 0 && (
             <SolveList
-              title="Metas in solve order"
+              title={m.cn_team_stats_metas_order()}
               solves={stats.metas}
               workspaceSlug={workspaceSlug}
             />
@@ -155,15 +172,15 @@ export function TeamStatsSection({
       {stats.rounds.length > 1 && (
         <Card>
           <Card.Header>
-            <Card.Title>By round</Card.Title>
+            <Card.Title>{m.cn_team_stats_by_round()}</Card.Title>
           </Card.Header>
           <Card.Content className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-muted text-left text-xs">
-                  <th className="py-1 pe-3 font-normal">Round</th>
-                  <th className="py-1 pe-3 text-right font-normal">Solved</th>
-                  <th className="py-1 text-right font-normal">Median time</th>
+                  <th className="py-1 pe-3 font-normal">{m.cn_team_stats_round()}</th>
+                  <th className="py-1 pe-3 text-right font-normal">{m.cn_team_stats_solved()}</th>
+                  <th className="py-1 text-right font-normal">{m.cn_team_stats_median_time()}</th>
                 </tr>
               </thead>
               <tbody>
@@ -210,10 +227,8 @@ function HuntTimeline({
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Hunt timeline</Card.Title>
-        <Card.Description>
-          Each puzzle from when it was added to when it was solved.
-        </Card.Description>
+        <Card.Title>{m.cn_team_stats_timeline_title()}</Card.Title>
+        <Card.Description>{m.cn_team_stats_timeline_description()}</Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-1">
         <div className="text-muted grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-3 text-[10px]">
@@ -232,14 +247,21 @@ function HuntTimeline({
             ))}
           </div>
         </div>
-        <ul className="flex max-h-96 flex-col gap-1 overflow-y-auto" aria-label="Hunt timeline">
+        <ul
+          className="flex max-h-96 flex-col gap-1 overflow-y-auto"
+          aria-label={m.cn_team_stats_timeline_title()}>
           {bars.map(bar => {
             const until = bar.solvedAt ?? end;
-            const label = `${bar.name}: ${
+            const label =
               bar.solvedAt === null
-                ? `open for ${formatDuration(end - bar.unlockedAt)}`
-                : `solved after ${formatDuration(bar.solvedAt - bar.unlockedAt)}`
-            }`;
+                ? m.cn_team_stats_bar_open({
+                    name: bar.name,
+                    duration: formatDuration(end - bar.unlockedAt),
+                  })
+                : m.cn_team_stats_bar_solved({
+                    name: bar.name,
+                    duration: formatDuration(bar.solvedAt - bar.unlockedAt),
+                  });
             return (
               <li
                 key={bar.puzzleId}
@@ -295,7 +317,10 @@ function SolveList({
           {solves.map(solve => (
             <li key={solve.puzzleId} className="flex items-center gap-2">
               {solve.isMeta && (
-                <StarIcon className="text-warning size-3.5 shrink-0" aria-label="Meta" />
+                <StarIcon
+                  className="text-warning size-3.5 shrink-0"
+                  aria-label={m.cn_team_stats_meta()}
+                />
               )}
               <Link
                 to="/$workspaceSlug/puzzles/$puzzleId"
@@ -305,7 +330,10 @@ function SolveList({
               </Link>
               <span
                 className="text-muted shrink-0 tabular-nums"
-                title={`Unlocked ${hoverTime.format(solve.unlockedAt)}, solved ${hoverTime.format(solve.solvedAt)}`}>
+                title={m.cn_team_stats_solve_times({
+                  unlocked: hoverTime.format(solve.unlockedAt),
+                  solved: hoverTime.format(solve.solvedAt),
+                })}>
                 {formatDuration(solve.took)}
               </span>
             </li>
@@ -332,14 +360,14 @@ function PaceChart({pace}: {pace: PacePoint[]}) {
   return (
     <div className="flex flex-col gap-1">
       <div className="text-muted flex flex-wrap items-center gap-4 text-xs">
-        <span>Unlocked and solved over the hunt</span>
+        <span>{m.cn_team_stats_pace_caption()}</span>
         <span className="flex items-center gap-1.5">
           <span className="bg-accent inline-block h-0.5 w-3" aria-hidden="true" />
-          Unlocked
+          {m.cn_team_stats_unlocked()}
         </span>
         <span className="flex items-center gap-1.5">
           <span className="bg-success inline-block h-0.5 w-3" aria-hidden="true" />
-          Solved
+          {m.cn_team_stats_solved()}
         </span>
       </div>
       <AreaChart data={pace} height={180} margin={{top: 8, right: 8, bottom: 0, left: -16}}>
@@ -363,7 +391,7 @@ function PaceChart({pace}: {pace: PacePoint[]}) {
         <AreaChart.YAxis allowDecimals={false} width={40} />
         <AreaChart.Area
           dataKey="unlocked"
-          name="Unlocked"
+          name={m.cn_team_stats_unlocked()}
           type="stepAfter"
           dot={false}
           fill="transparent"
@@ -374,7 +402,7 @@ function PaceChart({pace}: {pace: PacePoint[]}) {
         />
         <AreaChart.Area
           dataKey="solved"
-          name="Solved"
+          name={m.cn_team_stats_solved()}
           type="stepAfter"
           dot={false}
           fill="url(#pace-solved-fill)"
@@ -407,16 +435,16 @@ function PaceTooltip({
       <ChartTooltip.Header>{hoverTime.format(point.time)}</ChartTooltip.Header>
       <ChartTooltip.Item>
         <ChartTooltip.Indicator color="var(--accent)" />
-        <ChartTooltip.Label>Unlocked</ChartTooltip.Label>
+        <ChartTooltip.Label>{m.cn_team_stats_unlocked()}</ChartTooltip.Label>
         <ChartTooltip.Value>{point.unlocked}</ChartTooltip.Value>
       </ChartTooltip.Item>
       <ChartTooltip.Item>
         <ChartTooltip.Indicator color="var(--color-success)" />
-        <ChartTooltip.Label>Solved</ChartTooltip.Label>
+        <ChartTooltip.Label>{m.cn_team_stats_solved()}</ChartTooltip.Label>
         <ChartTooltip.Value>{point.solved}</ChartTooltip.Value>
       </ChartTooltip.Item>
       <ChartTooltip.Item>
-        <ChartTooltip.Label>Open</ChartTooltip.Label>
+        <ChartTooltip.Label>{m.cn_team_stats_open()}</ChartTooltip.Label>
         <ChartTooltip.Value>{point.unlocked - point.solved}</ChartTooltip.Value>
       </ChartTooltip.Item>
     </ChartTooltip>

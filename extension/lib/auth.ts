@@ -1,6 +1,7 @@
 import {z} from "zod";
 
 import {API_RESOURCE, EXTENSION_CLIENT_ID, EXTENSION_SCOPES} from "@/lib/extension";
+import {m} from "@/paraglide/messages";
 
 import type {ExtensionUser} from "./messages";
 
@@ -66,7 +67,7 @@ async function fetchUser(accessToken: string): Promise<ExtensionUser> {
   const response = await fetch(`${ORIGIN}/api/auth/oauth2/userinfo`, {
     headers: {Authorization: `Bearer ${accessToken}`},
   });
-  if (!response.ok) throw new Error("Could not get your account. Try again.");
+  if (!response.ok) throw new Error(m.core_ext_auth_account_failed());
   const info = userInfoSchema.parse(await response.json());
   return {
     id: info.sub,
@@ -131,18 +132,18 @@ export async function signIn(): Promise<ExtensionUser> {
     url: authorize.toString(),
     interactive: true,
   });
-  if (!redirected) throw new Error("Sign-in was cancelled.");
+  if (!redirected) throw new Error(m.core_ext_auth_cancelled());
   const result = new URL(redirected).searchParams;
-  if (result.get("state") !== state) throw new Error("Could not sign in. Try again.");
+  if (result.get("state") !== state) throw new Error(m.core_ext_popup_sign_in_failed());
   const code = result.get("code");
-  if (!code) throw new Error(result.get("error_description") ?? "Sign-in was cancelled.");
+  if (!code) throw new Error(result.get("error_description") ?? m.core_ext_auth_cancelled());
   const tokens = await tokenRequest({
     grant_type: "authorization_code",
     code,
     redirect_uri: redirectUri,
     code_verifier: verifier,
   });
-  if (!tokens.refresh_token) throw new Error("WOW could not keep you signed in. Try again.");
+  if (!tokens.refresh_token) throw new Error(m.core_ext_auth_keep_failed());
   const user = await fetchUser(tokens.access_token);
   await save({
     accessToken: tokens.access_token,

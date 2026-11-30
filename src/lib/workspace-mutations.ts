@@ -30,6 +30,7 @@ import {isWithin, placeAmong} from "@/lib/board-order";
 import {client as rpcClient, orpc} from "@/lib/orpc";
 import {applyTagChanges} from "@/lib/tag-changes";
 import {socketStates} from "@/lib/workspace-socket";
+import {m} from "@/paraglide/messages";
 import type {WorkspaceRoomWireState} from "@/server/do/workspace";
 import type {RouterInputs} from "@/server/router";
 
@@ -108,7 +109,7 @@ function optimistic<TInput extends {workspaceSlug: string}>(apply: Recipe<TInput
   return {
     meta: {optimistic: apply as Recipe<never>, invalidates: false as const},
     onError: (error: unknown) => {
-      toast.error("Could not save your change", {
+      toast.error(m.core_lib_mutation_save_failed(), {
         description: error instanceof Error ? error.message : undefined,
       });
     },
@@ -449,7 +450,7 @@ export function setFavoritesMutationOptions() {
     },
     onError: (_error, _input, onMutateResult, {client}) => {
       if (onMutateResult) client.setQueryData(onMutateResult.queryKey, onMutateResult.previous);
-      toast.error("Could not update your favorites. Try again.");
+      toast.error(m.core_lib_mutation_favorites_failed());
     },
     onSettled: (_data, _error, _input, onMutateResult, {client}) => {
       // Refetching while another toggle is in flight would briefly show a stale list.

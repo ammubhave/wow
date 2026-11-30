@@ -1,4 +1,5 @@
 import {Avatar, Card, Label, Link} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {createFileRoute} from "@tanstack/react-router";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
@@ -10,11 +11,12 @@ import {ProfileSkeleton} from "@/components/page-skeletons";
 import {PasskeysCard} from "@/components/passkeys-card";
 import {userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {authClient} from "@/lib/auth-client";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/_app/profile")({
   component: RouteComponent,
   pendingComponent: ProfileSkeleton,
-  head: () => ({meta: [{title: "Account | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_profile_head_title()}]}),
 });
 
 function RouteComponent() {
@@ -22,7 +24,7 @@ function RouteComponent() {
   // Right after a fresh load the session may still be on its way.
   if (!data) return <ProfileSkeleton />;
   return (
-    <Page title="Account">
+    <Page title={m.pub_profile_title()}>
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
         <ProfileCard user={data.user} />
         <SignInMethodsCard email={data.user.email} />
@@ -48,7 +50,7 @@ function ProfileCard({
           {name: value.name},
           {
             onSuccess: async () => {
-              toast.success("Profile saved.");
+              toast.success(m.pub_profile_saved());
             },
             onError: error => {
               result.saved = false;
@@ -62,7 +64,7 @@ function ProfileCard({
           {newEmail: value.email, callbackURL: "/profile"},
           {
             onSuccess: () => {
-              toast.success("Check your new email to confirm the change.");
+              toast.success(m.pub_profile_email_confirm());
             },
             onError: error => {
               result.saved = false;
@@ -78,34 +80,51 @@ function ProfileCard({
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Profile</Card.Title>
-        <Card.Description>Your teammates see this.</Card.Description>
+        <Card.Title>{m.pub_profile_card_title()}</Card.Title>
+        <Card.Description>{m.pub_profile_card_description()}</Card.Description>
       </Card.Header>
       <Card.Content>
         <form.AppForm>
           <form.Form>
             <form.AppField name="email">
-              {field => <field.TextField variant="secondary" label="Email" autoComplete="email" />}
+              {field => (
+                <field.TextField
+                  variant="secondary"
+                  label={m.pub_auth_email_label()}
+                  autoComplete="email"
+                />
+              )}
             </form.AppField>
             <form.AppField name="name">
-              {field => <field.TextField variant="secondary" label="Name" autoComplete="name" />}
+              {field => (
+                <field.TextField
+                  variant="secondary"
+                  label={m.pub_signup_name_label()}
+                  autoComplete="name"
+                />
+              )}
             </form.AppField>
             <div className="flex w-full flex-col gap-1">
-              <Label>Profile picture</Label>
+              <Label>{m.pub_profile_picture()}</Label>
               <div className="flex items-center gap-4">
                 <Avatar>
-                  <Avatar.Image src={userAvatarSrc(user)} alt="Profile picture" />
+                  <Avatar.Image src={userAvatarSrc(user)} alt={m.pub_profile_picture()} />
                   <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
                 </Avatar>
                 <p className="text-muted text-sm">
-                  To change your profile picture, go to{" "}
-                  <Link
-                    href="https://gravatar.com/profile"
-                    target="_blank"
-                    rel="noopener noreferrer">
-                    Gravatar
-                  </Link>
-                  .
+                  <ParaglideMessage
+                    message={m.pub_profile_picture_help}
+                    markup={{
+                      link: ({children}) => (
+                        <Link
+                          href="https://gravatar.com/profile"
+                          target="_blank"
+                          rel="noopener noreferrer">
+                          {children}
+                        </Link>
+                      ),
+                    }}
+                  />
                 </p>
               </div>
             </div>
@@ -114,7 +133,7 @@ function ProfileCard({
       </Card.Content>
       <Card.Footer className="mt-4">
         <form.AppForm>
-          <form.SubmitButton savesChanges>Save</form.SubmitButton>
+          <form.SubmitButton savesChanges>{m.pub_common_save()}</form.SubmitButton>
         </form.AppForm>
       </Card.Footer>
     </Card>

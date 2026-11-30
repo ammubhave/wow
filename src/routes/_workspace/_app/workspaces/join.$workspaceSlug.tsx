@@ -15,13 +15,14 @@ import {forgetJoinPassword, joinPasswordFor} from "@/lib/join-password";
 import {orpc} from "@/lib/orpc";
 import {workspaceMembershipChanged} from "@/lib/workspace-membership";
 import {accentHex, applyAccent} from "@/lib/workspace-theme";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/_app/workspaces/join/$workspaceSlug")({
   loader: ({context: {queryClient}, params: {workspaceSlug}}) =>
     queryClient.ensureQueryData(orpc.workspaces.getPublic.queryOptions({input: workspaceSlug})),
   pendingComponent: CardFormSkeleton,
   component: RouteComponent,
-  head: () => ({meta: [{title: "Join workspace | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_join_head_title()}]}),
 });
 
 function RouteComponent() {
@@ -39,12 +40,12 @@ function RouteComponent() {
     onSubmit: async ({value}) => {
       const join = joinWorkspaceMutation.mutateAsync(value);
       toast.promise(join, {
-        loading: "Joining workspace…",
-        success: "You joined the workspace.",
+        loading: m.pub_join_loading(),
+        success: m.pub_join_success(),
         error: (error: unknown) =>
           error instanceof ORPCError && error.code === "FORBIDDEN"
-            ? "The password is not correct. Try again."
-            : errorMessage(error, "Could not join. Try again."),
+            ? m.pub_join_wrong_password()
+            : errorMessage(error, m.pub_join_failed()),
       });
       await join.catch((error: unknown) => {
         // The link's password is out of date (or mistyped): forget it and ask for the real one.
@@ -96,15 +97,13 @@ function RouteComponent() {
             {others > 0 && (
               <Chip size="sm" variant="soft" color="accent">
                 <UsersIcon className="size-3" aria-hidden="true" />
-                <Chip.Label>{others === 1 ? "1 teammate" : `${others} teammates`}</Chip.Label>
+                <Chip.Label>{m.pub_join_teammate_count({count: others})}</Chip.Label>
               </Chip>
             )}
           </Card.Header>
           {workspace.archived ? (
             <Card.Content>
-              <p className="text-muted text-center text-sm">
-                This workspace is archived. It does not accept new members.
-              </p>
+              <p className="text-muted text-center text-sm">{m.pub_join_archived()}</p>
             </Card.Content>
           ) : (
             <>
@@ -117,7 +116,7 @@ function RouteComponent() {
                         {field => (
                           <field.TextField
                             variant="secondary"
-                            label="Workspace password"
+                            label={m.pub_join_password_label()}
                             type="password"
                           />
                         )}
@@ -128,7 +127,9 @@ function RouteComponent() {
               )}
               <Card.Footer className="mt-4">
                 <form.AppForm>
-                  <form.SubmitButton fullWidth>Join {teamName}</form.SubmitButton>
+                  <form.SubmitButton fullWidth>
+                    {m.pub_join_submit({team: teamName})}
+                  </form.SubmitButton>
                 </form.AppForm>
               </Card.Footer>
             </>

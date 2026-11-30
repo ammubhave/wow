@@ -1,5 +1,8 @@
+import {type MessageLike, ParaglideMessage} from "@inlang/paraglide-js-react";
+
 import type {TourKind, TourState} from "@/lib/tour-state";
 import type {WorkspaceRoomState} from "@/lib/workspace-state";
+import {m} from "@/paraglide/messages";
 
 /**
  * The onboarding tours, as data. Each step points at a part of the page (a CSS selector, usually a
@@ -46,7 +49,7 @@ export type TourStep = {
   target?: (ctx: TourContext) => string | null | undefined;
   /** Spotlight this ancestor of the target instead (e.g. the whole row around a link). */
   expandTo?: string;
-  title: string;
+  title: () => string;
   body: (ctx: TourContext) => React.ReactNode;
   task?: TourTask;
   /** Leave the step out (e.g. a part of the page phones don't have). */
@@ -55,15 +58,28 @@ export type TourStep = {
   optional?: boolean;
 };
 
-const B = ({children}: {children: React.ReactNode}) => (
+const B = ({children}: {children?: React.ReactNode}) => (
   <strong className="text-foreground font-semibold">{children}</strong>
 );
 
+/** A message with `{#b}…{/b}` markup, the bold parts drawn with `<B>`. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const Msg = ({message, inputs}: {message: MessageLike<any, any, any>; inputs?: object}) => (
+  <ParaglideMessage message={message} inputs={inputs ?? {}} markup={{b: B}} />
+);
+
+/** Names of the examples "Do it for me" makes (getters, so they follow the language). */
 export const EXAMPLE_NAMES = {
-  round: "Example round",
-  meta: "Example meta",
-  puzzles: ["Example puzzle 1", "Example puzzle 2"],
-} as const;
+  get round() {
+    return m.core_tour_example_round();
+  },
+  get meta() {
+    return m.core_tour_example_meta();
+  },
+  get puzzles() {
+    return [m.core_tour_example_puzzle({number: 1}), m.core_tour_example_puzzle({number: 2})];
+  },
+};
 
 export const allPuzzles = (workspace: WorkspaceRoomState): Puzzle[] =>
   workspace.rounds.flatMap(round => round.puzzles);
@@ -77,17 +93,17 @@ const toolbar: TourStep = {
   id: "toolbar",
   page: "board",
   target: () => "[data-tour=board-toolbar]",
-  title: "Find puzzles",
+  title: () => m.core_tour_toolbar_title(),
   body: ctx => (
     <>
-      Search by name, answer or tag.
+      {m.core_tour_toolbar_search()}
       {ctx.isPhone ? null : (
         <>
           {" "}
-          Press <B>/</B> to start a search.
+          <Msg message={m.core_tour_toolbar_slash} />
         </>
       )}{" "}
-      Use the filters to hide solved puzzles or show only favorites or one tag.
+      {m.core_tour_toolbar_filters()}
     </>
   ),
 };
@@ -96,10 +112,8 @@ const workingOn: TourStep = {
   id: "working-on",
   page: "board",
   target: () => "[data-tour=working-on]",
-  title: "Who is working on what",
-  body: () => (
-    <>Each row shows who has the puzzle open. Use it to join other solvers or find a free puzzle.</>
-  ),
+  title: () => m.core_tour_working_on_title(),
+  body: () => <>{m.core_tour_working_on_body()}</>,
   skip: onPhone,
 };
 
@@ -107,12 +121,11 @@ const teamChat: TourStep = {
   id: "team-chat",
   page: "board",
   target: ctx => (ctx.isPhone ? "[data-tour=team-chat-button]" : "[data-tour=team-chat]"),
-  title: "Team chat and the lobby call",
+  title: () => m.core_tour_team_chat_title(),
   body: ctx => (
     <>
-      The team chat is for the whole team. Above it is the <B>lobby call</B>.
-      {ctx.isPhone ? " Tap this button to open it." : ""} Each puzzle also has its own chat and
-      call.
+      <Msg message={m.core_tour_team_chat_body} />
+      {ctx.isPhone ? ` ${m.core_tour_tap_to_open_it()}` : ""} {m.core_tour_team_chat_own()}
     </>
   ),
 };
@@ -121,23 +134,22 @@ const headerTools: TourStep = {
   id: "header-tools",
   page: "any",
   target: () => "[data-tour=lobby]",
-  title: "Calls and notifications",
-  body: () => (
-    <>
-      The <B>headphones</B> join the lobby call. The <B>bell</B> shows your notifications. Press{" "}
-      <B>⌘K</B> (Ctrl K) to go to any puzzle or page.
-    </>
-  ),
+  title: () => m.core_tour_header_tools_title(),
+  body: () => <Msg message={m.core_tour_header_tools_body} />,
 };
 
 const openPuzzle: TourStep = {
   id: "open-puzzle",
   page: "board",
   target: ctx => ctx.puzzleId && `[data-tour=puzzle-link][data-tour-id="${ctx.puzzleId}"]`,
-  title: "Open a puzzle",
+  title: () => m.core_tour_open_puzzle_title(),
   body: ctx => {
     const name = allPuzzles(ctx.workspace).find(p => p.id === ctx.puzzleId)?.name;
-    return <>Click {name ? <B>{name}</B> : "the name of a puzzle"} to open it.</>;
+    return name ? (
+      <Msg message={m.core_tour_open_puzzle_body_named} inputs={{name}} />
+    ) : (
+      <>{m.core_tour_open_puzzle_body()}</>
+    );
   },
   task: {isDone: ctx => ctx.openPuzzleId !== null, doItForMe: "open-puzzle"},
   skip: noPuzzle,
@@ -147,14 +159,14 @@ const puzzleViews: TourStep = {
   id: "puzzle-views",
   page: "puzzle",
   target: () => "[data-tour=puzzle-views]",
-  title: "Sheet and whiteboard",
+  title: () => m.core_tour_puzzle_views_title(),
   body: ctx => (
     <>
-      Each puzzle has a shared sheet and a shared whiteboard.
+      {m.core_tour_puzzle_views_body()}
       {ctx.isPhone ? (
         <>
           {" "}
-          On a phone, <B>Chat</B> and <B>Info</B> are tabs here too.
+          <Msg message={m.core_tour_puzzle_views_phone} />
         </>
       ) : null}
     </>
@@ -166,12 +178,8 @@ const puzzleTools: TourStep = {
   id: "puzzle-tools",
   page: "puzzle",
   target: () => '[aria-label="Puzzle tools"]',
-  title: "Puzzle formulas",
-  body: () => (
-    <>
-      <B>Puzzle tools</B> shows formulas for indexing, anagrams, word matching and ciphers.
-    </>
-  ),
+  title: () => m.core_tour_puzzle_tools_title(),
+  body: () => <Msg message={m.core_tour_puzzle_tools_body} />,
   skip: noPuzzle,
   optional: true,
 };
@@ -180,13 +188,8 @@ const puzzleInfo: TourStep = {
   id: "puzzle-info",
   page: "puzzle",
   target: () => "[data-tour=puzzle-info]",
-  title: "Answer and status",
-  body: () => (
-    <>
-      Type the confirmed answer here. This marks the puzzle <B>Solved</B> and tells the team. Until
-      then, set the <B>status</B>.
-    </>
-  ),
+  title: () => m.core_tour_puzzle_info_title(),
+  body: () => <Msg message={m.core_tour_puzzle_info_body} />,
   skip: ctx => noPuzzle(ctx) || ctx.isPhone,
 };
 
@@ -194,12 +197,8 @@ const iHelped: TourStep = {
   id: "i-helped",
   page: "puzzle",
   target: () => "[data-tour=i-helped]",
-  title: "Take credit",
-  body: () => (
-    <>
-      If you worked on this puzzle, press <B>I helped</B>. It counts in your stats and awards.
-    </>
-  ),
+  title: () => m.core_tour_i_helped_title(),
+  body: () => <Msg message={m.core_tour_i_helped_body} />,
   skip: ctx => noPuzzle(ctx) || ctx.isPhone,
   optional: true,
 };
@@ -208,13 +207,8 @@ const guesses: TourStep = {
   id: "guesses",
   page: "puzzle",
   target: () => "section[aria-label=Guesses]",
-  title: "The guess queue",
-  body: () => (
-    <>
-      To try an answer, add it in <B>Guesses</B>. The person who calls in answers sees each guess
-      and records the result.
-    </>
-  ),
+  title: () => m.core_tour_guesses_title(),
+  body: () => <Msg message={m.core_tour_guesses_body} />,
   skip: ctx => noPuzzle(ctx) || ctx.isPhone,
   optional: true,
 };
@@ -223,10 +217,8 @@ const puzzleVoice: TourStep = {
   id: "puzzle-voice",
   page: "puzzle",
   target: () => "[data-tour=voice-strip]",
-  title: "Talk it through",
-  body: () => (
-    <>This is the call for this puzzle. You stay in the call when you go to other pages.</>
-  ),
+  title: () => m.core_tour_puzzle_voice_title(),
+  body: () => <>{m.core_tour_puzzle_voice_body()}</>,
   skip: ctx => noPuzzle(ctx) || ctx.isPhone,
   optional: true,
 };
@@ -235,10 +227,8 @@ const timer: TourStep = {
   id: "timer",
   page: "puzzle",
   target: () => "[data-tour=timer]",
-  title: "Your time on it",
-  body: () => (
-    <>This counts your time on the puzzle while its tab is open. It goes into your stats.</>
-  ),
+  title: () => m.core_tour_timer_title(),
+  body: () => <>{m.core_tour_timer_body()}</>,
   skip: noPuzzle,
 };
 
@@ -246,7 +236,7 @@ const wrapUp = (kind: TourKind): TourStep => ({
   id: "done",
   page: "any",
   target: ctx => (ctx.isPhone ? undefined : "[data-tour=sections]"),
-  title: "You are ready",
+  title: () => m.core_tour_done_title(),
   body: ctx => {
     // The examples "Do it for me" made that are still on the board.
     const {roundId, metaId, puzzleIds = []} = ctx.state.examples ?? {};
@@ -257,16 +247,13 @@ const wrapUp = (kind: TourKind): TourStep => ({
     ].map(item => item.name);
     return (
       <>
-        Use these tabs to open <B>Stats</B>, the <B>Activity log</B>, <B>Settings</B> and{" "}
-        <B>Help</B>.
-        {kind === "captain" ? (
-          <> In Settings, copy the invitation link and connect Drive or Discord.</>
-        ) : null}{" "}
-        You can start this tour again from Help.
+        <Msg message={m.core_tour_done_tabs} />
+        {kind === "captain" ? <> {m.core_tour_done_captain()}</> : null}{" "}
+        {m.core_tour_done_restart()}
         {examples.length > 0 ? (
-          <> Delete or rename the examples ({examples.join(", ")}) from their row menus.</>
+          <> {m.core_tour_done_examples({examples: examples.join(", ")})}</>
         ) : null}{" "}
-        Happy hunting!
+        {m.core_tour_done_happy()}
       </>
     );
   },
@@ -278,29 +265,20 @@ const CAPTAIN: TourStep[] = [
   {
     id: "welcome",
     page: "any",
-    title: "Welcome to your workspace",
-    body: () => (
-      <>
-        This 3-minute tour shows how to add a round, a meta and a puzzle. You can do each step, or
-        let the tour do it.
-      </>
-    ),
+    title: () => m.core_tour_captain_welcome_title(),
+    body: () => <>{m.core_tour_captain_welcome_body()}</>,
   },
   {
     id: "add-round",
     page: "board",
     target: ctx =>
       ctx.workspace.rounds.length === 0 ? "[data-tour=add-first-round]" : "[data-tour=add-round]",
-    title: "Add a round",
+    title: () => m.core_tour_add_round_title(),
     body: ctx =>
       ctx.workspace.rounds.length === 0 ? (
-        <>
-          Click <B>Add a round</B> and type the name of the round.
-        </>
+        <Msg message={m.core_tour_add_round_first} />
       ) : (
-        <>
-          Click the <B>+</B> at the right end of the header row.
-        </>
+        <Msg message={m.core_tour_add_round_plus} />
       ),
     task: {isDone: ctx => ctx.workspace.rounds.length > 0, doItForMe: "round"},
   },
@@ -308,26 +286,16 @@ const CAPTAIN: TourStep[] = [
     id: "add-meta",
     page: "board",
     target: ctx => ctx.roundId && `[data-tour=round-menu][data-tour-id="${ctx.roundId}"]`,
-    title: "Add a meta",
-    body: () => (
-      <>
-        The answers of a round go into its <B>meta</B>. Click <B>⋯</B> on this round, then{" "}
-        <B>Add a meta</B>.
-      </>
-    ),
+    title: () => m.core_tour_add_meta_title(),
+    body: () => <Msg message={m.core_tour_add_meta_body} />,
     task: {isDone: ctx => allPuzzles(ctx.workspace).some(p => p.isMetaPuzzle), doItForMe: "meta"},
   },
   {
     id: "add-feeder",
     page: "board",
     target: ctx => ctx.metaId && `[data-tour=meta-menu][data-tour-id="${ctx.metaId}"]`,
-    title: "Add a puzzle",
-    body: () => (
-      <>
-        Click <B>⋯</B> on the meta, then <B>Add a feeder</B>. Paste the link to the puzzle from the
-        hunt site.
-      </>
-    ),
+    title: () => m.core_tour_add_feeder_title(),
+    body: () => <Msg message={m.core_tour_add_feeder_body} />,
     task: {
       isDone: ctx => allPuzzles(ctx.workspace).some(p => !p.isMetaPuzzle && p.parentPuzzleId),
       doItForMe: "feeders",
@@ -338,13 +306,8 @@ const CAPTAIN: TourStep[] = [
     page: "board",
     target: ctx => ctx.puzzleId && `[data-tour=puzzle-link][data-tour-id="${ctx.puzzleId}"]`,
     expandTo: "[role=row]",
-    title: "Each puzzle is a row",
-    body: ctx => (
-      <>
-        Change the answer, <B>status</B>
-        {ctx.isPhone ? "" : ", importance and tags"} here. To change the order, use <B>Arrange</B>.
-      </>
-    ),
+    title: () => m.core_tour_row_title(),
+    body: ctx => <Msg message={ctx.isPhone ? m.core_tour_row_body_phone : m.core_tour_row_body} />,
     skip: noPuzzle,
   },
   toolbar,
@@ -353,12 +316,11 @@ const CAPTAIN: TourStep[] = [
     id: "sidebar",
     page: "board",
     target: ctx => (ctx.isPhone ? "[data-tour=sidebar-button]" : "[data-tour=sidebar]"),
-    title: "Notes, progress and announcements",
+    title: () => m.core_tour_sidebar_title(),
     body: ctx => (
       <>
-        The <B>notes</B> are for the whole team. The squares show the status of each puzzle. The{" "}
-        <B>megaphone</B> sends an announcement to everyone.
-        {ctx.isPhone ? " Tap this button to open them." : ""}
+        <Msg message={m.core_tour_sidebar_body} />
+        {ctx.isPhone ? ` ${m.core_tour_tap_to_open_them()}` : ""}
       </>
     ),
   },
@@ -367,13 +329,8 @@ const CAPTAIN: TourStep[] = [
     id: "sections",
     page: "any",
     target: () => "[data-tour=sections]",
-    title: "The rest of the workspace",
-    body: () => (
-      <>
-        Use these tabs to open the board, <B>Stats</B>, the <B>Activity log</B>, <B>Settings</B> and{" "}
-        <B>Help</B>. The last tab is the last puzzle you opened.
-      </>
-    ),
+    title: () => m.core_tour_sections_title(),
+    body: () => <Msg message={m.core_tour_sections_body} />,
     skip: onPhone,
   },
   headerTools,
@@ -390,22 +347,16 @@ const CAPTAIN: TourStep[] = [
     page: "board",
     target: ctx => ctx.metaId && `[data-tour=puzzle-link][data-tour-id="${ctx.metaId}"]`,
     expandTo: "[role=row]",
-    title: "How metas work",
-    body: () => (
-      <>The feeders of a meta are under it. Their answers show on the page of the meta.</>
-    ),
+    title: () => m.core_tour_meta_row_title(),
+    body: () => <>{m.core_tour_meta_row_body()}</>,
     skip: ctx => ctx.metaId === null,
   },
   {
     id: "feeder-answers",
     page: "meta",
     target: () => "section[aria-label='Feeder answers']",
-    title: "Feeder answers",
-    body: () => (
-      <>
-        This shows the answer of each feeder. <B>Copy table</B> copies them to paste into the sheet.
-      </>
-    ),
+    title: () => m.core_tour_feeder_answers_title(),
+    body: () => <Msg message={m.core_tour_feeder_answers_body} />,
     skip: ctx => ctx.metaId === null,
     optional: true,
   },
@@ -418,21 +369,16 @@ const SOLVER: TourStep[] = [
   {
     id: "welcome",
     page: "any",
-    title: "Welcome to the team's workspace",
-    body: () => <>This 2-minute tour shows the board, a puzzle page, calls and the guess queue.</>,
+    title: () => m.core_tour_solver_welcome_title(),
+    body: () => <>{m.core_tour_solver_welcome_body()}</>,
   },
   {
     id: "board",
     page: "board",
     target: ctx =>
       ctx.workspace.rounds.length > 0 ? "[data-tour=board]" : "[data-tour=add-first-round]",
-    title: "The board",
-    body: () => (
-      <>
-        The board shows each round and puzzle with its answer and <B>status</B>. You can edit them
-        here.
-      </>
-    ),
+    title: () => m.core_tour_board_title(),
+    body: () => <Msg message={m.core_tour_board_body} />,
   },
   toolbar,
   workingOn,

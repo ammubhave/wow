@@ -1,4 +1,5 @@
 import {Modal} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {ORPCError} from "@orpc/client";
 import {useMutation} from "@tanstack/react-query";
 import {Link} from "@tanstack/react-router";
@@ -10,6 +11,7 @@ import {useWorkspace} from "@/hooks/use-workspace";
 import {newest} from "@/lib/board-order";
 import {errorMessage} from "@/lib/errors";
 import {newId, workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
@@ -26,19 +28,26 @@ function PuzzleAddedDescription({
 }) {
   return (
     <>
-      Go to
-      <Link
-        to="/$workspaceSlug/puzzles/$puzzleId"
-        params={{workspaceSlug, puzzleId}}
-        className="ml-1 hover:underline">
-        {puzzleName}
-      </Link>
+      <ParaglideMessage
+        message={m.ca_add_puzzle_go_to}
+        inputs={{puzzleName}}
+        markup={{
+          link: ({children}) => (
+            <Link
+              to="/$workspaceSlug/puzzles/$puzzleId"
+              params={{workspaceSlug, puzzleId}}
+              className="hover:underline">
+              {children}
+            </Link>
+          ),
+        }}
+      />
     </>
   );
 }
 
 function showPuzzleAddedToast(workspaceSlug: string, puzzle: {id: string; name: string}) {
-  toast.success("Puzzle added", {
+  toast.success(m.ca_add_puzzle_added_toast(), {
     description: (
       <PuzzleAddedDescription
         workspaceSlug={workspaceSlug}
@@ -50,12 +59,12 @@ function showPuzzleAddedToast(workspaceSlug: string, puzzle: {id: string; name: 
 }
 
 function showAlreadyAddedToast(workspaceSlug: string, puzzle: {id: string; name: string | null}) {
-  toast.info("Already on the board", {
+  toast.info(m.ca_add_puzzle_already_added_toast(), {
     description: (
       <PuzzleAddedDescription
         workspaceSlug={workspaceSlug}
         puzzleId={puzzle.id}
-        puzzleName={puzzle.name ?? "the puzzle"}
+        puzzleName={puzzle.name ?? m.ca_add_puzzle_fallback_name()}
       />
     ),
   });
@@ -94,15 +103,21 @@ function AlreadyOnBoard({
   if (!match) return null;
   return (
     <output className="bg-warning-soft text-warning-soft-foreground block px-3 py-2 text-sm">
-      {byLink ? "This puzzle is already on the board: " : "There is already a puzzle called "}
-      <Link
-        to="/$workspaceSlug/puzzles/$puzzleId"
-        params={{workspaceSlug, puzzleId: match.puzzle.id}}
-        onClick={onOpen}
-        className="font-medium underline">
-        {match.puzzle.name}
-      </Link>{" "}
-      in {match.round.name}.{byLink ? "" : " Make sure it is not the same puzzle."}
+      <ParaglideMessage
+        message={byLink ? m.ca_add_puzzle_already_by_link : m.ca_add_puzzle_already_by_name}
+        inputs={{name: match.puzzle.name, round: match.round.name}}
+        markup={{
+          link: ({children}) => (
+            <Link
+              to="/$workspaceSlug/puzzles/$puzzleId"
+              params={{workspaceSlug, puzzleId: match.puzzle.id}}
+              onClick={onOpen}
+              className="font-medium underline">
+              {children}
+            </Link>
+          ),
+        }}
+      />
     </output>
   );
 }
@@ -139,7 +154,9 @@ export function AddNewPuzzleDialog({
         showAlreadyAddedToast(workspaceSlug, {id: duplicate.puzzleId, name: duplicate.name});
         return;
       }
-      toast.error("Could not add the puzzle", {description: errorMessage(error, "Try again.")});
+      toast.error(m.ca_add_puzzle_error(), {
+        description: errorMessage(error, m.ca_common_try_again()),
+      });
     },
   });
   const form = useAppForm({
@@ -170,22 +187,22 @@ export function AddNewPuzzleDialog({
     <ControlledModal isOpen={open} onOpenChange={setOpen} trigger={children}>
       <Modal.Container>
         <Modal.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Add a puzzle</Modal.Heading>
+            <Modal.Heading>{m.ca_add_puzzle_title()}</Modal.Heading>
           </Modal.Header>
           <form.AppForm>
             <Modal.Body>
               <form.Form>
                 <form.AppField
                   name="name"
-                  validators={{onSubmit: z.string().trim().min(1, "Give the puzzle a name.")}}
+                  validators={{onSubmit: z.string().trim().min(1, m.ca_add_puzzle_name_required())}}
                   children={field => (
                     <field.TextField
                       variant="secondary"
-                      label="Name"
+                      label={m.ca_common_name()}
                       autoFocus
                       autoComplete="off"
                     />
@@ -194,7 +211,7 @@ export function AddNewPuzzleDialog({
                 <form.AppField
                   name="placement"
                   children={field => (
-                    <field.SelectField variant="secondary" label="Goes in">
+                    <field.SelectField variant="secondary" label={m.ca_add_puzzle_goes_in()}>
                       <PlacementOptions rounds={workspace.rounds} />
                     </field.SelectField>
                   )}
@@ -204,25 +221,21 @@ export function AddNewPuzzleDialog({
                   children={field => (
                     <field.ComboboxMultipleField
                       variant="secondary"
-                      label="Tags"
+                      label={m.ca_common_tags()}
                       items={workspace.tags ?? []}
                     />
                   )}
                 />
                 <form.AppField
                   name="link"
-                  validators={{
-                    onSubmit: z
-                      .url("Enter a web address, like https://hunt.example/puzzles/name")
-                      .or(z.literal("")),
-                  }}
+                  validators={{onSubmit: z.url(m.ca_common_url_error()).or(z.literal(""))}}
                   children={field => (
                     <field.TextField
                       variant="secondary"
-                      label="Link"
+                      label={m.ca_common_link()}
                       type="url"
                       autoComplete="off"
-                      description="The puzzle page on the hunt site."
+                      description={m.ca_add_puzzle_link_description()}
                     />
                   )}
                 />
@@ -238,14 +251,12 @@ export function AddNewPuzzleDialog({
                 </form.Subscribe>
                 {/* Without Drive, every puzzle gets the built-in sheet and whiteboard. */}
                 {!workspace.googleConnected && (
-                  <p className="text-muted text-sm">
-                    Each puzzle gets a sheet and a whiteboard that the team shares.
-                  </p>
+                  <p className="text-muted text-sm">{m.ca_add_puzzle_builtin_note()}</p>
                 )}
               </form.Form>
             </Modal.Body>
             <Modal.Footer>
-              <form.SubmitButton>Add puzzle</form.SubmitButton>
+              <form.SubmitButton>{m.ca_add_puzzle_submit()}</form.SubmitButton>
             </Modal.Footer>
           </form.AppForm>
         </Modal.Dialog>

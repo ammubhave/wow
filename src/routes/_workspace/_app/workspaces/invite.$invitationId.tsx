@@ -1,4 +1,5 @@
 import {Button, Card} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useMutation, useQueryClient, useSuspenseQuery} from "@tanstack/react-query";
 import {createFileRoute, Link, useRouter} from "@tanstack/react-router";
 import {MailIcon} from "lucide-react";
@@ -12,6 +13,7 @@ import {errorMessage} from "@/lib/errors";
 import {orpc} from "@/lib/orpc";
 import {workspaceMembershipChanged} from "@/lib/workspace-membership";
 import {accentHex} from "@/lib/workspace-theme";
+import {m} from "@/paraglide/messages";
 
 /**
  * Where an emailed invitation's link goes (see `workspaces.invitations`). Signed-out visitors are
@@ -24,18 +26,15 @@ export const Route = createFileRoute("/_workspace/_app/workspaces/invite/$invita
     ),
   pendingComponent: CardFormSkeleton,
   errorComponent: () => (
-    <InviteFrame title="Invitation not found">
-      <p className="text-muted text-sm">
-        This invitation link is not valid. Make sure that you copied all of it, or ask for a new
-        one.
-      </p>
+    <InviteFrame title={m.pub_invite_not_found_title()}>
+      <p className="text-muted text-sm">{m.pub_invite_not_found_text()}</p>
       <Link to="/workspaces" className="text-accent text-sm underline-offset-4 hover:underline">
-        Go to My workspaces
+        {m.pub_invite_go_to_workspaces()}
       </Link>
     </InviteFrame>
   ),
   component: RouteComponent,
-  head: () => ({meta: [{title: "Invitation | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_invite_head_title()}]}),
 });
 
 function InviteFrame({title, children}: {title: string; children: React.ReactNode}) {
@@ -67,11 +66,14 @@ function RouteComponent() {
     orpc.workspaces.invitations.accept.mutationOptions({
       onSuccess: ({slug}) => {
         workspaceMembershipChanged(queryClient, slug);
-        toast.success(`Welcome to ${invite.teamName ?? "the team"}.`);
+        toast.success(
+          invite.teamName
+            ? m.pub_invite_welcome({team: invite.teamName})
+            : m.pub_invite_welcome_generic()
+        );
         void router.navigate({to: "/$workspaceSlug", params: {workspaceSlug: slug}});
       },
-      onError: error =>
-        toast.error(errorMessage(error, "Could not accept the invitation. Try again.")),
+      onError: error => toast.error(errorMessage(error, m.pub_invite_accept_failed())),
     })
   );
   const team = (
@@ -86,13 +88,13 @@ function RouteComponent() {
       onPress={() =>
         void router.navigate({to: "/$workspaceSlug", params: {workspaceSlug: invite.slug}})
       }>
-      Go to the workspace
+      {m.pub_invite_go_to_workspace()}
     </Button>
   );
 
   if (invite.isMember) {
     return (
-      <InviteFrame title="You are already on the team">
+      <InviteFrame title={m.pub_invite_already_member()}>
         {team}
         {goToWorkspace}
       </InviteFrame>
@@ -103,26 +105,32 @@ function RouteComponent() {
       <InviteFrame
         title={
           invite.status === "expired"
-            ? "This invitation has expired"
+            ? m.pub_invite_expired()
             : invite.status === "accepted"
-              ? "This invitation was already used"
-              : "This invitation was cancelled"
+              ? m.pub_invite_used()
+              : m.pub_invite_cancelled()
         }>
         {team}
         <p className="text-muted text-sm">
-          Ask {invite.inviterName} or another owner for a new invitation or the workspace password.
+          {m.pub_invite_ask_for_new({inviter: invite.inviterName})}
         </p>
       </InviteFrame>
     );
   }
   if (!invite.forYou) {
     return (
-      <InviteFrame title="This invitation is for someone else">
+      <InviteFrame title={m.pub_invite_someone_else()}>
         {team}
         <p className="text-muted text-sm">
-          {invite.inviterName} invited <strong>{invite.email}</strong>. You are signed in as{" "}
-          <strong>{invite.signedInAs}</strong>. Sign in with the invited address, or ask{" "}
-          {invite.inviterName} to invite this one.
+          <ParaglideMessage
+            message={m.pub_invite_someone_else_text}
+            inputs={{
+              inviter: invite.inviterName,
+              email: invite.email,
+              signedInAs: invite.signedInAs,
+            }}
+            markup={{strong: ({children}) => <strong>{children}</strong>}}
+          />
         </p>
         <Button
           variant="secondary"
@@ -140,18 +148,18 @@ function RouteComponent() {
               // signs in next.
               .then(() => queryClient.clear())
           }>
-          Sign out and switch account
+          {m.pub_invite_switch_account()}
         </Button>
       </InviteFrame>
     );
   }
   return (
-    <InviteFrame title="You are invited">
-      <p className="text-muted text-sm">{invite.inviterName} invited you to the team workspace.</p>
+    <InviteFrame title={m.pub_invite_title()}>
+      <p className="text-muted text-sm">{m.pub_invite_text({inviter: invite.inviterName})}</p>
       {team}
       <Button fullWidth isPending={accept.isPending} onPress={() => accept.mutate({invitationId})}>
         <MailIcon />
-        Join the team
+        {m.pub_invite_join()}
       </Button>
     </InviteFrame>
   );

@@ -2,6 +2,7 @@ import {ListBox} from "@heroui/react";
 
 import type {useWorkspace} from "@/hooks/use-workspace";
 import {isWithin} from "@/lib/board-order";
+import {m} from "@/paraglide/messages";
 
 type Rounds = ReturnType<typeof useWorkspace>["rounds"];
 
@@ -19,18 +20,21 @@ export function PlacementOptions({rounds, excludeId}: {rounds: Rounds; excludeId
   return rounds.map(round => (
     <ListBox.Section key={round.id}>
       {/* Each option names its round too, so the closed Select says where it goes. */}
-      <ListBox.Item id={round.id} textValue={`${round.name}, no meta`}>
+      <ListBox.Item id={round.id} textValue={m.cn_placement_no_meta_text({round: round.name})}>
         <span className="truncate">
-          {round.name} <span className="text-muted">· no meta</span>
+          {round.name} <span className="text-muted">{m.cn_placement_no_meta()}</span>
         </span>
         <ListBox.ItemIndicator />
       </ListBox.Item>
       {round.metaPuzzles
         .filter(meta => allowed(meta.id))
         .map(meta => (
-          <ListBox.Item key={meta.id} id={meta.id} textValue={`${round.name}, feeds ${meta.name}`}>
+          <ListBox.Item
+            key={meta.id}
+            id={meta.id}
+            textValue={m.cn_placement_feeds_text({round: round.name, meta: meta.name})}>
             <span className="truncate">
-              {round.name} <span className="text-muted">· feeds</span> {meta.name}
+              {round.name} <span className="text-muted">{m.cn_placement_feeds()}</span> {meta.name}
             </span>
             <ListBox.ItemIndicator />
           </ListBox.Item>

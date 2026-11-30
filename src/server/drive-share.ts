@@ -1,5 +1,7 @@
 import {z} from "zod";
 
+import {m} from "@/paraglide/messages";
+
 /** A Google API error body. */
 const googleErrorSchema = z.object({
   error: z
@@ -84,13 +86,13 @@ export async function shareDriveFolder(
       blocked: true,
       blockingFileId,
       detail: blockingFileId
-        ? "A file added outside WOW stops WOW from sharing the folder. Move that file out of the folder. Then share again from Settings → Administration."
-        : "A file added outside WOW stops WOW from sharing the folder. Move the files that WOW did not make out of the folder. Then share again from Settings → Administration.",
+        ? m.core_server_drive_blocked_by_file()
+        : m.core_server_drive_blocked_by_files(),
     };
   }
   return {
     ok: false,
-    detail: `Google Drive refused (${resp.status}): ${error.message}`,
+    detail: m.core_server_drive_refused({status: resp.status, message: error.message}),
     retryable: isRetryable(resp.status),
   };
 }
@@ -99,8 +101,7 @@ export async function shareDriveFolder(
 const isRetryable = (status: number) => status === 429 || status >= 500;
 
 /** Said when WOW has no working Google connection to share with. */
-export const DRIVE_DISCONNECTED_DETAIL =
-  "The connection to Google Drive expired. Reconnect Drive in Settings → Administration, then share again.";
+export const driveDisconnectedDetail = () => m.core_server_drive_disconnected();
 
 const permissionsSchema = z.object({
   permissions: z
@@ -135,7 +136,7 @@ export async function unshareDriveFolder(
       const error = await readError(resp);
       return {
         ok: false,
-        detail: `Google Drive refused (${resp.status}): ${error.message}`,
+        detail: m.core_server_drive_refused({status: resp.status, message: error.message}),
         retryable: isRetryable(resp.status),
       };
     }
@@ -154,7 +155,7 @@ export async function unshareDriveFolder(
         const error = await readError(deleted);
         return {
           ok: false,
-          detail: `Google Drive refused (${deleted.status}): ${error.message}`,
+          detail: m.core_server_drive_refused({status: deleted.status, message: error.message}),
           retryable: isRetryable(deleted.status),
         };
       }

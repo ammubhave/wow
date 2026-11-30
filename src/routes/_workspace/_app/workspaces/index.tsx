@@ -8,6 +8,7 @@ import {
   ProgressBar,
   Separator,
 } from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {createFileRoute, Link, useRouter} from "@tanstack/react-router";
 import {
@@ -31,6 +32,7 @@ import {WorkspaceListSkeleton, WorkspacesSkeleton} from "@/components/page-skele
 import {errorMessage} from "@/lib/errors";
 import {orpc} from "@/lib/orpc";
 import {workspaceMembershipChanged} from "@/lib/workspace-membership";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/_app/workspaces/")({
   // Your workspaces are fetched before the page shows (and on link hover), so it opens whole; a
@@ -41,7 +43,7 @@ export const Route = createFileRoute("/_workspace/_app/workspaces/")({
   },
   pendingComponent: WorkspacesSkeleton,
   component: RouteComponent,
-  head: () => ({meta: [{title: "My workspaces | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_workspaces_head_title()}]}),
 });
 
 type WorkspaceSummary = Awaited<ReturnType<typeof orpc.me.workspaces.call>>[number];
@@ -66,7 +68,7 @@ function HuntStateChip({workspace, now}: {workspace: WorkspaceSummary; now: numb
     return (
       <Chip size="sm" color="success" variant="soft">
         <span className="bg-success size-1.5 rounded-full" aria-hidden="true" />
-        <Chip.Label>Live</Chip.Label>
+        <Chip.Label>{m.pub_workspaces_live()}</Chip.Label>
       </Chip>
     );
   }
@@ -74,10 +76,11 @@ function HuntStateChip({workspace, now}: {workspace: WorkspaceSummary; now: numb
     return (
       <Chip size="sm" variant="soft">
         <Chip.Label>
-          Starts{" "}
-          {new Date(workspace.huntStartsAt).toLocaleDateString(undefined, {
-            month: "short",
-            day: "numeric",
+          {m.pub_workspaces_starts({
+            date: new Date(workspace.huntStartsAt).toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            }),
           })}
         </Chip.Label>
       </Chip>
@@ -86,7 +89,7 @@ function HuntStateChip({workspace, now}: {workspace: WorkspaceSummary; now: numb
   if (state === "over") {
     return (
       <Chip size="sm" variant="soft">
-        <Chip.Label>Hunt over</Chip.Label>
+        <Chip.Label>{m.pub_workspaces_hunt_over()}</Chip.Label>
       </Chip>
     );
   }
@@ -108,11 +111,11 @@ function HuntWhenWhere({workspace}: {workspace: WorkspaceSummary}) {
     start !== null && end !== null
       ? shortDate(start) === shortDate(end)
         ? shortDate(start)
-        : `${shortDate(start)} – ${shortDate(end)}`
+        : m.pub_workspaces_date_range({start: shortDate(start), end: shortDate(end)})
       : start !== null
-        ? `From ${shortDate(start)}`
+        ? m.pub_workspaces_date_from({date: shortDate(start)})
         : end !== null
-          ? `Until ${shortDate(end)}`
+          ? m.pub_workspaces_date_until({date: shortDate(end)})
           : null;
   if (!dates && !location) return null;
   const isOnline = location !== null && /\bonline\b/i.test(location);
@@ -147,14 +150,14 @@ function WorkspaceCard({workspace, now}: {workspace: WorkspaceSummary; now: numb
           <ItemCard.Title className="truncate">{workspace.teamName}</ItemCard.Title>
           {workspace.archived ? (
             <Chip size="sm" variant="soft">
-              <Chip.Label>Archived</Chip.Label>
+              <Chip.Label>{m.pub_workspaces_archived()}</Chip.Label>
             </Chip>
           ) : (
             <HuntStateChip workspace={workspace} now={now} />
           )}
           {workspace.role === "owner" && (
             <Chip size="sm" variant="tertiary">
-              <Chip.Label>Owner</Chip.Label>
+              <Chip.Label>{m.pub_workspaces_owner()}</Chip.Label>
             </Chip>
           )}
         </div>
@@ -163,7 +166,10 @@ function WorkspaceCard({workspace, now}: {workspace: WorkspaceSummary; now: numb
         <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           {workspace.puzzles > 0 ? (
             <ProgressBar
-              aria-label={`${workspace.solved} of ${workspace.puzzles} puzzles solved`}
+              aria-label={m.pub_workspaces_progress_label({
+                solved: workspace.solved,
+                total: workspace.puzzles,
+              })}
               value={workspace.solved}
               maxValue={workspace.puzzles}
               size="sm"
@@ -173,15 +179,15 @@ function WorkspaceCard({workspace, now}: {workspace: WorkspaceSummary; now: numb
                 <ProgressBar.Fill />
               </ProgressBar.Track>
               <span className="tabular-nums">
-                {workspace.solved}/{workspace.puzzles} solved
+                {m.pub_workspaces_progress({solved: workspace.solved, total: workspace.puzzles})}
               </span>
             </ProgressBar>
           ) : (
-            <span>No puzzles yet</span>
+            <span>{m.pub_workspaces_no_puzzles()}</span>
           )}
           <span className="flex items-center gap-1">
             <UsersIcon className="size-3.5" aria-hidden="true" />
-            {workspace.members} {workspace.members === 1 ? "member" : "members"}
+            {m.pub_workspaces_member_count({count: workspace.members})}
           </span>
         </div>
       </ItemCard.Content>
@@ -209,9 +215,9 @@ function RouteComponent() {
     defaultValues: {workspaceSlug: "", password: ""},
     onSubmit: ({value}) => {
       toast.promise(joinWorkspaceMutation.mutateAsync(value), {
-        loading: "Joining workspace…",
-        success: "You joined the workspace.",
-        error: (error: unknown) => errorMessage(error, "Could not join. Try again."),
+        loading: m.pub_join_loading(),
+        success: m.pub_join_success(),
+        error: (error: unknown) => errorMessage(error, m.pub_join_failed()),
       });
     },
   });
@@ -234,7 +240,7 @@ function RouteComponent() {
 
   return (
     <Page
-      title="My workspaces"
+      title={m.pub_nav_my_workspaces()}
       actions={
         <>
           {/* Beside the list on wide screens; below it otherwise, so this jumps to it, once the
@@ -251,14 +257,14 @@ function RouteComponent() {
                 input?.focus({preventScroll: true});
               }}>
               <LogInIcon />
-              Join workspace
+              {m.pub_workspaces_join()}
             </Button>
           )}
           <Link
             className={buttonVariants({variant: "primary", size: "sm"})}
             to="/workspaces/create">
             <PlusIcon />
-            Create workspace
+            {m.pub_create_title()}
           </Link>
         </>
       }>
@@ -269,15 +275,17 @@ function RouteComponent() {
           <EmptyState className="border-separator flex flex-col items-center gap-3 border border-dashed px-6 py-12 text-center">
             <UsersIcon className="text-muted size-8" aria-hidden="true" />
             <div className="flex flex-col gap-1">
-              <p className="text-foreground font-semibold">No workspaces yet</p>
+              <p className="text-foreground font-semibold">{m.pub_workspaces_empty_title()}</p>
               <p className="text-muted max-w-sm text-sm">
-                Create a workspace for your team. To join a team, open your invitation, or use{" "}
-                <strong>Join a workspace</strong>.
+                <ParaglideMessage
+                  message={m.pub_workspaces_empty_text}
+                  markup={{strong: ({children}) => <strong>{children}</strong>}}
+                />
               </p>
             </div>
             <Link className={buttonVariants({variant: "primary"})} to="/workspaces/create">
               <PlusIcon />
-              Create a workspace
+              {m.pub_footer_create_workspace()}
             </Link>
           </EmptyState>
         ) : (
@@ -294,7 +302,9 @@ function RouteComponent() {
             )}
             {archivedCount > 0 && (
               <Button size="sm" variant="ghost" onPress={() => setShowArchived(show => !show)}>
-                {showArchived ? "Hide archived" : `View all (${workspaces.length})`}
+                {showArchived
+                  ? m.pub_workspaces_hide_archived()
+                  : m.pub_workspaces_view_all({count: workspaces.length})}
               </Button>
             )}
           </div>
@@ -303,7 +313,7 @@ function RouteComponent() {
           <Card.Header>
             <Card.Title className="flex items-center gap-2">
               <LogInIcon className="text-muted size-4" aria-hidden="true" />
-              Join a workspace
+              {m.pub_workspaces_join_card_title()}
             </Card.Title>
           </Card.Header>
           <Card.Content>
@@ -311,12 +321,14 @@ function RouteComponent() {
               <form.Form>
                 <form.AppField
                   name="workspaceSlug"
-                  validators={{onSubmit: z.string().trim().min(1, "Enter the workspace ID.")}}
+                  validators={{
+                    onSubmit: z.string().trim().min(1, m.pub_workspaces_slug_required()),
+                  }}
                   children={field => (
                     <field.TextField
                       id={JOIN_INPUT_ID}
                       variant="secondary"
-                      label="Workspace ID"
+                      label={m.pub_create_slug_label()}
                       placeholder="myteam2027"
                       type="text"
                       autoComplete="off"
@@ -327,14 +339,14 @@ function RouteComponent() {
                 />
                 <form.AppField
                   name="password"
-                  validators={{onSubmit: z.string().min(1, "Enter the workspace password.")}}
+                  validators={{onSubmit: z.string().min(1, m.pub_workspaces_password_required())}}
                   children={field => (
-                    <field.PasswordField variant="secondary" label="Workspace password" />
+                    <field.PasswordField variant="secondary" label={m.pub_join_password_label()} />
                   )}
                 />
                 <form.SubmitButton fullWidth variant="secondary">
                   <ArrowRightIcon />
-                  Join workspace
+                  {m.pub_workspaces_join()}
                 </form.SubmitButton>
               </form.Form>
             </form.AppForm>

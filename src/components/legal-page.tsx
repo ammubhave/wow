@@ -6,6 +6,7 @@ import {cn} from "tailwind-variants";
 
 import {useHideSupportButton} from "@/lib/help-chat";
 import {PROSE_FLOW} from "@/lib/prose";
+import {m} from "@/paraglide/messages";
 
 type Section = {id: string; label: string};
 
@@ -54,17 +55,19 @@ export function LegalPage({
   return (
     <div className="mx-auto w-full max-w-3xl py-4 md:py-8">
       <header className="border-separator flex flex-col gap-3 border-b pb-8">
-        <span className="text-accent text-xs font-semibold tracking-wider uppercase">Legal</span>
+        <span className="text-accent text-xs font-semibold tracking-wider uppercase">
+          {m.pub_footer_legal()}
+        </span>
         <Typography type="h1">{title}</Typography>
         <Typography color="muted" type="body-sm">
-          Effective {effectiveDate} ·{" "}
-          {title === "Privacy Policy" ? (
+          {m.pub_legal_effective({date: effectiveDate})} ·{" "}
+          {title === m.pub_legal_privacy_policy() ? (
             <Link to="/tos" className="text-foreground underline underline-offset-4">
-              Terms of Service
+              {m.pub_legal_terms_of_service()}
             </Link>
           ) : (
             <Link to="/privacy-policy" className="text-foreground underline underline-offset-4">
-              Privacy Policy
+              {m.pub_legal_privacy_policy()}
             </Link>
           )}
         </Typography>
@@ -75,7 +78,7 @@ export function LegalPage({
       {sections.length > 0 && (
         <div className="fixed top-1/2 right-6 hidden -translate-y-1/2 lg:block">
           <FloatingToc>
-            <FloatingToc.Trigger aria-label="Table of contents">
+            <FloatingToc.Trigger aria-label={m.pub_legal_toc()}>
               {sections.map(section => (
                 <FloatingToc.Bar key={section.id} active={section.id === activeId} />
               ))}

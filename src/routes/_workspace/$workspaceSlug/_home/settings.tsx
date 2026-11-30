@@ -4,11 +4,12 @@ import {useMediaQuery} from "usehooks-ts";
 
 import {Page} from "@/components/page";
 import {SettingsSkeleton} from "@/components/page-skeletons";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/settings")({
   component: RouteComponent,
   pendingComponent: SettingsSkeleton,
-  head: () => ({meta: [{title: "Workspace settings | WOW"}]}),
+  head: () => ({meta: [{title: m.ws_settings_head_title()}]}),
 });
 
 function RouteComponent() {
@@ -19,30 +20,30 @@ function RouteComponent() {
   // tabs above the content on phones.
   const isWide = useMediaQuery("(min-width: 768px)");
   return (
-    <Page title="Workspace settings">
+    <Page title={m.ws_settings_title()}>
       <div className="grid items-start gap-6 md:grid-cols-[11rem_minmax(0,1fr)]">
         <Tabs
           orientation={isWide ? "vertical" : "horizontal"}
           align={isWide ? "start" : undefined}
           selectedKey={match.routeId}>
           <Tabs.ListContainer className="md:flex-1">
-            <Tabs.List aria-label="Workspace settings" className="md:w-full">
+            <Tabs.List aria-label={m.ws_settings_title()} className="md:w-full">
               <Tabs.Tab
                 id="/_workspace/$workspaceSlug/_home/settings/"
                 href={`/${workspaceSlug}/settings`}>
-                General
+                {m.ws_settings_tab_general()}
                 <Tabs.Indicator />
               </Tabs.Tab>
               <Tabs.Tab
                 id="/_workspace/$workspaceSlug/_home/settings/members"
                 href={`/${workspaceSlug}/settings/members`}>
-                Members
+                {m.ws_settings_tab_members()}
                 <Tabs.Indicator />
               </Tabs.Tab>
               <Tabs.Tab
                 id="/_workspace/$workspaceSlug/_home/settings/administration"
                 href={`/${workspaceSlug}/settings/administration`}>
-                Administration
+                {m.ws_settings_tab_administration()}
                 <Tabs.Indicator />
               </Tabs.Tab>
             </Tabs.List>

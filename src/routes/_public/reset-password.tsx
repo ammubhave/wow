@@ -9,11 +9,12 @@ import {useAppForm} from "@/components/form";
 import {AuthSkeleton} from "@/components/page-skeletons";
 import {authClient} from "@/lib/auth-client";
 import {authErrorMessage} from "@/lib/auth-helpers";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/reset-password")({
   component: RouteComponent,
   pendingComponent: () => <AuthSkeleton fields={1} buttons={0} />,
-  head: () => ({meta: [{title: "Reset password | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_reset_head_title()}]}),
   validateSearch: z.object({token: z.string()}),
 });
 
@@ -29,16 +30,11 @@ function RouteComponent() {
         {newPassword: value.password, token},
         {
           onSuccess: async () => {
-            toast.success("Password updated. Log in with your new password.");
+            toast.success(m.pub_reset_success());
             await router.navigate({to: "/login"});
           },
           onError: context => {
-            setError(
-              authErrorMessage(
-                context.error,
-                "Could not reset your password. Request a new reset link."
-              )
-            );
+            setError(authErrorMessage(context.error, m.pub_reset_failed()));
           },
         }
       );
@@ -48,19 +44,19 @@ function RouteComponent() {
     <AuthLayout>
       <Card>
         <Card.Header>
-          <Card.Title className="text-lg font-semibold">Set a new password</Card.Title>
+          <Card.Title className="text-lg font-semibold">{m.pub_reset_title()}</Card.Title>
         </Card.Header>
         <Card.Content>
           <form.AppForm>
             <form.Form onChange={() => setError(null)}>
               <form.AppField
                 name="password"
-                validators={{onSubmit: z.string().min(8, "Use at least 8 characters.")}}>
+                validators={{onSubmit: z.string().min(8, m.pub_auth_password_too_short())}}>
                 {field => (
                   <field.PasswordField
                     variant="secondary"
-                    label="New password"
-                    description="At least 8 characters."
+                    label={m.pub_reset_new_password_label()}
+                    description={m.pub_auth_password_description()}
                     autoComplete="new-password"
                     autoFocus
                   />
@@ -72,7 +68,7 @@ function RouteComponent() {
         </Card.Content>
         <Card.Footer className="mt-4">
           <form.AppForm>
-            <form.SubmitButton fullWidth>Update password</form.SubmitButton>
+            <form.SubmitButton fullWidth>{m.pub_reset_submit()}</form.SubmitButton>
           </form.AppForm>
         </Card.Footer>
       </Card>

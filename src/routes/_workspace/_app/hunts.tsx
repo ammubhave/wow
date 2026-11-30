@@ -1,4 +1,5 @@
 import {Button, buttonVariants, Card, Chip, EmptyState, SearchField, Tabs} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useQuery} from "@tanstack/react-query";
 import {createFileRoute, Link} from "@tanstack/react-router";
 import {
@@ -19,6 +20,7 @@ import {Page} from "@/components/page";
 import {HuntListingsSkeleton, HuntsSkeleton} from "@/components/page-skeletons";
 import {when, where} from "@/hooks/use-hunt-suggestions";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
 
 export const Route = createFileRoute("/_workspace/_app/hunts")({
@@ -28,7 +30,7 @@ export const Route = createFileRoute("/_workspace/_app/hunts")({
     queryClient.prefetchQuery(listingsQueryOptions(listRange(Date.now()))),
   pendingComponent: HuntsSkeleton,
   component: RouteComponent,
-  head: () => ({meta: [{title: "Puzzle hunts | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_hunts_head_title()}]}),
   // The view and filters live in the URL, so a link shows what you saw.
   validateSearch: z.object({
     view: z.enum(["list", "calendar"]).optional(),
@@ -99,26 +101,26 @@ function HuntActions({hunt}: {hunt: Hunt}) {
           to="/$workspaceSlug"
           params={{workspaceSlug: hunt.mySlug}}
           className={buttonVariants({size: "sm", variant: "secondary"})}>
-          Your workspace
+          {m.pub_hunts_your_workspace()}
           <ArrowRightIcon />
         </Link>
       ) : (
         <Link
           to="/workspaces/create"
           search={{hunt: hunt.id, event: hunt.name}}
-          aria-label={`Set up workspace: ${hunt.name}`}
+          aria-label={m.pub_hunts_set_up_workspace_label({name: hunt.name})}
           className={buttonVariants({size: "sm", variant: "secondary"})}>
           <SparklesIcon />
-          Set up workspace
+          {m.pub_hunts_set_up_workspace()}
         </Link>
       )}
       {hunt.url && (
-        <NativeTooltip label={`${hunt.name} website`}>
+        <NativeTooltip label={m.pub_hunts_website_label({name: hunt.name})}>
           <a
             href={hunt.url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`${hunt.name} website`}
+            aria-label={m.pub_hunts_website_label({name: hunt.name})}
             className={buttonVariants({size: "sm", variant: "ghost", isIconOnly: true})}>
             <ArrowUpRightIcon />
           </a>
@@ -157,7 +159,7 @@ function HuntRow({hunt, now, liveChip = true}: {hunt: Hunt; now: number; liveChi
           <span className="truncate font-semibold">{hunt.name}</span>
           {isLive && liveChip && (
             <Chip size="sm" color="success" variant="soft">
-              Live
+              {m.pub_workspaces_live()}
             </Chip>
           )}
         </div>
@@ -176,19 +178,19 @@ function HuntRow({hunt, now, liveChip = true}: {hunt: Hunt; now: number; liveChi
 const monthTitle = (d: Date, tz?: string) =>
   d.toLocaleDateString(undefined, {month: "long", year: "numeric", timeZone: tz});
 
-/** Running now first, then the months in order, then what just ended. */
-const groupOrder = (title: string) =>
-  title === "Happening now" ? 0 : title === "Just ended" ? 2 : 1;
-
 /** Upcoming hunts, a group per month (what's running now first). */
 function ListView({hunts, now}: {hunts: Hunt[]; now: number}) {
+  const happeningNow = m.pub_hunts_happening_now();
+  const justEnded = m.pub_hunts_just_ended();
+  /** Running now first, then the months in order, then what just ended. */
+  const groupOrder = (title: string) => (title === happeningNow ? 0 : title === justEnded ? 2 : 1);
   const groups: {title: string; hunts: Hunt[]}[] = [];
   for (const hunt of hunts) {
     const title =
       hunt.startsAt.getTime() <= now && now < hunt.endsAt.getTime()
-        ? "Happening now"
+        ? happeningNow
         : hunt.endsAt.getTime() <= now
-          ? "Just ended"
+          ? justEnded
           : monthTitle(hunt.startsAt, hunt.allDay ? "UTC" : undefined);
     const group = groups.find(g => g.title === title);
     if (group) group.hunts.push(hunt);
@@ -255,7 +257,7 @@ function CalendarView({month, hunts, now}: {month: Date; hunts: Hunt[] | undefin
     <div className="flex flex-col gap-4">
       {longRunning.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted">Also this month:</span>
+          <span className="text-muted">{m.pub_hunts_also_this_month()}</span>
           {longRunning.map(hunt => (
             <button
               key={hunt.id}
@@ -323,7 +325,7 @@ function CalendarView({month, hunts, now}: {month: Date; hunts: Hunt[] | undefin
                 ))}
                 {running.length > PER_DAY && (
                   <span className="text-muted px-1 text-[11px]">
-                    +{running.length - PER_DAY} more
+                    {m.pub_hunts_more({count: running.length - PER_DAY})}
                   </span>
                 )}
               </div>
@@ -334,13 +336,13 @@ function CalendarView({month, hunts, now}: {month: Date; hunts: Hunt[] | undefin
       <div className="text-muted flex flex-wrap items-center gap-4 text-xs">
         <span className="flex items-center gap-1.5">
           <span className="bg-accent/40 size-2.5 rounded-sm" aria-hidden="true" />
-          Online or hybrid
+          {m.pub_hunts_legend_online()}
         </span>
         <span className="flex items-center gap-1.5">
           <span className="bg-default size-2.5 rounded-sm" aria-hidden="true" />
-          In person only
+          {m.pub_hunts_legend_in_person()}
         </span>
-        {!hunts && <span>Loading…</span>}
+        {!hunts && <span>{m.pub_hunts_loading()}</span>}
       </div>
       {selected && (
         <Card className="p-0">
@@ -377,7 +379,7 @@ function RouteComponent() {
 
   return (
     <Page
-      title="Puzzle hunts"
+      title={m.pub_header_puzzle_hunts()}
       actions={
         <Tabs
           selectedKey={view}
@@ -387,13 +389,13 @@ function RouteComponent() {
             })
           }>
           <Tabs.ListContainer>
-            <Tabs.List aria-label="View">
+            <Tabs.List aria-label={m.pub_hunts_view_label()}>
               <Tabs.Tab id="list" className="h-8 px-3 text-sm">
-                List
+                {m.pub_hunts_view_list()}
                 <Tabs.Indicator />
               </Tabs.Tab>
               <Tabs.Tab id="calendar" className="h-8 px-3 text-sm">
-                Calendar
+                {m.pub_hunts_view_calendar()}
                 <Tabs.Indicator />
               </Tabs.Tab>
             </Tabs.List>
@@ -403,14 +405,14 @@ function RouteComponent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <SearchField
-            aria-label="Search hunts"
+            aria-label={m.pub_hunts_search()}
             value={query}
             onChange={setQuery}
             variant="secondary"
             className="w-full sm:w-64">
             <SearchField.Group>
               <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Search hunts" />
+              <SearchField.Input placeholder={m.pub_hunts_search()} />
               <SearchField.ClearButton />
             </SearchField.Group>
           </SearchField>
@@ -425,12 +427,12 @@ function RouteComponent() {
               })
             }>
             <Tabs.ListContainer>
-              <Tabs.List aria-label="Where">
+              <Tabs.List aria-label={m.pub_hunts_where_label()}>
                 {(
                   [
-                    ["all", "All"],
-                    ["online", "Online"],
-                    ["in-person", "In person"],
+                    ["all", m.pub_hunts_kind_all()],
+                    ["online", m.pub_hunts_kind_online()],
+                    ["in-person", m.pub_hunts_kind_in_person()],
                   ] as const
                 ).map(([id, label]) => (
                   <Tabs.Tab key={id} id={id} className="h-8 px-3 text-sm whitespace-nowrap">
@@ -447,16 +449,20 @@ function RouteComponent() {
             <IconButton
               size="sm"
               variant="ghost"
-              label="Previous month"
-              onPress={() => setMonth(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>
+              label={m.pub_hunts_previous_month()}
+              onPress={() =>
+                setMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))
+              }>
               <ChevronLeftIcon />
             </IconButton>
             <span className="min-w-36 text-center text-sm font-semibold">{monthTitle(month)}</span>
             <IconButton
               size="sm"
               variant="ghost"
-              label="Next month"
-              onPress={() => setMonth(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>
+              label={m.pub_hunts_next_month()}
+              onPress={() =>
+                setMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))
+              }>
               <ChevronRightIcon />
             </IconButton>
             <Button
@@ -466,7 +472,7 @@ function RouteComponent() {
                 const d = new Date();
                 setMonth(new Date(d.getFullYear(), d.getMonth(), 1));
               }}>
-              Today
+              {m.pub_hunts_today()}
             </Button>
           </div>
         )}
@@ -477,21 +483,26 @@ function RouteComponent() {
         <HuntListingsSkeleton />
       ) : hunts.length === 0 ? (
         <EmptyState className="border-separator border border-dashed py-12">
-          No hunts match. Change the search or the filter.
+          {m.pub_hunts_empty()}
         </EmptyState>
       ) : (
         <ListView hunts={hunts} now={now} />
       )}
       <p className="text-muted text-xs">
-        Listings from the{" "}
-        <a
-          href="https://puzzlehuntcalendar.com/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-foreground underline">
-          Puzzle Hunt Calendar
-        </a>
-        , updated every few hours. To list your hunt, send it to them.
+        <ParaglideMessage
+          message={m.pub_hunts_source}
+          markup={{
+            link: ({children}) => (
+              <a
+                href="https://puzzlehuntcalendar.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-foreground underline">
+                {children}
+              </a>
+            ),
+          }}
+        />
       </p>
     </Page>
   );

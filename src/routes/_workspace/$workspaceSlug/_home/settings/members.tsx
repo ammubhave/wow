@@ -32,6 +32,7 @@ import {errorMessage} from "@/lib/errors";
 import {joinLinkWithPassword} from "@/lib/join-password";
 import {orpc} from "@/lib/orpc";
 import {workspaceMembershipChanged} from "@/lib/workspace-membership";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/settings/members")({
   loader: ({context: {queryClient}, params: {workspaceSlug}}) => {
@@ -53,12 +54,12 @@ export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/settings/
   },
   pendingComponent: MembersSkeleton,
   component: RouteComponent,
-  head: () => ({meta: [{title: "Members | Workspace settings | WOW"}]}),
+  head: () => ({meta: [{title: m.ws_members_head_title()}]}),
 });
 
 const ROLES = [
-  {id: "owner", label: "Owner"},
-  {id: "member", label: "Member"},
+  {id: "owner", label: () => m.ws_members_role_owner()},
+  {id: "member", label: () => m.ws_members_role_member()},
 ] as const;
 
 function RouteComponent() {
@@ -79,15 +80,15 @@ function RouteComponent() {
           setIsSteppingDown(false);
           toast.success(
             userId === me
-              ? "You are now a member."
+              ? m.ws_members_you_now_member_toast()
               : role === "owner"
-                ? `${name} is now an owner.`
-                : `${name} is now a member.`
+                ? m.ws_members_now_owner_toast({name})
+                : m.ws_members_now_member_toast({name})
           );
         },
         onError: error => {
           setIsSteppingDown(false);
-          toast.error(errorMessage(error, "Could not change the role. Try again."));
+          toast.error(errorMessage(error, m.ws_members_role_change_failed_toast()));
         },
       }
     );
@@ -106,7 +107,7 @@ function RouteComponent() {
       {myRole !== "owner" && !isReadOnly && (
         <Card>
           <Card.Header>
-            <Card.Title>Invite teammates</Card.Title>
+            <Card.Title>{m.ws_members_invite_teammates_title()}</Card.Title>
           </Card.Header>
           <Card.Content>
             <ShareLinkAndPassword workspaceSlug={workspaceSlug} heading={null} />
@@ -115,11 +116,8 @@ function RouteComponent() {
       )}
       <Card>
         <Card.Header>
-          <Card.Title>Members ({members.length})</Card.Title>
-          <Card.Description>
-            Owners manage the workspace settings, password, Google and Discord connections, and
-            owners. All members can edit puzzles, links and tags.
-          </Card.Description>
+          <Card.Title>{m.ws_members_title({count: members.length})}</Card.Title>
+          <Card.Description>{m.ws_members_description()}</Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           {sorted.map(member => (
@@ -133,7 +131,7 @@ function RouteComponent() {
                   <span className="truncate font-medium">
                     {member.user.name}
                     {member.user.id === me && (
-                      <span className="text-muted font-normal"> (you)</span>
+                      <span className="text-muted font-normal"> {m.ws_members_you_suffix()}</span>
                     )}
                   </span>
                   {myRole === "owner" && (
@@ -144,7 +142,7 @@ function RouteComponent() {
               {myRole === "owner" ? (
                 <div className="flex shrink-0 items-center gap-1">
                   <Select
-                    aria-label={`Role of ${member.user.name}`}
+                    aria-label={m.ws_members_role_aria({name: member.user.name})}
                     className="w-32 shrink-0"
                     variant="secondary"
                     value={member.role}
@@ -163,8 +161,8 @@ function RouteComponent() {
                     <Select.Popover>
                       <ListBox>
                         {ROLES.map(role => (
-                          <ListBox.Item key={role.id} id={role.id} textValue={role.label}>
-                            {role.label}
+                          <ListBox.Item key={role.id} id={role.id} textValue={role.label()}>
+                            {role.label()}
                             <ListBox.ItemIndicator />
                           </ListBox.Item>
                         ))}
@@ -182,7 +180,7 @@ function RouteComponent() {
               ) : (
                 member.role === "owner" && (
                   <Chip size="sm" variant="secondary">
-                    Owner
+                    {m.ws_members_role_owner()}
                   </Chip>
                 )
               )}
@@ -194,13 +192,12 @@ function RouteComponent() {
         <ConfirmDialog
           isOpen={isSteppingDown}
           onOpenChange={setIsSteppingDown}
-          heading="Stop being an owner?"
-          confirmLabel="Make me a member"
+          heading={m.ws_members_step_down_heading()}
+          confirmLabel={m.ws_members_step_down_confirm()}
           status="warning"
           isPending={updateRole.isPending}
           onConfirm={() => setRole(me, "", "member")}>
-          You cannot change the workspace settings or members after this. Only another owner can
-          make you an owner again.
+          {m.ws_members_step_down_body()}
         </ConfirmDialog>
       )}
       <LeaveWorkspaceCard workspaceSlug={workspaceSlug} />
@@ -219,40 +216,37 @@ function LeaveWorkspaceCard({workspaceSlug}: {workspaceSlug: string}) {
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Leave workspace</Card.Title>
-        <Card.Description>
-          You lose access to its board, puzzles and chat. You can rejoin with the invitation link.
-        </Card.Description>
+        <Card.Title>{m.ws_members_leave_title()}</Card.Title>
+        <Card.Description>{m.ws_members_leave_description()}</Card.Description>
       </Card.Header>
       <Card.Footer>
         <Button variant="danger" onPress={() => setIsConfirming(true)}>
-          Leave
+          {m.ws_members_leave_button()}
         </Button>
       </Card.Footer>
       <ConfirmDialog
         isOpen={isConfirming}
         onOpenChange={setIsConfirming}
-        heading={`Leave ${workspaceName}?`}
-        confirmLabel="Leave workspace"
+        heading={m.ws_members_leave_confirm_heading({workspace: workspaceName})}
+        confirmLabel={m.ws_members_leave_title()}
         isPending={leaveMutation.isPending}
         onConfirm={() =>
           leaveMutation.mutate(
             {workspaceSlug},
             {
               onSuccess: async () => {
-                toast.success(`You left ${workspaceName}.`);
+                toast.success(m.ws_members_left_toast({workspace: workspaceName}));
                 await navigate({to: "/workspaces"});
                 workspaceMembershipChanged(queryClient, workspaceSlug);
               },
               onError: error => {
                 setIsConfirming(false);
-                toast.error(errorMessage(error, "Could not leave the workspace. Try again."));
+                toast.error(errorMessage(error, m.ws_members_leave_failed_toast()));
               },
             }
           )
         }>
-        You lose access to its board, puzzles and chat immediately. Your answers and messages stay.
-        To return, get the invitation link from a member.
+        {m.ws_members_leave_confirm_body()}
       </ConfirmDialog>
     </Card>
   );
@@ -275,29 +269,25 @@ function RemoveMemberButton({
       isOpen={open}
       onOpenChange={setOpen}
       trigger={
-        <IconButton variant="ghost" size="sm" label={`Remove ${name}`}>
+        <IconButton variant="ghost" size="sm" label={m.ws_members_remove_aria({name})}>
           <UserMinusIcon />
         </IconButton>
       }>
       <AlertDialog.Container size="sm">
         <AlertDialog.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ws_members_close()}>
             <AlertDialog.CloseTrigger />
           </IconTooltip>
           <AlertDialog.Header>
             <AlertDialog.Icon status="danger" />
-            <AlertDialog.Heading>Remove {name}?</AlertDialog.Heading>
+            <AlertDialog.Heading>{m.ws_members_remove_heading({name})}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
-            <p>
-              They lose access to this workspace and its Drive folder immediately. Their puzzles,
-              answers and messages stay. They can join again with the workspace password. To stop
-              this, change the password in Settings › Administration.
-            </p>
+            <p>{m.ws_members_remove_body()}</p>
           </AlertDialog.Body>
           <AlertDialog.Footer>
             <Button slot="close" variant="tertiary">
-              Cancel
+              {m.ws_members_cancel()}
             </Button>
             <Button
               variant="danger"
@@ -312,16 +302,16 @@ function RemoveMemberButton({
                       // if that fails.
                       toast.success(
                         result.drive === "removing"
-                          ? `Removed ${name} from the workspace. WOW is now removing their Drive access.`
-                          : `Removed ${name} from the workspace.`
+                          ? m.ws_members_removed_drive_toast({name})
+                          : m.ws_members_removed_toast({name})
                       );
                     },
                     onError: error =>
-                      toast.error(errorMessage(error, `Could not remove ${name}. Try again.`)),
+                      toast.error(errorMessage(error, m.ws_members_remove_failed_toast({name}))),
                   }
                 )
               }>
-              Remove
+              {m.ws_members_remove_button()}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>
@@ -364,49 +354,47 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
           if (sent.length > 0) {
             toast.success(
               sent.length === 1
-                ? `Invitation sent to ${sent[0]!.email}.`
-                : `${sent.length} invitations sent.`
+                ? m.ws_members_invitation_sent_toast({email: sent[0]!.email})
+                : m.ws_members_invitations_sent_toast({count: sent.length})
             );
           }
           for (const result of failed) toast.error(`${result.email}: ${result.message}`);
           // Keep what didn't go (and anything that wasn't an address), to fix and send again.
           setText([...failed.map(result => result.email), ...invalid].join("\n"));
         },
-        onError: error =>
-          toast.error(errorMessage(error, "Could not send the invitations. Try again.")),
+        onError: error => toast.error(errorMessage(error, m.ws_members_send_failed_toast())),
       }
     );
 
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Invite people</Card.Title>
-        <Card.Description>
-          Each person gets an email with a join link. The link works only with that email address
-          and expires after 7 days. They do not need the password.
-        </Card.Description>
+        <Card.Title>{m.ws_members_invite_title()}</Card.Title>
+        <Card.Description>{m.ws_members_invite_description()}</Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-4">
         <TextField variant="secondary" value={text} onChange={setText}>
-          <Label>Email addresses</Label>
-          <TextArea rows={3} placeholder="sam@example.com, kit@example.com" />
+          <Label>{m.ws_members_emails_label()}</Label>
+          <TextArea rows={3} placeholder={m.ws_members_emails_placeholder()} />
           {invalid.length > 0 && (
             <Description className="text-danger">
-              Not an email address: {invalid.join(", ")}
+              {m.ws_members_emails_invalid({emails: invalid.join(", ")})}
             </Description>
           )}
         </TextField>
         <div>
           <Button isDisabled={valid.length === 0} isPending={send.isPending} onPress={onSend}>
             <MailIcon />
-            {valid.length > 1 ? `Send ${valid.length} invitations` : "Send invitation"}
+            {valid.length > 1
+              ? m.ws_members_send_invitations({count: valid.length})
+              : m.ws_members_send_invitation()}
           </Button>
         </div>
         <ShareLinkAndPassword workspaceSlug={workspaceSlug} />
         {pending.data && pending.data.length > 0 && (
-          <section aria-label="Pending invitations" className="flex flex-col gap-2">
+          <section aria-label={m.ws_members_pending_aria()} className="flex flex-col gap-2">
             <h3 className="text-muted text-xs font-medium tracking-wide uppercase">
-              Pending invitations ({pending.data.length})
+              {m.ws_members_pending_title({count: pending.data.length})}
             </h3>
             <ul className="flex flex-col">
               {pending.data.map(invitation => (
@@ -414,47 +402,44 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-medium">{invitation.email}</span>
                     <span className="text-muted text-xs">
-                      Invited by {invitation.inviterName} · expires in{" "}
-                      {daysLeft(invitation.expiresAt)}{" "}
-                      {daysLeft(invitation.expiresAt) === 1 ? "day" : "days"}
+                      {m.ws_members_pending_line({
+                        inviter: invitation.inviterName,
+                        count: daysLeft(invitation.expiresAt),
+                      })}
                     </span>
                   </div>
                   <Button
                     size="sm"
                     variant="ghost"
                     isDisabled={resend.isPending}
-                    aria-label={`Resend invitation to ${invitation.email}`}
+                    aria-label={m.ws_members_resend_aria({email: invitation.email})}
                     onPress={() =>
                       resend.mutate(
                         {workspaceSlug, invitationId: invitation.id},
                         {
                           onSuccess: () =>
-                            toast.success(`Invitation sent again to ${invitation.email}.`),
+                            toast.success(m.ws_members_resent_toast({email: invitation.email})),
                           onError: error =>
-                            toast.error(
-                              errorMessage(error, "Could not resend the invitation. Try again.")
-                            ),
+                            toast.error(errorMessage(error, m.ws_members_resend_failed_toast())),
                         }
                       )
                     }>
                     <RotateCwIcon />
-                    Resend
+                    {m.ws_members_resend_button()}
                   </Button>
                   <IconButton
                     size="sm"
                     variant="ghost"
                     isDisabled={cancel.isPending}
-                    label={`Cancel invitation to ${invitation.email}`}
+                    label={m.ws_members_cancel_invitation_aria({email: invitation.email})}
                     onPress={() =>
                       cancel.mutate(
                         {workspaceSlug, invitationId: invitation.id},
                         {
                           onSuccess: () =>
-                            toast.success(`Invitation to ${invitation.email} cancelled.`),
+                            toast.success(m.ws_members_cancelled_toast({email: invitation.email})),
                           onError: error =>
-                            toast.error(
-                              errorMessage(error, "Could not cancel the invitation. Try again.")
-                            ),
+                            toast.error(errorMessage(error, m.ws_members_cancel_failed_toast())),
                         }
                       )
                     }>
@@ -470,15 +455,15 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
   );
 }
 
-/** Copies `text`; true when it did. */
-const copy = (text: string, what: string) =>
+/** Copies `text` and says `copiedMessage`; true when it did. */
+const copy = (text: string, copiedMessage: string) =>
   navigator.clipboard.writeText(text).then(
     () => {
-      toast.success(`${what} copied.`);
+      toast.success(copiedMessage);
       return true;
     },
     () => {
-      toast.error("Could not copy. Select the text and copy it.");
+      toast.error(m.ws_members_copy_failed_toast());
       return false;
     }
   );
@@ -489,7 +474,7 @@ const copy = (text: string, what: string) =>
  */
 function ShareLinkAndPassword({
   workspaceSlug,
-  heading = "Or share the link and password",
+  heading = m.ws_members_share_heading(),
 }: {
   workspaceSlug: string;
   /** null: the card's own title says it. */
@@ -505,35 +490,38 @@ function ShareLinkAndPassword({
   const [bothCopied, markBothCopied] = useCopied();
   return (
     <section
-      aria-label="Share the link and password"
+      aria-label={m.ws_members_share_aria()}
       className={cn("flex flex-col gap-2", heading && "pt-4")}>
       {heading && (
         <h3 className="text-muted text-xs font-medium tracking-wide uppercase">{heading}</h3>
       )}
-      <p className="text-muted text-sm">
-        Share these in your team chat. The link with password joins in one click. Anyone who has it
-        can join, so share it only with your team.
-      </p>
+      <p className="text-muted text-sm">{m.ws_members_share_description()}</p>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
-        <dt className="text-muted text-xs">Link</dt>
+        <dt className="text-muted text-xs">{m.ws_members_share_link_label()}</dt>
         <dd className="truncate font-mono text-xs">{link}</dd>
         <dd>
           <IconButton
             size="sm"
             variant="ghost"
-            label="Copy invitation link"
-            onPress={() => void copy(link, "Invitation link").then(ok => ok && markLinkCopied())}>
+            label={m.ws_members_copy_link_aria()}
+            onPress={() =>
+              void copy(link, m.ws_members_link_copied_toast()).then(ok => ok && markLinkCopied())
+            }>
             <CopiedIcon copied={linkCopied} />
           </IconButton>
         </dd>
-        <dt className="text-muted text-xs">Password</dt>
+        <dt className="text-muted text-xs">{m.ws_members_share_password_label()}</dt>
         <dd className="truncate font-mono text-xs">{password}</dd>
         <dd>
           <IconButton
             size="sm"
             variant="ghost"
-            label="Copy workspace password"
-            onPress={() => void copy(password, "Password").then(ok => ok && markPasswordCopied())}>
+            label={m.ws_members_copy_password_aria()}
+            onPress={() =>
+              void copy(password, m.ws_members_password_copied_toast()).then(
+                ok => ok && markPasswordCopied()
+              )
+            }>
             <CopiedIcon copied={passwordCopied} />
           </IconButton>
         </dd>
@@ -543,10 +531,12 @@ function ShareLinkAndPassword({
           size="sm"
           variant="secondary"
           onPress={() =>
-            void copy(oneClickLink, "Link with password").then(ok => ok && markBothCopied())
+            void copy(oneClickLink, m.ws_members_link_with_password_copied_toast()).then(
+              ok => ok && markBothCopied()
+            )
           }>
           <CopiedIcon copied={bothCopied} icon={<LinkIcon />} />
-          Copy link with password
+          {m.ws_members_copy_link_with_password()}
         </Button>
       </div>
     </section>

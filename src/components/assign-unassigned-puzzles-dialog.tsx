@@ -4,6 +4,7 @@ import {useMutation} from "@tanstack/react-query";
 import {IconTooltip} from "@/components/icon-button";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
@@ -37,22 +38,22 @@ export function AssignUnassignedPuzzlesDialog({
     <ControlledModal isOpen={open} onOpenChange={setOpen} trigger={children}>
       <Modal.Container>
         <Modal.Dialog aria-describedby={undefined}>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Assign unassigned puzzles</Modal.Heading>
+            <Modal.Heading>{m.ca_assign_unassigned_title()}</Modal.Heading>
           </Modal.Header>
           <form.AppForm>
             <Modal.Body>
               <form.Form>
                 {metas.length === 0 ? (
-                  <p className="text-muted text-sm">This round has no metas. Add a meta first.</p>
+                  <p className="text-muted text-sm">{m.ca_assign_unassigned_no_metas()}</p>
                 ) : (
                   <form.AppField
                     name="parentPuzzleId"
                     children={field => (
-                      <field.SelectField variant="secondary" label="Meta">
+                      <field.SelectField variant="secondary" label={m.ca_assign_unassigned_meta()}>
                         {metas.map(meta => (
                           <ListBox.Item key={meta.id} id={meta.id} textValue={meta.name}>
                             {meta.name}
@@ -66,7 +67,9 @@ export function AssignUnassignedPuzzlesDialog({
               </form.Form>
             </Modal.Body>
             <Modal.Footer>
-              {metas.length > 0 && <form.SubmitButton>Assign</form.SubmitButton>}
+              {metas.length > 0 && (
+                <form.SubmitButton>{m.ca_assign_unassigned_submit()}</form.SubmitButton>
+              )}
             </Modal.Footer>
           </form.AppForm>
         </Modal.Dialog>

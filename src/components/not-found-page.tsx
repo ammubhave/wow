@@ -3,6 +3,8 @@ import {Link, useRouter} from "@tanstack/react-router";
 import {ArrowLeftIcon, LayoutGridIcon} from "lucide-react";
 import {cn} from "tailwind-variants";
 
+import {m} from "@/paraglide/messages";
+
 import FuzzyText from "./fuzzy-text";
 
 /** The router's not-found page: an unknown URL, workspace or puzzle. */
@@ -20,19 +22,17 @@ export function NotFoundPage({className}: {className?: string}) {
         </FuzzyText>
       </div>
       <div className="flex max-w-md flex-col gap-2">
-        <h1 className="text-xl font-semibold">Page not found</h1>
-        <p className="text-muted text-sm">
-          The workspace or puzzle was renamed or deleted, or the link is wrong.
-        </p>
+        <h1 className="text-xl font-semibold">{m.pub_not_found_title()}</h1>
+        <p className="text-muted text-sm">{m.pub_not_found_text()}</p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button variant="tertiary" onPress={() => router.history.back()}>
           <ArrowLeftIcon />
-          Go back
+          {m.pub_not_found_go_back()}
         </Button>
         <Link to="/workspaces" className={buttonVariants({variant: "primary"})}>
           <LayoutGridIcon />
-          My workspaces
+          {m.pub_nav_my_workspaces()}
         </Link>
       </div>
     </main>

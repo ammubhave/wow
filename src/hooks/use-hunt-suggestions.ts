@@ -3,6 +3,7 @@ import {useQuery} from "@tanstack/react-query";
 import type {Suggestion} from "@/components/form";
 import {dateAt, toLocalInput} from "@/lib/datetime-local";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
 
 export type Listing = RouterOutputs["huntListings"]["current"][number];
@@ -25,14 +26,15 @@ export function when(listing: Listing) {
   // An all-day end is exclusive (the day after the last day).
   const last = listing.allDay ? new Date(listing.endsAt.getTime() - DAY_MS) : listing.endsAt;
   const end = day(last, listing.allDay);
-  if (listing.endsAt.getTime() <= Date.now()) return `Ended ${end}`;
-  if (listing.startsAt.getTime() <= Date.now()) return `Until ${end}`;
+  if (listing.endsAt.getTime() <= Date.now()) return m.core_hooks_hunt_ended({end});
+  if (listing.startsAt.getTime() <= Date.now()) return m.core_hooks_hunt_until({end});
   const start = day(listing.startsAt, listing.allDay);
-  return start === end ? start : `${start} – ${end}`;
+  return start === end ? start : m.core_hooks_hunt_range({start, end});
 }
 
 /** Where: the place (which says "and online" when it's both), or "Online". */
-export const where = (listing: Listing) => listing.location ?? (listing.isOnline ? "Online" : null);
+export const where = (listing: Listing) =>
+  listing.location ?? (listing.isOnline ? m.core_hooks_hunt_online() : null);
 
 /**
  * A hunt's dates and place as workspace form values. Calendars give most hunts as whole days, so

@@ -3,6 +3,8 @@ import {Spinner} from "@heroui/react";
 import {CheckIcon} from "lucide-react";
 import {useEffect, useRef, useState} from "react";
 
+import {m} from "@/paraglide/messages";
+
 // Brief blips (a network hiccup, a deploy) reconnect within a moment; only say so if it lasts.
 const SHOW_AFTER_MS = 1500;
 const BACK_ONLINE_MS = 2000;
@@ -41,15 +43,15 @@ export function ConnectionBanner({isOpen}: {isOpen: boolean}) {
       {state === "back" ? (
         <>
           <CheckIcon className="text-success size-4" />
-          Back online
+          {m.ca_connection_back_online()}
         </>
       ) : (
         <>
           <Spinner size="sm" />
           <TextShimmer>
             {state === "reconnecting"
-              ? "Reconnecting… Changes from other members show when you are online again."
-              : "Connecting…"}
+              ? m.ca_connection_reconnecting()
+              : m.ca_connection_connecting()}
           </TextShimmer>
         </>
       )}

@@ -1,3 +1,4 @@
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {Link, useParams} from "@tanstack/react-router";
 import {
   CheckIcon,
@@ -14,6 +15,7 @@ import {useFormatter, useNow} from "use-intl";
 import {formatAnswers} from "@/lib/answers";
 import {getPuzzleImportance} from "@/lib/puzzleImportances";
 import {getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
+import {m} from "@/paraglide/messages";
 import type {WorkspaceRoomState} from "@/server/do/workspace";
 
 import {UserHoverCard} from "./user-hover-card";
@@ -29,8 +31,129 @@ export function RelativeTime({date}: {date: Date | string | number}) {
   const at = new Date(date);
   // The server's clock can run a little ahead of this computer's: never say "in 4 seconds" for
   // something that already happened.
-  if (at.getTime() > now.getTime() - 5_000) return "just now";
+  if (at.getTime() > now.getTime() - 5_000) return m.ca_relative_time_just_now();
   return format.relativeTime(at, now);
+}
+
+type ActivityLogEntry = WorkspaceRoomState["activityLogEntries"][0];
+
+/** The entry's sentence ("Ann updated the status of Foo to Solved"), its names as links and cards. */
+function ActivityLogSentence({
+  activityItem,
+  workspaceSlug,
+}: {
+  activityItem: ActivityLogEntry;
+  workspaceSlug: string;
+}) {
+  const user = activityItem.user;
+  const userMarkup = ({children}: {children?: React.ReactNode}) =>
+    user ? (
+      <UserHoverCard user={user}>
+        <span className="hover:text-muted text-foreground cursor-default font-medium">
+          {children}
+        </span>
+      </UserHoverCard>
+    ) : null;
+  const userName = user?.name ?? "";
+  if (activityItem.workspace_activity_log_entry?.subType === "join") {
+    return (
+      <ParaglideMessage
+        message={m.ca_activity_joined}
+        inputs={{userName}}
+        markup={{user: userMarkup}}
+      />
+    );
+  }
+  const puzzleEntry = activityItem.puzzle_activity_log_entry;
+  if (puzzleEntry) {
+    const puzzleMarkup = ({children}: {children?: React.ReactNode}) =>
+      puzzleEntry.puzzleId ? (
+        <Link
+          to="/$workspaceSlug/puzzles/$puzzleId"
+          params={{workspaceSlug, puzzleId: puzzleEntry.puzzleId}}
+          className="text-foreground font-medium">
+          {children}
+        </Link>
+      ) : (
+        <span className="text-foreground font-medium">{children}</span>
+      );
+    const puzzleName = puzzleEntry.puzzleName;
+    if (puzzleEntry.subType === "create" || puzzleEntry.subType === "delete") {
+      return (
+        <ParaglideMessage
+          message={
+            puzzleEntry.subType === "create"
+              ? m.ca_activity_puzzle_created
+              : m.ca_activity_puzzle_deleted
+          }
+          inputs={{userName, puzzleName}}
+          markup={{user: userMarkup, puzzle: puzzleMarkup}}
+        />
+      );
+    }
+    const field = puzzleEntry.field;
+    if (field === null) {
+      return (
+        <ParaglideMessage
+          message={
+            puzzleEntry.subType === "updateStatus"
+              ? m.ca_activity_puzzle_status
+              : puzzleEntry.subType === "updateImportance"
+                ? m.ca_activity_puzzle_importance
+                : m.ca_activity_puzzle_answer
+          }
+          inputs={{userName, puzzleName}}
+          markup={{user: userMarkup, puzzle: puzzleMarkup}}
+        />
+      );
+    }
+    const value =
+      puzzleEntry.subType === "updateAnswer"
+        ? formatAnswers(field)
+        : puzzleEntry.subType === "updateStatus"
+          ? (getPuzzleStatusOptions().find(option => option.value === field)?.label ?? field)
+          : (getPuzzleImportance(field)?.label ?? field);
+    return (
+      <ParaglideMessage
+        message={
+          puzzleEntry.subType === "updateStatus"
+            ? m.ca_activity_puzzle_status_to
+            : puzzleEntry.subType === "updateImportance"
+              ? m.ca_activity_puzzle_importance_to
+              : m.ca_activity_puzzle_answer_to
+        }
+        inputs={{userName, puzzleName, value}}
+        markup={{
+          user: userMarkup,
+          puzzle: puzzleMarkup,
+          value: ({children}) =>
+            puzzleEntry.subType === "updateAnswer" ? (
+              <span className="font-mono">{children}</span>
+            ) : (
+              children
+            ),
+        }}
+      />
+    );
+  }
+  const roundEntry = activityItem.round_activity_log_entry;
+  if (roundEntry) {
+    return (
+      <ParaglideMessage
+        message={
+          roundEntry.subType === "create"
+            ? m.ca_activity_round_created
+            : m.ca_activity_round_deleted
+        }
+        inputs={{userName, roundName: roundEntry.roundName}}
+        markup={{
+          user: userMarkup,
+          round: ({children}) => <span className="text-foreground font-medium">{children}</span>,
+        }}
+      />
+    );
+  }
+  return null;
 }
 
 export function ActivityLogItem({
@@ -114,73 +237,7 @@ export function ActivityLogItem({
               }
             : undefined
         }>
-        {activityItem.user && (
-          <UserHoverCard user={activityItem.user}>
-            <span className="hover:text-muted text-foreground cursor-default font-medium">
-              {activityItem.user.name}
-            </span>
-          </UserHoverCard>
-        )}{" "}
-        {activityItem.workspace_activity_log_entry?.subType === "join" && "joined the workspace"}
-        {activityItem.puzzle_activity_log_entry && (
-          <>
-            {activityItem.puzzle_activity_log_entry.subType === "create"
-              ? "created"
-              : activityItem.puzzle_activity_log_entry.subType === "delete"
-                ? "deleted"
-                : activityItem.puzzle_activity_log_entry.subType === "updateStatus"
-                  ? "updated the status of"
-                  : activityItem.puzzle_activity_log_entry.subType === "updateImportance"
-                    ? "updated the importance of"
-                    : activityItem.puzzle_activity_log_entry.subType === "updateAnswer"
-                      ? "updated the answer of"
-                      : ""}{" "}
-            {activityItem.puzzle_activity_log_entry.puzzleId ? (
-              <Link
-                to="/$workspaceSlug/puzzles/$puzzleId"
-                params={{workspaceSlug, puzzleId: activityItem.puzzle_activity_log_entry.puzzleId}}
-                className="text-foreground font-medium">
-                {activityItem.puzzle_activity_log_entry.puzzleName}
-              </Link>
-            ) : (
-              <span className="text-foreground font-medium">
-                {activityItem.puzzle_activity_log_entry.puzzleName}
-              </span>
-            )}
-            {activityItem.puzzle_activity_log_entry.field !== null && (
-              <>
-                {" "}
-                to{" "}
-                {activityItem.puzzle_activity_log_entry.subType === "updateAnswer" ? (
-                  <span className="font-mono">
-                    {formatAnswers(activityItem.puzzle_activity_log_entry.field)}
-                  </span>
-                ) : activityItem.puzzle_activity_log_entry.subType === "updateStatus" ? (
-                  (getPuzzleStatusOptions().find(
-                    option => option.value === activityItem.puzzle_activity_log_entry?.field
-                  )?.label ?? activityItem.puzzle_activity_log_entry.field)
-                ) : activityItem.puzzle_activity_log_entry.subType === "updateImportance" ? (
-                  (getPuzzleImportance(activityItem.puzzle_activity_log_entry.field)?.label ??
-                  activityItem.puzzle_activity_log_entry.field)
-                ) : (
-                  activityItem.puzzle_activity_log_entry.field
-                )}
-              </>
-            )}
-          </>
-        )}
-        {activityItem.round_activity_log_entry && (
-          <>
-            {activityItem.round_activity_log_entry.subType === "create"
-              ? "created"
-              : activityItem.round_activity_log_entry.subType === "delete"
-                ? "deleted"
-                : ""}{" "}
-            <span className="text-foreground font-medium">
-              {activityItem.round_activity_log_entry.roundName}
-            </span>
-          </>
-        )}{" "}
+        <ActivityLogSentence activityItem={activityItem} workspaceSlug={workspaceSlug} />{" "}
       </p>
       <time
         dateTime={activityItem.activity_log_entry.createdAt.toString()}

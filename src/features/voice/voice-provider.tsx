@@ -9,6 +9,7 @@ import {track as trackEvent} from "@/lib/analytics";
 import {isDoNotDisturb} from "@/lib/do-not-disturb";
 import {useWebSocket} from "@/lib/use-websocket";
 import {workspaceSocketUrl} from "@/lib/workspace-socket";
+import {m} from "@/paraglide/messages";
 import {
   VOICE_LOBBY,
   type VoiceParticipant,
@@ -167,16 +168,11 @@ export function VoiceProvider({
       engine.mic.isBroadcasting$.subscribe(on => setMuted(!on)),
       engine.camera.isBroadcasting$.subscribe(setCamera),
       engine.screenshare.isBroadcasting$.subscribe(setScreen),
-      engine.mic.error$.subscribe(() =>
-        toast.error("Could not use your microphone. Allow microphone access for this site.")
-      ),
-      engine.camera.error$.subscribe(() =>
-        toast.error("Could not use your camera. Allow camera access for this site.")
-      ),
+      engine.mic.error$.subscribe(() => toast.error(m.core_voice_mic_error())),
+      engine.camera.error$.subscribe(() => toast.error(m.core_voice_camera_error())),
       engine.screenshare.video.error$.subscribe(error => {
         // Cancelling the browser's screen picker isn't an error worth reporting.
-        if (error.name !== "NotAllowedError")
-          toast.error("Could not share your screen. Try again.");
+        if (error.name !== "NotAllowedError") toast.error(m.core_voice_screen_error());
       }),
     ];
     return () => subscriptions.forEach(subscription => subscription.unsubscribe());
@@ -260,9 +256,7 @@ export function VoiceProvider({
         return await joinOrThrow(next);
       } catch (error) {
         console.error("Couldn't join the call", error);
-        toast.error("Could not join the call. Check your connection and try again.", {
-          id: "voice-join",
-        });
+        toast.error(m.core_voice_join_error(), {id: "voice-join"});
         return null;
       }
     },

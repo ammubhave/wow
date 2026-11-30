@@ -1,8 +1,10 @@
 import {createFileRoute, Outlet} from "@tanstack/react-router";
 
+import {m} from "@/paraglide/messages";
+
 export const Route = createFileRoute("/_public/exchange")({
   component: RouteComponent,
-  head: () => ({meta: [{title: "Wafflehaüs Puzzle Exchange | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_exchange_head_title()}]}),
 });
 
 function RouteComponent() {

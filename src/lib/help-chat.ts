@@ -2,6 +2,8 @@ import {posthog} from "posthog-js";
 import {useEffect} from "react";
 import {toast} from "sonner";
 
+import {m} from "@/paraglide/messages";
+
 import {track} from "./analytics";
 
 /** Where someone opened the help chat from, so we can see which entry points get used. */
@@ -17,7 +19,7 @@ export function openHelpChat(place: HelpChatPlace) {
     posthog.conversations.open();
   } else {
     // Support turned off in PostHog, or PostHog blocked in this browser.
-    toast.error("The help chat did not load. Turn off your ad blocker for this site.");
+    toast.error(m.core_lib_help_chat_blocked());
   }
 }
 

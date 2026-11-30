@@ -10,11 +10,12 @@ import {AuthSkeleton} from "@/components/page-skeletons";
 import {authClient} from "@/lib/auth-client";
 import {authErrorMessage} from "@/lib/auth-helpers";
 import {getSession} from "@/lib/session";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/forgot-password")({
   component: RouteComponent,
   pendingComponent: () => <AuthSkeleton fields={1} buttons={0} />,
-  head: () => ({meta: [{title: "Forgot password | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_forgot_head_title()}]}),
   loader: async () => {
     const session = await getSession("signed-out");
     if (session) throw redirect({to: "/workspaces"});
@@ -39,7 +40,7 @@ function RouteComponent() {
           },
           onError: context => {
             turnstileRef.current?.reset();
-            setError(authErrorMessage(context.error, "Could not send the reset email. Try again."));
+            setError(authErrorMessage(context.error, m.pub_forgot_failed()));
           },
         },
       });
@@ -50,8 +51,8 @@ function RouteComponent() {
       <BackToLogin />
       <Card>
         <Card.Header>
-          <Card.Title className="text-lg font-semibold">Forgot your password?</Card.Title>
-          <Card.Description>We will send you a link to set a new password.</Card.Description>
+          <Card.Title className="text-lg font-semibold">{m.pub_forgot_title()}</Card.Title>
+          <Card.Description>{m.pub_forgot_description()}</Card.Description>
         </Card.Header>
         <Card.Content>
           <form.AppForm>
@@ -60,7 +61,7 @@ function RouteComponent() {
                 {field => (
                   <field.TextField
                     variant="secondary"
-                    label="Email"
+                    label={m.pub_auth_email_label()}
                     type="email"
                     autoComplete="email"
                     autoFocus
@@ -74,7 +75,7 @@ function RouteComponent() {
         </Card.Content>
         <Card.Footer className="mt-4">
           <form.AppForm>
-            <form.SubmitButton fullWidth>Send reset link</form.SubmitButton>
+            <form.SubmitButton fullWidth>{m.pub_forgot_submit()}</form.SubmitButton>
           </form.AppForm>
         </Card.Footer>
       </Card>

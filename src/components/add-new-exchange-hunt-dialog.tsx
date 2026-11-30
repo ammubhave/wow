@@ -6,6 +6,7 @@ import {z} from "zod";
 
 import {IconTooltip} from "@/components/icon-button";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
@@ -27,7 +28,7 @@ export function AddNewExchangeHuntDialog({children}: {children: React.ReactEleme
           }
         )
         .catch(() => {
-          toast.error("Could not add the hunt. Try again.");
+          toast.error(m.pub_exchange_add_hunt_failed());
         }),
   });
 
@@ -35,22 +36,24 @@ export function AddNewExchangeHuntDialog({children}: {children: React.ReactEleme
     <ControlledModal isOpen={open} onOpenChange={setOpen} trigger={children}>
       <Modal.Container>
         <Modal.Dialog aria-describedby={undefined}>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.pub_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Add hunt</Modal.Heading>
+            <Modal.Heading>{m.pub_exchange_add_hunt_title()}</Modal.Heading>
           </Modal.Header>
           <form.AppForm>
             <Modal.Body>
               <form.Form>
                 <form.AppField
                   name="name"
-                  validators={{onSubmit: z.string().trim().min(1, "Give the hunt a name.")}}
+                  validators={{
+                    onSubmit: z.string().trim().min(1, m.pub_exchange_add_hunt_name_required()),
+                  }}
                   children={field => (
                     <field.TextField
                       variant="secondary"
-                      label="Name"
+                      label={m.pub_exchange_add_hunt_name_label()}
                       autoFocus
                       autoComplete="off"
                     />
@@ -59,7 +62,7 @@ export function AddNewExchangeHuntDialog({children}: {children: React.ReactEleme
               </form.Form>
             </Modal.Body>
             <Modal.Footer>
-              <form.SubmitButton>Save</form.SubmitButton>
+              <form.SubmitButton>{m.pub_common_save()}</form.SubmitButton>
             </Modal.Footer>
           </form.AppForm>
         </Modal.Dialog>

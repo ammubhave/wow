@@ -1,11 +1,13 @@
 import {Stepper} from "@heroui-pro/react";
 import {Button, Link, Skeleton} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useQuery} from "@tanstack/react-query";
 import {useHydrated} from "@tanstack/react-router";
 import {XIcon} from "lucide-react";
 
 import {startOAuthFlow} from "@/lib/oauth-state";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 import {DisconnectDiscordDialog} from "./disconnect-discord-dialog";
 
@@ -69,6 +71,7 @@ export function DiscordSetup({
   const discordInfo = useQuery(
     orpc.workspaces.getDiscordInfo.queryOptions({input: {workspaceSlug}})
   );
+  const serverId = discordInfo.data?.ok === true ? discordInfo.data.data?.id : undefined;
   return (
     <div>
       {!discordInfo.isLoading ? (
@@ -90,43 +93,48 @@ export function DiscordSetup({
               <Stepper.Indicator />
             )}
             <Stepper.Content className="flex-1">
-              <Stepper.Title>Connect with Discord</Stepper.Title>
+              <Stepper.Title>{m.ca_discord_connect()}</Stepper.Title>
               <Stepper.Description>
                 {discordInfo.data?.ok === true ? (
-                  <>
-                    Connected to{" "}
-                    <Link
-                      href={`https://discord.com/channels/${discordInfo.data.data?.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer">
-                      {discordInfo.data.data?.name}
-                      <Link.Icon />
-                    </Link>
-                  </>
+                  <ParaglideMessage
+                    message={m.ca_discord_connected_to}
+                    inputs={{name: discordInfo.data.data?.name ?? ""}}
+                    markup={{
+                      link: ({children}) => (
+                        <Link
+                          href={`https://discord.com/channels/${serverId}`}
+                          target="_blank"
+                          rel="noopener noreferrer">
+                          {children}
+                          <Link.Icon />
+                        </Link>
+                      ),
+                    }}
+                  />
                 ) : discordInfo.data?.ok === false ? (
                   <span className="text-danger">
-                    Discord connection error: {discordInfo.data.error}
+                    {m.ca_discord_connection_error({error: discordInfo.data.error})}
                   </span>
                 ) : (
-                  "Add the WOW bot to your Discord server."
+                  m.ca_discord_add_bot()
                 )}
               </Stepper.Description>
             </Stepper.Content>
             {discordInfo.data?.ok !== undefined ? (
               <DiscordForm redirectUrl={redirectUrl} workspaceSlug={workspaceSlug}>
                 <Button type="submit" variant="secondary" isDisabled={isDisabled}>
-                  Reconnect
+                  {m.ca_discord_reconnect()}
                 </Button>
                 <DisconnectDiscordDialog workspaceSlug={workspaceSlug}>
                   <Button variant="danger" isDisabled={isDisabled}>
-                    Disconnect
+                    {m.ca_common_disconnect()}
                   </Button>
                 </DisconnectDiscordDialog>
               </DiscordForm>
             ) : (
               <DiscordForm redirectUrl={redirectUrl} workspaceSlug={workspaceSlug}>
                 <Button type="submit" isDisabled={isDisabled}>
-                  Connect with Discord
+                  {m.ca_discord_connect()}
                 </Button>
               </DiscordForm>
             )}

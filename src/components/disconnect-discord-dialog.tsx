@@ -5,6 +5,7 @@ import {toast} from "sonner";
 
 import {IconTooltip} from "@/components/icon-button";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 import {ControlledAlertDialog} from "./controlled-dialog";
 
@@ -21,22 +22,19 @@ export function DisconnectDiscordDialog({
     <ControlledAlertDialog isOpen={open} onOpenChange={setOpen} trigger={children}>
       <AlertDialog.Container size="sm">
         <AlertDialog.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <AlertDialog.CloseTrigger />
           </IconTooltip>
           <AlertDialog.Header>
             <AlertDialog.Icon status="danger" />
-            <AlertDialog.Heading>Disconnect Discord?</AlertDialog.Heading>
+            <AlertDialog.Heading>{m.ca_disconnect_discord_heading()}</AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
-            <p>
-              This disconnects Discord from the workspace and deletes all its voice channels. You
-              cannot undo this.
-            </p>
+            <p>{m.ca_disconnect_discord_body()}</p>
           </AlertDialog.Body>
           <AlertDialog.Footer>
             <Button slot="close" variant="tertiary">
-              Cancel
+              {m.ca_common_cancel()}
             </Button>
             <Button
               variant="danger"
@@ -52,13 +50,13 @@ export function DisconnectDiscordDialog({
                     }
                   ),
                   {
-                    loading: "Disconnecting Discord…",
-                    success: "Discord disconnected.",
-                    error: "Could not disconnect Discord. Try again.",
+                    loading: m.ca_disconnect_discord_loading(),
+                    success: m.ca_disconnect_discord_success(),
+                    error: m.ca_disconnect_discord_error(),
                   }
                 );
               }}>
-              Disconnect
+              {m.ca_common_disconnect()}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>

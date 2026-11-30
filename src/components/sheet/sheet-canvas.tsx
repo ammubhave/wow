@@ -55,6 +55,7 @@ import {authClient} from "@/lib/auth-client";
 import {orpc} from "@/lib/orpc";
 import {useWebSocket} from "@/lib/use-websocket";
 import {ACCENTS} from "@/lib/workspace-theme";
+import {m} from "@/paraglide/messages";
 import type {
   SheetMutation,
   SheetPeer,
@@ -349,18 +350,13 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
           }
         } else {
           track("sheet_offline_edits_rebased");
-          toast.warning(
-            "WOW applied your offline edits to the latest sheet. Make sure they are in the correct cells.",
-            {id: "sheet-offline-rebased"}
-          );
+          toast.warning(m.cn_sheet_offline_rebased(), {id: "sheet-offline-rebased"});
         }
       },
       onTooBig: reverted => {
         track("sheet_edit_too_big", {reverted});
         toast.error(
-          reverted
-            ? "The edit is too large to share (more than 30 MB). WOW undid it."
-            : "The edit is too large to share (more than 30 MB). Only you can see it. Reload to remove it.",
+          reverted ? m.cn_sheet_too_big_undone() : m.cn_sheet_too_big_local(),
           // One message, however many parts of the edit were too big.
           {id: "sheet-too-big"}
         );
@@ -600,7 +596,7 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
             track("sheet_tools_inserted", {formula: formula.slice(1, formula.indexOf("("))});
             return true;
           }
-          toast.info("Select a cell first.");
+          toast.info(m.cn_sheet_select_cell_first());
           return false;
         }}
       />

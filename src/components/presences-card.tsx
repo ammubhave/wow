@@ -6,6 +6,7 @@ import {cn} from "tailwind-variants";
 
 import {usePresences} from "@/features/presences/presences";
 import {isOut} from "@/lib/my-status";
+import {m} from "@/paraglide/messages";
 
 import {UserHoverCard, userAvatarSrc, userInitials} from "./user-hover-card";
 
@@ -17,7 +18,7 @@ export function PresencesCard({id}: {id: string}) {
       {/* Hover, focus or a tap: touch screens have no hover. */}
       <HoverCard.Trigger
         tabIndex={0}
-        aria-label={`Show who is online (${presences.length})`}
+        aria-label={m.cn_presences_show_online_aria({count: presences.length})}
         onClick={() => setIsOpen(true)}>
         <Chip color="success" variant="soft" size="sm" className="cursor-default text-nowrap">
           <svg viewBox="0 0 6 6" aria-hidden="true" className="size-1.5 shrink-0 fill-current">
@@ -25,7 +26,7 @@ export function PresencesCard({id}: {id: string}) {
           </svg>
           {/* Rolls to the new count as people come and go. */}
           <Chip.Label>
-            <NumberFlow value={presences.length} /> Online
+            <NumberFlow value={presences.length} /> {m.cn_presences_online()}
           </Chip.Label>
         </Chip>
       </HoverCard.Trigger>

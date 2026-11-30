@@ -3,10 +3,11 @@ import {createFileRoute} from "@tanstack/react-router";
 import {MailCheckIcon} from "lucide-react";
 
 import {AuthLayout, BackToLogin} from "@/components/auth-layout";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/forgot-password-check-email")({
   component: RouteComponent,
-  head: () => ({meta: [{title: "Check your email | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_check_email_head_title()}]}),
 });
 
 function RouteComponent() {
@@ -16,11 +17,8 @@ function RouteComponent() {
       <Card>
         <MailCheckIcon aria-hidden="true" className="text-accent size-6" />
         <Card.Header>
-          <Card.Title className="text-lg font-semibold">Check your email</Card.Title>
-          <Card.Description>
-            If an account exists for that address, we sent it a reset link. If you do not see it,
-            look in your spam folder.
-          </Card.Description>
+          <Card.Title className="text-lg font-semibold">{m.pub_check_email_title()}</Card.Title>
+          <Card.Description>{m.pub_check_email_description()}</Card.Description>
         </Card.Header>
       </Card>
     </AuthLayout>

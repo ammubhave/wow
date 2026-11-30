@@ -22,6 +22,8 @@ import {ThemeProvider, useTheme} from "@/components/theme-provider";
 import {useServiceWorker} from "@/features/notifications/push";
 import {useAnchorPreload} from "@/hooks/use-anchor-preload";
 import {captureJoinPassword} from "@/lib/join-password";
+import {m} from "@/paraglide/messages";
+import {getLocale} from "@/paraglide/runtime";
 
 import appCss from "../styles.css?url";
 
@@ -55,12 +57,12 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
       {property: "og:site_name", content: "WOW"},
       {property: "og:logo", content: "https://www.wafflehaus.io/icon-512.png"},
       {property: "og:title", content: "WOW · Wafflehaüs Organized Workspaces"},
-      {property: "og:description", content: "The live workspace for puzzle hunt teams."},
+      {property: "og:description", content: m.pub_root_og_description()},
       {property: "og:type", content: "website"},
       {property: "og:image", content: "https://www.wafflehaus.io/og-image.png"},
       {property: "og:image:width", content: "1200"},
       {property: "og:image:height", content: "630"},
-      {property: "og:image:alt", content: "WOW: Solve the hunt, not the logistics."},
+      {property: "og:image:alt", content: m.pub_root_og_image_alt()},
       {name: "twitter:card", content: "summary_large_image"},
     ],
     links: [
@@ -94,7 +96,7 @@ function RootDocument({children}: {children: React.ReactNode}) {
   useAnchorPreload();
   useServiceWorker(path => router.history.push(path));
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={getLocale()} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -122,7 +124,7 @@ function RootDocument({children}: {children: React.ReactNode}) {
               }}>
               <PostHogIdentity />
               <RouterProvider navigate={(to, options) => router.navigate({...options, to})}>
-                <IntlProvider locale="en" timeZone={TIME_ZONE}>
+                <IntlProvider locale={getLocale()} timeZone={TIME_ZONE}>
                   {children}
                 </IntlProvider>
               </RouterProvider>

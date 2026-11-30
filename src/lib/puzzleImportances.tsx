@@ -1,9 +1,13 @@
 import {SignalIcon, SignalHighIcon, SignalMediumIcon} from "lucide-react";
 
+import {m} from "@/paraglide/messages";
+
 const puzzleImportances = [
   {
     value: "important",
-    label: "Important",
+    get label() {
+      return m.core_lib_importance_important();
+    },
     icon: <SignalIcon />,
     smallIcon: <SignalIcon className="inline py-1" />,
     // Theme tokens: important stands out (accent); normal, the default, stays quiet; obsolete fades.
@@ -11,14 +15,18 @@ const puzzleImportances = [
   },
   {
     value: "normal",
-    label: "Normal",
+    get label() {
+      return m.core_lib_importance_normal();
+    },
     icon: <SignalHighIcon />,
     smallIcon: <SignalHighIcon className="inline py-1" />,
     color: "text-muted",
   },
   {
     value: "obsolete",
-    label: "Obsolete",
+    get label() {
+      return m.core_lib_importance_obsolete();
+    },
     icon: <SignalMediumIcon />,
     smallIcon: <SignalMediumIcon className="inline py-1" />,
     color: "text-muted",

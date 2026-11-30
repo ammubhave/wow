@@ -6,6 +6,7 @@ import {
   activityLogQueryOptions,
 } from "@/components/activity-feed";
 import {Page} from "@/components/page";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/activity-log")({
   // Prefetch the first page (also on link hover, via intent preloading) so switching here from the
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/activity-
     </Page>
   ),
   component: RouteComponent,
-  head: () => ({meta: [{title: "Activity log | WOW"}]}),
+  head: () => ({meta: [{title: m.ws_activity_log_head_title()}]}),
 });
 
 function RouteComponent() {

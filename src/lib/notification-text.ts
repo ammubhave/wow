@@ -1,21 +1,24 @@
 import {formatAnswers} from "@/lib/answers";
 import {getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
+import {m} from "@/paraglide/messages";
 import type {WorkspaceNotification} from "@/server/notifications";
 
 const statusLabel = (status: string | null) =>
-  getPuzzleStatusOptions().find(option => option.value === status)?.label ?? status ?? "None";
+  getPuzzleStatusOptions().find(option => option.value === status)?.label ??
+  status ??
+  m.core_lib_notif_status_none();
 
 /** What happened on a starred puzzle, as a sentence. */
 function describeFavorite(change: Extract<WorkspaceNotification, {type: "favorite"}>["change"]) {
   switch (change.kind) {
     case "status":
-      return `Now ${statusLabel(change.status)}`;
+      return m.core_lib_notif_fav_status({status: statusLabel(change.status)});
     case "guessQueued":
-      return `Guess queued: ${change.answer}`;
+      return m.core_lib_notif_fav_guess_queued({answer: change.answer});
     case "guessResult":
       return change.result === "partial"
-        ? `${change.answer} is partly correct`
-        : `${change.answer} is wrong`;
+        ? m.core_lib_notif_fav_guess_partial({answer: change.answer})
+        : m.core_lib_notif_fav_guess_wrong({answer: change.answer});
     default:
       return change satisfies never;
   }
@@ -33,43 +36,63 @@ export function describe(notification: WorkspaceNotification) {
     case "solved":
       return {
         // A team effort: who marked it solved isn't who solved it, so no "by".
-        title: `${notification.isMeta ? "Meta solved" : "Solved"}: ${notification.puzzleName}`,
+        title: notification.isMeta
+          ? m.core_lib_notif_meta_solved_title({puzzle: notification.puzzleName})
+          : m.core_lib_notif_solved_title({puzzle: notification.puzzleName}),
         body: formatAnswers(notification.answer),
       };
     case "announcement":
-      return {title: `Announcement from ${notification.from}`, body: notification.message};
+      return {
+        title: m.core_lib_notif_announcement_title({from: notification.from}),
+        body: notification.message,
+      };
     case "swarm":
       return {
-        title: `Swarm on ${notification.puzzleName}`,
+        title: m.core_lib_notif_swarm_title({puzzle: notification.puzzleName}),
         body: notification.message
-          ? `${notification.from.name}: ${notification.message}`
-          : `${notification.from.name} asks everyone to help.`,
+          ? m.core_lib_notif_swarm_body_message({
+              name: notification.from.name,
+              message: notification.message,
+            })
+          : m.core_lib_notif_swarm_body({name: notification.from.name}),
       };
     case "mention":
       return {
-        title: `${notification.from.name} mentioned you in ${notification.puzzleName}`,
+        title: m.core_lib_notif_mention_title({
+          name: notification.from.name,
+          puzzle: notification.puzzleName,
+        }),
         body: notification.text,
       };
     case "email":
       return {
-        title: `Email from ${notification.from}`,
+        title: m.core_lib_notif_email_title({from: notification.from}),
         body: [notification.subject, notification.preview].filter(Boolean).join(" — "),
       };
     case "favorite":
       return {
-        title: `${notification.puzzleName}: ${describeFavorite(notification.change)}`,
-        body: `By ${notification.by.name} · Starred`,
+        title: m.core_lib_notif_favorite_title({
+          puzzle: notification.puzzleName,
+          change: describeFavorite(notification.change),
+        }),
+        body: m.core_lib_notif_favorite_body({name: notification.by.name}),
       };
     case "driveShareFailed":
       // What to do first: the bell shows only two lines.
       return notification.access === "unshare"
         ? {
-            title: `Could not remove ${notification.member.name} from the Drive folder`,
-            body: `Stop sharing it with ${notification.member.email} in Drive. ${notification.detail}`,
+            title: m.core_lib_notif_unshare_failed_title({name: notification.member.name}),
+            body: m.core_lib_notif_unshare_failed_body({
+              email: notification.member.email,
+              detail: notification.detail,
+            }),
           }
         : {
-            title: `Could not share the Drive folder with ${notification.member.name}`,
-            body: `Share it with ${notification.member.email} in Drive. ${notification.detail}`,
+            title: m.core_lib_notif_share_failed_title({name: notification.member.name}),
+            body: m.core_lib_notif_share_failed_body({
+              email: notification.member.email,
+              detail: notification.detail,
+            }),
           };
     default:
       return notification satisfies never;

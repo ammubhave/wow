@@ -1,4 +1,5 @@
 import {findHuntSolve} from "@/lib/hunt-solve";
+import {m} from "@/paraglide/messages";
 
 import {
   ask,
@@ -39,7 +40,7 @@ export default defineContentScript({
       if (!host || !frame || !tab || !dot) return;
       frame.style.display = collapsed ? "none" : "block";
       tab.style.display = collapsed ? "flex" : "none";
-      tab.title = offering ? "Show WOW: the hunt says this puzzle is solved" : "Show WOW";
+      tab.title = offering ? m.core_ext_content_show_solved() : m.core_ext_content_show();
       dot.style.display = offering ? "block" : "none";
       host.style.width = collapsed ? "auto" : `${WIDTH}px`;
     }
@@ -96,8 +97,8 @@ export default defineContentScript({
         });
         tab = document.createElement("button");
         tab.type = "button";
-        tab.title = "Show WOW";
-        tab.setAttribute("aria-label", "Show WOW");
+        tab.title = m.core_ext_content_show();
+        tab.setAttribute("aria-label", m.core_ext_content_show());
         Object.assign(tab.style, {
           display: "none",
           alignItems: "center",

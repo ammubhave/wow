@@ -22,6 +22,7 @@ import {GOOGLE_FORMULAS, PUZZLE_FORMULA_GROUPS} from "@/lib/formula-docs";
 import {getPuzzleImportances} from "@/lib/puzzleImportances";
 import {getPuzzleStatusGroups} from "@/lib/puzzleStatuses";
 import {SUPPORT_URL, trackSupportClick} from "@/lib/support";
+import {m} from "@/paraglide/messages";
 
 import {useDocHref} from "./docs-base";
 
@@ -66,10 +67,10 @@ function heading(Tag: "h2" | "h3") {
       <Tag id={id} className="group scroll-mt-6">
         {children}
         {id && (
-          <NativeTooltip label="Link to this section">
+          <NativeTooltip label={m.pub_docs_link_to_section()}>
             <a
               href={`#${id}`}
-              aria-label="Link to this section"
+              aria-label={m.pub_docs_link_to_section()}
               className="text-muted ms-2 inline-block align-middle opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100">
               <LinkIcon className="size-4" />
             </a>
@@ -161,7 +162,7 @@ export function OwnerOnly() {
   return (
     <Chip size="sm" variant="soft" color="warning" className="align-middle">
       <CrownIcon className="size-3" aria-hidden="true" />
-      <Chip.Label>Owners only</Chip.Label>
+      <Chip.Label>{m.pub_docs_owners_only()}</Chip.Label>
     </Chip>
   );
 }
@@ -206,13 +207,11 @@ export function TakeTheTour() {
     <aside className="not-prose border-accent/30 bg-accent/5 flex flex-wrap items-center gap-3 border p-4 text-sm">
       <CompassIcon className="text-accent size-5 shrink-0" aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="font-semibold">New here?</span>
-        <span className="text-muted">
-          A few minutes' guided tour of this workspace, pointing at the real thing.
-        </span>
+        <span className="font-semibold">{m.pub_docs_tour_new_here()}</span>
+        <span className="text-muted">{m.pub_docs_tour_text()}</span>
       </div>
       <Button size="sm" onPress={() => tour.start()}>
-        {tour.isRunning ? "Restart the tour" : "Take the tour"}
+        {tour.isRunning ? m.pub_docs_tour_restart() : m.pub_docs_tour_take()}
       </Button>
     </aside>
   );
@@ -228,7 +227,7 @@ export function ChipIn() {
       onClick={() => trackSupportClick("docs")}
       className="not-prose bg-accent text-accent-foreground ms-1 inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 align-middle text-sm font-medium no-underline transition-opacity hover:opacity-90">
       <HeartIcon className="size-3.5" aria-hidden="true" />
-      Chip in
+      {m.pub_docs_chip_in()}
     </a>
   );
 }
@@ -286,7 +285,7 @@ export function PuzzleFormulas() {
                 </ul>
               )}
               <p className="text-sm">
-                <span className="text-muted">Example: </span>
+                <span className="text-muted">{m.pub_docs_formula_example()} </span>
                 <InlineCode>{formula.example}</InlineCode>
                 <span className="text-muted"> → {formula.gives}</span>
               </p>
@@ -304,8 +303,8 @@ export function GoogleFormulas() {
     <Table>
       <thead>
         <tr>
-          <th>Function</th>
-          <th>What it does</th>
+          <th>{m.pub_docs_table_function()}</th>
+          <th>{m.pub_docs_table_what_it_does()}</th>
         </tr>
       </thead>
       <tbody>
@@ -328,9 +327,9 @@ export function StatusTable({meanings}: {meanings: Record<string, string>}) {
     <Table>
       <thead>
         <tr>
-          <th>Status</th>
-          <th>Group</th>
-          <th>Use it when</th>
+          <th>{m.pub_docs_table_status()}</th>
+          <th>{m.pub_docs_table_group()}</th>
+          <th>{m.pub_docs_table_use_it_when()}</th>
         </tr>
       </thead>
       <tbody>
@@ -362,8 +361,8 @@ export function ImportanceTable({meanings}: {meanings: Record<string, string>}) 
     <Table>
       <thead>
         <tr>
-          <th>Importance</th>
-          <th>Use it when</th>
+          <th>{m.pub_docs_table_importance()}</th>
+          <th>{m.pub_docs_table_use_it_when()}</th>
         </tr>
       </thead>
       <tbody>
@@ -400,8 +399,10 @@ function CodeFence({children}: React.ComponentProps<"pre">) {
   return (
     <CodeBlock className="my-4">
       <CodeBlock.Header>
-        <span className="text-muted text-xs">{language === "text" ? "Formula" : language}</span>
-        <CodeBlock.CopyButton code={text} aria-label="Copy" />
+        <span className="text-muted text-xs">
+          {language === "text" ? m.pub_docs_code_formula() : language}
+        </span>
+        <CodeBlock.CopyButton code={text} aria-label={m.pub_docs_code_copy()} />
       </CodeBlock.Header>
       <CodeBlock.Code code={text} language={language} />
     </CodeBlock>

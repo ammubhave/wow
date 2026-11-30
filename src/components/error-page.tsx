@@ -3,6 +3,7 @@ import {Link, useRouter, type ErrorComponentProps} from "@tanstack/react-router"
 import {LayoutGridIcon, RotateCwIcon} from "lucide-react";
 
 import {FaultyTerminal} from "@/components/faulty-terminal";
+import {m} from "@/paraglide/messages";
 
 /**
  * The router's error page: a page that failed to load or crashed. Reported to PostHog by the
@@ -15,10 +16,8 @@ export function ErrorPage({reset}: ErrorComponentProps) {
       {/* A faulty terminal flickering behind the message. */}
       <FaultyTerminal className="absolute inset-0 -z-10" />
       <div className="flex max-w-md flex-col gap-2">
-        <h1 className="text-xl font-semibold">This page did not load</h1>
-        <p className="text-muted text-sm">
-          An error occurred on our side. We got a report about it. Try again.
-        </p>
+        <h1 className="text-xl font-semibold">{m.pub_error_title()}</h1>
+        <p className="text-muted text-sm">{m.pub_error_text()}</p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button
@@ -28,11 +27,11 @@ export function ErrorPage({reset}: ErrorComponentProps) {
             void router.invalidate();
           }}>
           <RotateCwIcon />
-          Try again
+          {m.pub_error_try_again()}
         </Button>
         <Link to="/workspaces" className={buttonVariants({variant: "primary"})}>
           <LayoutGridIcon />
-          My workspaces
+          {m.pub_nav_my_workspaces()}
         </Link>
       </div>
     </main>

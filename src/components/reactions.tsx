@@ -10,6 +10,7 @@ import {cn} from "tailwind-variants";
 import {IconButton} from "@/components/icon-button";
 import {customEmojiUrl} from "@/components/settings/workspace-look-cards";
 import {useWorkspace} from "@/hooks/use-workspace";
+import {m} from "@/paraglide/messages";
 
 /**
  * Chat reactions: any emoji, or one of the team's own (":name:"). Messages from before reactions
@@ -95,11 +96,13 @@ export function ReactionPicker({onReact}: {onReact: (reaction: string) => void})
   };
   return (
     <Popover isOpen={isOpen} onOpenChange={setIsOpen}>
-      <ChatMessage.Action aria-label="Add reaction" tooltip="Add reaction">
+      <ChatMessage.Action aria-label={m.cn_reactions_add()} tooltip={m.cn_reactions_add()}>
         <SmilePlusIcon className="size-4" />
       </ChatMessage.Action>
       <Popover.Content placement="top end">
-        <Popover.Dialog aria-label="Reactions" className="flex w-72 flex-col gap-1 p-1">
+        <Popover.Dialog
+          aria-label={m.cn_reactions_dialog_aria()}
+          className="flex w-72 flex-col gap-1 p-1">
           <div className="flex flex-wrap gap-0.5">
             {QUICK.map(emoji => (
               <Button
@@ -133,8 +136,8 @@ export function ReactionPicker({onReact}: {onReact: (reaction: string) => void})
               columns={8}
               onEmojiSelect={({emoji}) => pick(emoji)}>
               <EmojiPicker.Search
-                aria-label="Search emoji"
-                placeholder="Search emoji…"
+                aria-label={m.cn_reactions_search_aria()}
+                placeholder={m.cn_reactions_search_placeholder()}
                 className="bg-default mb-1 px-2 py-1 text-sm outline-none"
                 autoFocus
               />
@@ -143,14 +146,14 @@ export function ReactionPicker({onReact}: {onReact: (reaction: string) => void})
                   <Spinner size="sm" />
                 </EmojiPicker.Loading>
                 <EmojiPicker.Empty className="text-muted p-4 text-center text-sm">
-                  No emoji found.
+                  {m.cn_reactions_empty()}
                 </EmojiPicker.Empty>
                 <EmojiPicker.List components={PICKER_PARTS} />
               </EmojiPicker.Viewport>
             </EmojiPicker.Root>
           ) : (
             <Button size="sm" variant="ghost" onPress={() => setShowAll(true)}>
-              More emoji…
+              {m.cn_reactions_more()}
             </Button>
           )}
         </Popover.Dialog>

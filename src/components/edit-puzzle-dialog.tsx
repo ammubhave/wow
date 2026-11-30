@@ -8,6 +8,7 @@ import {useWorkspace} from "@/hooks/use-workspace";
 import {parseTypedAnswers, splitAnswers} from "@/lib/answers";
 import {getPuzzleStatusGroups, getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
@@ -87,26 +88,30 @@ export function EditPuzzleDialog({
       trigger={children}>
       <Modal.Container>
         <Modal.Dialog aria-describedby={undefined}>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Edit puzzle</Modal.Heading>
+            <Modal.Heading>{m.ca_edit_puzzle_title()}</Modal.Heading>
           </Modal.Header>
           <Modal.Body>
             <form.AppForm>
               <form.Form>
                 <form.AppField
                   name="name"
-                  validators={{onSubmit: z.string().trim().min(1, "Give the puzzle a name.")}}
+                  validators={{onSubmit: z.string().trim().min(1, m.ca_add_puzzle_name_required())}}
                   children={field => (
-                    <field.TextField variant="secondary" label="Name" autoComplete="off" />
+                    <field.TextField
+                      variant="secondary"
+                      label={m.ca_common_name()}
+                      autoComplete="off"
+                    />
                   )}
                 />
                 <form.AppField
                   name="parentPuzzleId"
                   children={field => (
-                    <field.SelectField variant="secondary" label="Goes in">
+                    <field.SelectField variant="secondary" label={m.ca_add_puzzle_goes_in()}>
                       <PlacementOptions rounds={workspace.rounds} excludeId={puzzle.id} />
                     </field.SelectField>
                   )}
@@ -117,10 +122,10 @@ export function EditPuzzleDialog({
                     children={field => (
                       <field.TextField
                         variant="secondary"
-                        label="Answer"
+                        label={m.ca_edit_puzzle_answer()}
                         className="font-mono"
                         autoComplete="off"
-                        description="Put ; between answers."
+                        description={m.ca_edit_puzzle_answer_description()}
                       />
                     )}
                   />
@@ -135,13 +140,13 @@ export function EditPuzzleDialog({
                         onChange={value => field.handleChange(String(value))}
                         onBlur={() => field.handleBlur()}
                         className="flex flex-col items-start gap-1">
-                        <Label>How many</Label>
+                        <Label>{m.ca_edit_puzzle_how_many()}</Label>
                         <NumberStepper.Group>
                           <NumberStepper.DecrementButton />
                           <NumberStepper.Value />
                           <NumberStepper.IncrementButton />
                         </NumberStepper.Group>
-                        <Description>Number of answers.</Description>
+                        <Description>{m.ca_edit_puzzle_answer_count_description()}</Description>
                       </NumberStepper>
                     )}
                   />
@@ -152,7 +157,7 @@ export function EditPuzzleDialog({
                     return (
                       <field.SelectField
                         variant="secondary"
-                        label="Status"
+                        label={m.ca_edit_puzzle_status()}
                         items={getPuzzleStatusOptions()}>
                         {getPuzzleStatusGroups().map(group => (
                           <ListBox.Section
@@ -179,23 +184,19 @@ export function EditPuzzleDialog({
                   children={field => (
                     <field.ComboboxMultipleField
                       variant="secondary"
-                      label="Tags"
+                      label={m.ca_common_tags()}
                       items={workspace.tags}
                     />
                   )}
                 />
                 <form.AppField
                   name="link"
-                  validators={{
-                    onSubmit: z
-                      .url("Enter a web address, like https://hunt.example/puzzles/name")
-                      .or(z.literal("")),
-                  }}
+                  validators={{onSubmit: z.url(m.ca_common_url_error()).or(z.literal(""))}}
                   children={field => (
                     <field.TextField
                       variant="secondary"
-                      label="Link"
-                      description="The puzzle page on the hunt site."
+                      label={m.ca_common_link()}
+                      description={m.ca_add_puzzle_link_description()}
                       type="url"
                       autoComplete="off"
                     />
@@ -204,7 +205,7 @@ export function EditPuzzleDialog({
                 <form.AppField
                   name="isMetaPuzzle"
                   children={field => (
-                    <field.CheckboxField variant="secondary" label="It is a meta" />
+                    <field.CheckboxField variant="secondary" label={m.ca_edit_puzzle_is_meta()} />
                   )}
                 />
               </form.Form>
@@ -212,7 +213,7 @@ export function EditPuzzleDialog({
           </Modal.Body>
           <Modal.Footer>
             <form.AppForm>
-              <form.SubmitButton>Save</form.SubmitButton>
+              <form.SubmitButton>{m.ca_common_save()}</form.SubmitButton>
             </form.AppForm>
           </Modal.Footer>
         </Modal.Dialog>

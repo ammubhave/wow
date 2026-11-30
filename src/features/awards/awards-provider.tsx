@@ -5,6 +5,7 @@ import {cn} from "tailwind-variants";
 
 import {useWorkspace} from "@/hooks/use-workspace";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 import {computeRecap, isSolve} from "./compute";
 
@@ -123,7 +124,7 @@ export function AwardBadges({
           <Tooltip.Trigger>
             <span
               role="img"
-              aria-label={`${badge.title}: ${badge.stat}`}
+              aria-label={m.core_awards_badge_label({title: badge.title, stat: badge.stat})}
               className="cursor-default text-[0.95em] leading-none">
               {badge.emoji}
             </span>
@@ -133,7 +134,7 @@ export function AwardBadges({
               {badge.emoji} {badge.title}
             </span>
             <span className="text-muted">
-              {capitalize(badge.stat)}. This is the most on the team.
+              {m.core_awards_badge_most({stat: capitalize(badge.stat)})}
             </span>
           </Tooltip.Content>
         </Tooltip>
@@ -161,10 +162,13 @@ export function AwardsSummary({userId}: {userId: string | null | undefined}) {
         <li key={chase.title} className="text-muted flex items-baseline gap-2">
           <span aria-hidden="true">{chase.place === 2 ? "🥈" : "🥉"}</span>
           <span>
-            {chase.title}:{" "}
             {chase.behind === "tied"
-              ? `tied with ${chase.leader}`
-              : `${chase.behind} behind ${chase.leader}`}
+              ? m.core_awards_chase_tied({title: chase.title, leader: chase.leader})
+              : m.core_awards_chase_behind({
+                  title: chase.title,
+                  behind: chase.behind,
+                  leader: chase.leader,
+                })}
           </span>
         </li>
       ))}

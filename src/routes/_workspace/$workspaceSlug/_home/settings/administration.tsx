@@ -15,11 +15,12 @@ import {useWorkspace} from "@/hooks/use-workspace";
 import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
 import {orpc} from "@/lib/orpc";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/settings/administration")({
   component: RouteComponent,
   pendingComponent: AdministrationSkeleton,
-  head: () => ({meta: [{title: "Administration | Workspace settings | WOW"}]}),
+  head: () => ({meta: [{title: m.ws_admin_head_title()}]}),
 });
 
 function RouteComponent() {
@@ -34,8 +35,8 @@ function RouteComponent() {
         <Alert>
           <Alert.Indicator />
           <Alert.Content>
-            <Alert.Title>Only owners can change these settings</Alert.Title>
-            <Alert.Description>To change them, ask an owner (see Members).</Alert.Description>
+            <Alert.Title>{m.ws_admin_owners_only_title()}</Alert.Title>
+            <Alert.Description>{m.ws_admin_owners_only_description()}</Alert.Description>
           </Alert.Content>
         </Alert>
       )}
@@ -52,14 +53,12 @@ function DeleteWorkspaceCard() {
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Delete workspace</Card.Title>
-        <Card.Description>
-          Deletes the workspace and all its data. You cannot undo this.
-        </Card.Description>
+        <Card.Title>{m.ws_admin_delete_title()}</Card.Title>
+        <Card.Description>{m.ws_admin_delete_description()}</Card.Description>
       </Card.Header>
       <Card.Footer>
         <Button variant="danger" isDisabled>
-          Contact support to delete
+          {m.ws_admin_delete_button()}
         </Button>
       </Card.Footer>
     </Card>
@@ -78,13 +77,11 @@ function ArchiveWorkspaceCard({isOwner}: {isOwner: boolean}) {
       {
         onSuccess: () => {
           setIsConfirming(false);
-          toast.success(archived ? "The workspace is archived." : "The workspace is unarchived.");
+          toast.success(archived ? m.ws_admin_archived_toast() : m.ws_admin_unarchived_toast());
         },
         onError: () =>
           toast.error(
-            archived
-              ? "Could not archive the workspace. Try again."
-              : "Could not unarchive the workspace. Try again."
+            archived ? m.ws_admin_archive_failed_toast() : m.ws_admin_unarchive_failed_toast()
           ),
       }
     );
@@ -92,17 +89,15 @@ function ArchiveWorkspaceCard({isOwner}: {isOwner: boolean}) {
     <Card>
       <Card.Header>
         <Card.Title className="flex items-center gap-2">
-          Archive workspace
+          {m.ws_admin_archive_title()}
           {isArchived && (
             <Chip size="sm" variant="soft">
-              <Chip.Label>Archived</Chip.Label>
+              <Chip.Label>{m.ws_admin_archived_chip()}</Chip.Label>
             </Chip>
           )}
         </Card.Title>
         <Card.Description>
-          {isArchived
-            ? "The workspace is read-only and hidden from all workspace lists. Unarchive it to restore it."
-            : "When the hunt ends, make the workspace read-only and hide it from all workspace lists. No data is deleted. You can unarchive it."}
+          {isArchived ? m.ws_admin_archived_description() : m.ws_admin_archive_description()}
         </Card.Description>
       </Card.Header>
       <Card.Footer>
@@ -113,19 +108,18 @@ function ArchiveWorkspaceCard({isOwner}: {isOwner: boolean}) {
           // Unarchiving only gives things back, so it doesn't ask.
           onPress={() => (isArchived ? setArchived(false) : setIsConfirming(true))}>
           {isArchived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-          {isArchived ? "Unarchive" : "Archive"}
+          {isArchived ? m.ws_admin_unarchive_button() : m.ws_admin_archive_button()}
         </Button>
       </Card.Footer>
       <ConfirmDialog
         isOpen={isConfirming}
         onOpenChange={setIsConfirming}
-        heading="Archive this workspace?"
-        confirmLabel="Archive"
+        heading={m.ws_admin_archive_confirm_heading()}
+        confirmLabel={m.ws_admin_archive_button()}
         status="warning"
         isPending={mutation.isPending}
         onConfirm={() => setArchived(true)}>
-        The workspace becomes read-only for all members. It does not show in their workspace lists.
-        No data is deleted, and you can unarchive it here.
+        {m.ws_admin_archive_confirm_body()}
       </ConfirmDialog>
     </Card>
   );
@@ -140,7 +134,7 @@ function WorkspacePasswordCard({canEdit}: {canEdit: boolean}) {
     onSubmit: ({value}) => {
       mutation.mutate(
         {workspaceSlug, ...value},
-        {onSuccess: () => toast.success("Workspace password saved.")}
+        {onSuccess: () => toast.success(m.ws_admin_password_saved_toast())}
       );
       // Untouched again, the form follows the workspace (now showing this change) from here on.
       form.reset(value);
@@ -150,21 +144,19 @@ function WorkspacePasswordCard({canEdit}: {canEdit: boolean}) {
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Workspace password</Card.Title>
-        <Card.Description>
-          Members use this password and the invitation link to join.
-        </Card.Description>
+        <Card.Title>{m.ws_admin_password_title()}</Card.Title>
+        <Card.Description>{m.ws_admin_password_description()}</Card.Description>
       </Card.Header>
       <form.AppForm>
         <Card.Content>
           <form.Form>
             <form.AppField
               name="password"
-              validators={{onSubmit: z.string().min(8, "Use at least 8 characters.")}}>
+              validators={{onSubmit: z.string().min(8, m.ws_admin_password_min_length())}}>
               {field => (
                 <field.PasswordField
                   variant="secondary"
-                  aria-label="Workspace password"
+                  aria-label={m.ws_admin_password_title()}
                   // Members can still see it, to tell teammates how to join.
                   readOnly={!canEdit}
                 />
@@ -174,7 +166,7 @@ function WorkspacePasswordCard({canEdit}: {canEdit: boolean}) {
         </Card.Content>
         {canEdit && (
           <Card.Footer>
-            <form.SubmitButton savesChanges>Save</form.SubmitButton>
+            <form.SubmitButton savesChanges>{m.ws_save()}</form.SubmitButton>
           </Card.Footer>
         )}
       </form.AppForm>

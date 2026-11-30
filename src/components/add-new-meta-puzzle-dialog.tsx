@@ -5,6 +5,7 @@ import {z} from "zod";
 import {IconTooltip} from "@/components/icon-button";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {newId, workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
@@ -37,22 +38,22 @@ export function AddNewMetaPuzzleDialog({
     <ControlledModal isOpen={open} onOpenChange={setOpen} trigger={children}>
       <Modal.Container>
         <Modal.Dialog aria-describedby={undefined}>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Add a meta</Modal.Heading>
+            <Modal.Heading>{m.ca_add_meta_title()}</Modal.Heading>
           </Modal.Header>
           <form.AppForm>
             <Modal.Body>
               <form.Form>
                 <form.AppField
                   name="name"
-                  validators={{onSubmit: z.string().trim().min(1, "Give the meta a name.")}}
+                  validators={{onSubmit: z.string().trim().min(1, m.ca_add_meta_name_required())}}
                   children={field => (
                     <field.TextField
                       variant="secondary"
-                      label="Name"
+                      label={m.ca_common_name()}
                       autoFocus
                       autoComplete="off"
                     />
@@ -63,24 +64,20 @@ export function AddNewMetaPuzzleDialog({
                   children={field => (
                     <field.ComboboxMultipleField
                       variant="secondary"
-                      label="Tags"
+                      label={m.ca_common_tags()}
                       items={workspace.tags}
                     />
                   )}
                 />
                 <form.AppField
                   name="link"
-                  validators={{
-                    onSubmit: z
-                      .url("Enter a web address, like https://hunt.example/puzzles/name")
-                      .or(z.literal("")),
-                  }}
+                  validators={{onSubmit: z.url(m.ca_common_url_error()).or(z.literal(""))}}
                   children={field => (
                     <field.TextField
                       variant="secondary"
-                      label="Link"
+                      label={m.ca_common_link()}
                       type="url"
-                      description="The meta page on the hunt site."
+                      description={m.ca_add_meta_link_description()}
                     />
                   )}
                 />
@@ -88,13 +85,16 @@ export function AddNewMetaPuzzleDialog({
                   name="assignUnassignedPuzzles"
                   validators={{onSubmit: z.boolean()}}
                   children={field => (
-                    <field.CheckboxField variant="secondary" label="Assign unassigned puzzles" />
+                    <field.CheckboxField
+                      variant="secondary"
+                      label={m.ca_add_meta_assign_unassigned()}
+                    />
                   )}
                 />
               </form.Form>
             </Modal.Body>
             <Modal.Footer>
-              <form.SubmitButton>Add meta</form.SubmitButton>
+              <form.SubmitButton>{m.ca_add_meta_submit()}</form.SubmitButton>
             </Modal.Footer>
           </form.AppForm>
         </Modal.Dialog>

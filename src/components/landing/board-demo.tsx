@@ -3,18 +3,22 @@ import {CheckIcon, StarIcon} from "lucide-react";
 import {useEffect, useState} from "react";
 import {cn} from "tailwind-variants";
 
+import {m} from "@/paraglide/messages";
+
 import {DecryptedText} from "../decrypted-text";
 import {SolveSpark} from "../solve-spark";
 
 type Status = "solved" | "in-progress" | "needs-eyes" | "stuck";
 
-const STATUS: Record<Status, {label: string; color: "success" | "accent" | "warning" | "danger"}> =
-  {
-    solved: {label: "Solved", color: "success"},
-    "in-progress": {label: "Active", color: "accent"},
-    "needs-eyes": {label: "Needs eyes", color: "warning"},
-    stuck: {label: "Stuck", color: "danger"},
-  };
+const STATUS: Record<
+  Status,
+  {label: () => string; color: "success" | "accent" | "warning" | "danger"}
+> = {
+  solved: {label: m.pub_demo_status_solved, color: "success"},
+  "in-progress": {label: m.pub_demo_status_active, color: "accent"},
+  "needs-eyes": {label: m.pub_demo_status_needs_eyes, color: "warning"},
+  stuck: {label: m.pub_demo_status_stuck, color: "danger"},
+};
 
 // A pretend round. The demo solves the unsolved ones top to bottom, one per tick.
 const PUZZLES = [
@@ -75,7 +79,7 @@ export function BoardDemo() {
         <div className="bg-surface-secondary flex items-center gap-3 px-3 py-2">
           <span className="font-semibold">Act I · The Heist</span>
           <ProgressBar
-            aria-label="Round progress"
+            aria-label={m.pub_demo_round_progress()}
             value={(solved / rows.length) * 100}
             size="sm"
             color={solved === rows.length ? "success" : "accent"}
@@ -127,7 +131,7 @@ export function BoardDemo() {
               </span>
               <SolveSpark isSolved={rowSolved}>
                 <Chip size="sm" variant="soft" color={status.color} className="w-24 justify-center">
-                  {status.label}
+                  {status.label()}
                 </Chip>
               </SolveSpark>
               <span className="hidden w-20 justify-end sm:flex">

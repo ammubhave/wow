@@ -8,6 +8,7 @@ import {isWithin, placeAmong, placeSchema} from "@/lib/board-order";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {invariant} from "@/lib/invariant";
+import {m} from "@/paraglide/messages";
 
 import {invalidateWorkspace} from "../do/workspace";
 import {trackServerEvent} from "../posthog";
@@ -96,11 +97,11 @@ export const puzzlesRouter = {
                 .get()
             )?.roundId;
       if (!roundId) {
-        throw new ORPCError("NOT_FOUND", {message: "Round not found."});
+        throw new ORPCError("NOT_FOUND", {message: m.core_server_puzzle_round_not_found()});
       }
       // A deleted puzzle's id stays retired: its stored data may still be on its way out.
       if (input.id && (await isDeletedPuzzleId(input.id))) {
-        throw new ORPCError("CONFLICT", {message: "That puzzle ID is in use. Try again."});
+        throw new ORPCError("CONFLICT", {message: m.core_server_puzzle_id_in_use()});
       }
 
       const link = input.link.trim();
@@ -164,7 +165,9 @@ export const puzzlesRouter = {
           .where(and(eq(schema.round.workspaceId, workspace.id), eq(schema.puzzle.link, link)))
           .get();
         throw new ORPCError("CONFLICT", {
-          message: `${existing?.name ?? "A puzzle"} is already on the board with that link.`,
+          message: existing
+            ? m.core_server_puzzle_duplicate_link_named({name: existing.name})
+            : m.core_server_puzzle_duplicate_link(),
           data: {puzzleId: existing?.id ?? null, name: existing?.name ?? null},
         });
       }
@@ -256,7 +259,7 @@ export const puzzlesRouter = {
       let roundId = undefined;
       if (input.parentPuzzleId !== undefined && input.parentPuzzleId !== null) {
         if (input.parentPuzzleId === puzzle.id) {
-          throw new ORPCError("BAD_REQUEST", {message: "A puzzle cannot be its own parent."});
+          throw new ORPCError("BAD_REQUEST", {message: m.core_server_puzzle_own_parent()});
         }
         const [targetRound, workspacePuzzles] = await Promise.all([
           db
@@ -289,16 +292,16 @@ export const puzzlesRouter = {
           // Only a meta takes feeders, and not one that feeds this puzzle (that would make a loop
           // that hides both from the board).
           if (!targetParent.isMetaPuzzle) {
-            throw new ORPCError("BAD_REQUEST", {message: "Puzzles can only feed a meta."});
+            throw new ORPCError("BAD_REQUEST", {message: m.core_server_puzzle_feed_meta_only()});
           }
           if (isWithin(id => byId.get(id)?.parentPuzzleId, targetParent.id, puzzle.id)) {
-            throw new ORPCError("BAD_REQUEST", {
-              message: "A meta cannot feed a puzzle that feeds it.",
-            });
+            throw new ORPCError("BAD_REQUEST", {message: m.core_server_puzzle_meta_cycle()});
           }
           roundId = targetParent.roundId;
         } else {
-          throw new ORPCError("NOT_FOUND", {message: "Round or parent puzzle not found."});
+          throw new ORPCError("NOT_FOUND", {
+            message: m.core_server_puzzle_round_or_parent_not_found(),
+          });
         }
       }
 
@@ -342,7 +345,7 @@ export const puzzlesRouter = {
           waitUntil(
             context.notification.broadcast(workspaceId, {
               type: "solved",
-              message: `Puzzle ${puzzle.name} was solved!`,
+              message: m.core_server_puzzle_solved({name: puzzle.name}),
               puzzleId: puzzle.id,
               puzzleName: input.name ?? puzzle.name,
               answer: (input.answer ?? puzzle.answer) || null,
@@ -455,12 +458,11 @@ export const puzzlesRouter = {
       let parentPuzzleId: string | null;
       if ("metaId" in input.to) {
         const meta = byId.get(input.to.metaId);
-        if (!meta?.isMetaPuzzle) throw new ORPCError("NOT_FOUND", {message: "Meta not found."});
+        if (!meta?.isMetaPuzzle)
+          throw new ORPCError("NOT_FOUND", {message: m.core_server_puzzle_meta_not_found()});
         // Not onto itself or anything feeding it (that would make a loop).
         if (isWithin(id => byId.get(id)?.parentPuzzleId, meta.id, puzzle.id)) {
-          throw new ORPCError("BAD_REQUEST", {
-            message: "A meta cannot feed a puzzle that feeds it.",
-          });
+          throw new ORPCError("BAD_REQUEST", {message: m.core_server_puzzle_meta_cycle()});
         }
         roundId = meta.roundId;
         parentPuzzleId = meta.id;
@@ -472,7 +474,8 @@ export const puzzlesRouter = {
             and(eq(schema.round.id, input.to.roundId), eq(schema.round.workspaceId, workspaceId))
           )
           .get();
-        if (!round) throw new ORPCError("NOT_FOUND", {message: "Round not found."});
+        if (!round)
+          throw new ORPCError("NOT_FOUND", {message: m.core_server_puzzle_round_not_found()});
         roundId = round.id;
         parentPuzzleId = null;
       }

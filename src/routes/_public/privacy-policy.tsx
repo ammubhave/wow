@@ -1,15 +1,16 @@
 import {createFileRoute} from "@tanstack/react-router";
 
 import {LegalPage} from "@/components/legal-page";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/privacy-policy")({
   component: RouteComponent,
-  head: () => ({meta: [{title: "Privacy Policy | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_privacy_head_title()}]}),
 });
 
 function RouteComponent() {
   return (
-    <LegalPage title="Privacy Policy" effectiveDate="September 5, 2024">
+    <LegalPage title={m.pub_legal_privacy_policy()} effectiveDate="September 5, 2024">
       <p>
         Welcome to Wafflehaüs Organized Workspaces ("WOW"). Your privacy is of utmost importance to
         us. This Privacy Policy outlines how we collect, use, and protect your information when you

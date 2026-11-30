@@ -2,6 +2,7 @@ import {useLocalStorage} from "usehooks-ts";
 import {z} from "zod";
 
 import {type PresenceStatus, presenceStatusSchema} from "@/lib/presence-status";
+import {m} from "@/paraglide/messages";
 
 /*
  * Your status (account menu, like Slack's): an emoji and a message, whether to show you as away,
@@ -14,22 +15,92 @@ export type MyStatus = PresenceStatus & {until: number | null};
 
 const storedSchema = presenceStatusSchema.extend({until: z.number().nullable()});
 
-/** Ready-made statuses, one click each (with how long they last, in minutes, or "tomorrow"). */
+/**
+ * Ready-made statuses, one click each (with how long they last, in minutes, or "tomorrow"). Their
+ * text is read when used (a getter), so it's in the language of the moment.
+ */
 export const STATUS_PRESETS: (PresenceStatus & {clearAfter: ClearAfter})[] = [
-  {emoji: "🚶", text: "Away", away: true, clearAfter: "never"},
-  {emoji: "☕", text: "On a break", away: false, clearAfter: "30m"},
-  {emoji: "🍽️", text: "Getting food", away: true, clearAfter: "1h"},
-  {emoji: "😴", text: "Sleeping", away: true, clearAfter: "tomorrow"},
-  {emoji: "🎧", text: "On a call", away: false, clearAfter: "1h"},
-  {emoji: "🧩", text: "Deep in a puzzle", away: false, clearAfter: "4h"},
+  {
+    emoji: "🚶",
+    get text() {
+      return m.core_lib_status_preset_away();
+    },
+    away: true,
+    clearAfter: "never",
+  },
+  {
+    emoji: "☕",
+    get text() {
+      return m.core_lib_status_preset_break();
+    },
+    away: false,
+    clearAfter: "30m",
+  },
+  {
+    emoji: "🍽️",
+    get text() {
+      return m.core_lib_status_preset_food();
+    },
+    away: true,
+    clearAfter: "1h",
+  },
+  {
+    emoji: "😴",
+    get text() {
+      return m.core_lib_status_preset_sleeping();
+    },
+    away: true,
+    clearAfter: "tomorrow",
+  },
+  {
+    emoji: "🎧",
+    get text() {
+      return m.core_lib_status_preset_call();
+    },
+    away: false,
+    clearAfter: "1h",
+  },
+  {
+    emoji: "🧩",
+    get text() {
+      return m.core_lib_status_preset_puzzle();
+    },
+    away: false,
+    clearAfter: "4h",
+  },
 ];
 
 export const CLEAR_AFTER = [
-  {id: "never", label: "Do not clear"},
-  {id: "30m", label: "30 minutes"},
-  {id: "1h", label: "1 hour"},
-  {id: "4h", label: "4 hours"},
-  {id: "tomorrow", label: "Tomorrow morning"},
+  {
+    id: "never",
+    get label() {
+      return m.core_lib_status_clear_never();
+    },
+  },
+  {
+    id: "30m",
+    get label() {
+      return m.core_lib_status_clear_30m();
+    },
+  },
+  {
+    id: "1h",
+    get label() {
+      return m.core_lib_status_clear_1h();
+    },
+  },
+  {
+    id: "4h",
+    get label() {
+      return m.core_lib_status_clear_4h();
+    },
+  },
+  {
+    id: "tomorrow",
+    get label() {
+      return m.core_lib_status_clear_tomorrow();
+    },
+  },
 ] as const;
 export type ClearAfter = (typeof CLEAR_AFTER)[number]["id"];
 

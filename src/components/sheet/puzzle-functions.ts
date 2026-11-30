@@ -1,5 +1,7 @@
 import type {FUniver} from "@univerjs/presets";
 
+import {m} from "@/paraglide/messages";
+
 import {elementwise, type Matrix, toNumber, toText} from "./google-functions";
 import {anagrams, letters, loadWordList, matches} from "./wordlist";
 
@@ -158,7 +160,7 @@ export function morse(input: string) {
 
 /** Results down a column, or a note when there are none. */
 const column = (words: string[]): Matrix | string =>
-  words.length > 0 ? words.map(word => [word]) : "No matches";
+  words.length > 0 ? words.map(word => [word]) : m.cn_sheet_fn_no_matches();
 
 /** How many results a lookup lists: 50 unless asked, at most 1000. */
 const resultLimit = (limit: unknown) => {
@@ -173,29 +175,29 @@ export function registerPuzzleFunctions(univerAPI: FUniver) {
     formula.registerFunction(
       "CAESAR",
       (value: unknown, shift: unknown) => caesar(text(value), Number(scalar(shift) ?? 0) || 0),
-      "Shifts each letter by a number of places: =CAESAR(A1, 3)"
+      `${m.cn_sheet_fn_caesar()}: =CAESAR(A1, 3)`
     ),
     formula.registerFunction(
       "A1Z26",
       (value: unknown) => a1z26(text(value)),
-      "Converts numbers to letters (1 = A) or letters to numbers: =A1Z26(A1)"
+      `${m.cn_sheet_fn_a1z26()}: =A1Z26(A1)`
     ),
     formula.registerFunction(
       "CAESARALL",
       (value: unknown) => (text(value) ? caesarAll(text(value)) : ""),
-      "Lists all 25 shifts of the text, one per row: =CAESARALL(A1)"
+      `${m.cn_sheet_fn_caesarall()}: =CAESARALL(A1)`
     ),
     formula.registerFunction(
       "NTH",
       // Ranges work cell by cell (=NTH(A1:A10, B1:B10) extracts a letter from each row).
       (value: unknown, n: unknown) =>
         elementwise(value, n, (word, index) => nth(toText(word), toNumber(index))),
-      "The nth letter, skipping spaces, digits and punctuation (negative counts from the end): =NTH(A1, 3)"
+      `${m.cn_sheet_fn_nth()}: =NTH(A1, 3)`
     ),
     formula.registerFunction(
       "MORSE",
       (value: unknown) => morse(text(value)),
-      "Decodes Morse (. or · for dit, - or _ for dah; / between words) or encodes text: =MORSE(A1)"
+      `${m.cn_sheet_fn_morse()}: =MORSE(A1)`
     ),
   ];
   // Word-list lookups: async, since the list is downloaded the first time one is used.
@@ -204,13 +206,13 @@ export function registerPuzzleFunctions(univerAPI: FUniver) {
       "MATCHES",
       async (pattern: unknown, limit: unknown) =>
         column(matches(await loadWordList(), text(pattern), resultLimit(limit))),
-      'Words and phrases fitting a pattern, best first (? any letter, * any run, @ vowel, # consonant): =MATCHES("C?T")'
+      `${m.cn_sheet_fn_matches()}: =MATCHES("C?T")`
     ),
     formula.registerAsyncFunction(
       "ANAGRAMS",
       async (value: unknown, limit: unknown) =>
         column(anagrams(await loadWordList(), text(value), resultLimit(limit))),
-      "Words and phrases using exactly these letters, best first (? is a blank): =ANAGRAMS(A1)"
+      `${m.cn_sheet_fn_anagrams()}: =ANAGRAMS(A1)`
     ),
     formula.registerAsyncFunction(
       "ISWORD",
@@ -218,7 +220,7 @@ export function registerPuzzleFunctions(univerAPI: FUniver) {
         const word = letters(text(value));
         return word ? (await loadWordList()).has(word) : false;
       },
-      "TRUE if the text is a word or phrase in the word list (spaces ignored): =ISWORD(A1)"
+      `${m.cn_sheet_fn_isword()}: =ISWORD(A1)`
     )
   );
   return {dispose: () => registered.forEach(r => r.dispose())};

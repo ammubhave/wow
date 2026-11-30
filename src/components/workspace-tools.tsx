@@ -7,6 +7,7 @@ import {toast} from "sonner";
 import {HelpLink} from "@/docs/components/help-link";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 import {DiscordSetup} from "./discord-card-contents";
 import {GoogleDriveSetup} from "./google-drive-contents";
@@ -97,7 +98,7 @@ function useSetTools(workspaceSlug: string) {
   return (tools: {sheetsTool?: "builtin" | "google"; voiceTool?: "builtin" | "discord"}) =>
     mutation.mutate(
       {workspaceSlug, ...tools},
-      {onError: () => toast.error("Could not save. Try again.")}
+      {onError: () => toast.error(m.cn_tools_save_error())}
     );
 }
 
@@ -112,19 +113,19 @@ export function SpreadsheetChoice({
   const setTools = useSetTools(workspaceSlug);
   return (
     <ToolChoice
-      title="Puzzle sheets"
-      help={<HelpLink slug="google-drive">Compare the options</HelpLink>}
+      title={m.cn_tools_sheets_title()}
+      help={<HelpLink slug="google-drive">{m.cn_tools_compare_options()}</HelpLink>}
       options={[
         {
           value: "builtin",
-          title: "Built-in sheets",
-          description: "A WOW sheet for each puzzle. No setup is necessary.",
+          title: m.cn_tools_sheets_builtin_title(),
+          description: m.cn_tools_sheets_builtin_description(),
           icon: <SheetIcon />,
         },
         {
           value: "google",
           title: "Google Sheets",
-          description: "A Google Sheet in your team's Drive for each puzzle.",
+          description: m.cn_tools_sheets_google_description(),
           icon: <FileSpreadsheetIcon />,
         },
       ]}
@@ -147,19 +148,19 @@ export function VoiceChoice({workspaceSlug, redirectUrl, isDisabled = false, hid
   const setTools = useSetTools(workspaceSlug);
   return (
     <ToolChoice
-      title="Voice calls"
-      help={<HelpLink slug="discord">Compare the options</HelpLink>}
+      title={m.cn_tools_voice_title()}
+      help={<HelpLink slug="discord">{m.cn_tools_compare_options()}</HelpLink>}
       options={[
         {
           value: "builtin",
-          title: "WOW calls",
-          description: "A voice call on each puzzle page. No setup is necessary.",
+          title: m.cn_tools_voice_builtin_title(),
+          description: m.cn_tools_voice_builtin_description(),
           icon: <HeadphonesIcon />,
         },
         {
           value: "discord",
           title: "Discord",
-          description: "A voice channel on your Discord server for each puzzle.",
+          description: m.cn_tools_voice_discord_description(),
           icon: <DiscordIcon />,
         },
       ]}

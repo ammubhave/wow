@@ -4,6 +4,7 @@ import {useMutation} from "@tanstack/react-query";
 import {IconTooltip} from "@/components/icon-button";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
@@ -37,11 +38,11 @@ export function MovePuzzleDialog({
     <ControlledModal isOpen={open} onOpenChange={setOpen}>
       <Modal.Container size="sm">
         <Modal.Dialog aria-describedby={undefined}>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Move {puzzle.name}</Modal.Heading>
+            <Modal.Heading>{m.ca_move_puzzle_heading({name: puzzle.name})}</Modal.Heading>
           </Modal.Header>
           <form.AppForm>
             <Modal.Body>
@@ -49,7 +50,7 @@ export function MovePuzzleDialog({
                 <form.AppField
                   name="parentPuzzleId"
                   children={field => (
-                    <field.SelectField variant="secondary" label="Goes in">
+                    <field.SelectField variant="secondary" label={m.ca_add_puzzle_goes_in()}>
                       <PlacementOptions rounds={workspace.rounds} excludeId={puzzle.id} />
                     </field.SelectField>
                   )}
@@ -57,7 +58,7 @@ export function MovePuzzleDialog({
               </form.Form>
             </Modal.Body>
             <Modal.Footer>
-              <form.SubmitButton>Move</form.SubmitButton>
+              <form.SubmitButton>{m.ca_move_puzzle_submit()}</form.SubmitButton>
             </Modal.Footer>
           </form.AppForm>
         </Modal.Dialog>

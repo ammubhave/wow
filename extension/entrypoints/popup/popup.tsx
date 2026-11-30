@@ -11,12 +11,14 @@ import {
   Switch,
   TextField,
 } from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useMutation, useQuery} from "@tanstack/react-query";
 import {CheckIcon, ExternalLinkIcon, LogOutIcon, PanelRightOpenIcon} from "lucide-react";
 import {useEffect, useState} from "react";
 
 import {userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {client, orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 import {ask, type PuzzleMatch, type TabMessage} from "../../lib/messages";
 import {signIn, signOut, startPageAuth, useExtensionUser} from "../../lib/page-auth";
@@ -64,9 +66,7 @@ function SignIn() {
   const [error, setError] = useState<string>();
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-muted text-sm">
-        See and update the puzzles of your team next to the hunt pages.
-      </p>
+      <p className="text-muted text-sm">{m.core_ext_popup_intro()}</p>
       {error && <p className="text-danger text-sm">{error}</p>}
       <Button
         isPending={pending}
@@ -75,11 +75,11 @@ function SignIn() {
           setError(undefined);
           signIn()
             .catch((e: unknown) =>
-              setError(e instanceof Error ? e.message : "Could not sign in. Try again.")
+              setError(e instanceof Error ? e.message : m.core_ext_popup_sign_in_failed())
             )
             .finally(() => setPending(false));
         }}>
-        Sign in to WOW
+        {m.core_ext_popup_sign_in()}
       </Button>
     </div>
   );
@@ -96,7 +96,7 @@ function AccountMenu({
 }) {
   return (
     <Dropdown>
-      <Button variant="ghost" size="sm" isIconOnly aria-label="Account">
+      <Button variant="ghost" size="sm" isIconOnly aria-label={m.core_ext_popup_account()}>
         <Avatar size="sm" className="size-6">
           <Avatar.Image src={userAvatarSrc({email, image})} alt="" />
           <Avatar.Fallback>{userInitials(name)}</Avatar.Fallback>
@@ -115,9 +115,9 @@ function AccountMenu({
               </div>
             </Dropdown.Item>
           </Dropdown.Section>
-          <Dropdown.Item id="sign-out" textValue="Sign out">
+          <Dropdown.Item id="sign-out" textValue={m.core_ext_popup_sign_out()}>
             <LogOutIcon />
-            <Label>Sign out</Label>
+            <Label>{m.core_ext_popup_sign_out()}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
@@ -168,13 +168,13 @@ function SignedIn() {
   if (active.length === 0) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-muted text-sm">You are not in a WOW workspace.</p>
+        <p className="text-muted text-sm">{m.core_ext_popup_no_workspace()}</p>
         <a
           className={buttonVariants({variant: "secondary"})}
           href={`${ORIGIN}/workspaces`}
           target="_blank"
           rel="noopener noreferrer">
-          Create or join
+          {m.core_ext_popup_create_or_join()}
           <ExternalLinkIcon />
         </a>
       </div>
@@ -183,8 +183,8 @@ function SignedIn() {
   return (
     <div className="flex flex-col gap-4">
       <Select
-        aria-label="Workspace"
-        placeholder="Choose a workspace"
+        aria-label={m.core_ext_popup_workspace()}
+        placeholder={m.core_ext_popup_choose_workspace()}
         value={workspaceSlug}
         onChange={key => {
           void setDefaultWorkspace(typeof key === "string" ? key : null)
@@ -192,7 +192,7 @@ function SignedIn() {
             .then(() => saved.refetch())
             .then(() => queryClient.invalidateQueries({queryKey: ["page-match"]}));
         }}>
-        <Label>Workspace</Label>
+        <Label>{m.core_ext_popup_workspace()}</Label>
         <Select.Trigger>
           <Select.Value />
           <Select.Indicator />
@@ -229,7 +229,7 @@ function MentionSwitch() {
         <Switch.Control>
           <Switch.Thumb />
         </Switch.Control>
-        <span className="text-sm">Notify me of @mentions</span>
+        <span className="text-sm">{m.core_ext_popup_notify_mentions()}</span>
       </Switch.Content>
     </Switch>
   );
@@ -247,9 +247,7 @@ function ThisPage({workspaceSlug}: {workspaceSlug: string}) {
   });
   if (page.isPending) return null;
   if (!isWebPage) {
-    return (
-      <p className="text-muted text-sm">Open a puzzle page on the hunt site to see it here.</p>
-    );
+    return <p className="text-muted text-sm">{m.core_ext_popup_open_puzzle_page()}</p>;
   }
   if (match.isPending) return <Spinner className="self-center" />;
   if (match.data) return <Matched match={match.data} tabId={page.data!.tabId} />;
@@ -272,7 +270,11 @@ function Matched({match, tabId}: {match: PuzzleMatch; tabId: number}) {
       <div className="flex min-w-0 items-center gap-2">
         <CheckIcon className="text-success shrink-0" />
         <p className="min-w-0 truncate text-sm">
-          This page is <span className="font-semibold">{match.name}</span>
+          <ParaglideMessage
+            message={m.core_ext_popup_this_page_is}
+            inputs={{name: match.name}}
+            markup={{b: ({children}) => <span className="font-semibold">{children}</span>}}
+          />
         </p>
       </div>
       <div className="flex gap-2">
@@ -283,14 +285,14 @@ function Matched({match, tabId}: {match: PuzzleMatch; tabId: number}) {
             window.close();
           }}>
           <PanelRightOpenIcon />
-          Show sidebar
+          {m.core_ext_popup_show_sidebar()}
         </Button>
         <a
           className={buttonVariants({variant: "secondary"})}
           href={wowPuzzleUrl(match.workspaceSlug, match.puzzleId)}
           target="_blank"
           rel="noopener noreferrer">
-          Open in WOW
+          {m.core_ext_popup_open_in_wow()}
           <ExternalLinkIcon />
         </a>
       </div>
@@ -328,7 +330,7 @@ function AddPuzzle({
 
   const add = useMutation({
     mutationFn: async () => {
-      if (!chosenRound) throw new Error("Choose a round.");
+      if (!chosenRound) throw new Error(m.core_ext_popup_choose_round());
       const id = crypto.randomUUID();
       await client.puzzles.create({
         type: "puzzle",
@@ -352,15 +354,13 @@ function AddPuzzle({
   if (rounds.length === 0) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-muted text-sm">
-          Add a round to the workspace. Then you can add puzzles from here.
-        </p>
+        <p className="text-muted text-sm">{m.core_ext_popup_add_round_first()}</p>
         <a
           className={buttonVariants({variant: "secondary"})}
           href={`${ORIGIN}/${workspaceSlug}`}
           target="_blank"
           rel="noopener noreferrer">
-          Open board
+          {m.core_ext_popup_open_board()}
           <ExternalLinkIcon />
         </a>
       </div>
@@ -373,16 +373,16 @@ function AddPuzzle({
         e.preventDefault();
         add.mutate();
       }}>
-      <h2 className="text-sm font-semibold">Add this page as a puzzle</h2>
+      <h2 className="text-sm font-semibold">{m.core_ext_popup_add_page_title()}</h2>
       <TextField value={puzzleName} onChange={setName} isRequired>
-        <Label>Name</Label>
+        <Label>{m.core_ext_popup_name()}</Label>
         <Input variant="secondary" />
       </TextField>
       <Select
-        aria-label="Round"
+        aria-label={m.core_ext_popup_round()}
         value={chosenRound}
         onChange={key => setRoundId(typeof key === "string" ? key : null)}>
-        <Label>Round</Label>
+        <Label>{m.core_ext_popup_round()}</Label>
         <Select.Trigger>
           <Select.Value />
           <Select.Indicator />
@@ -399,7 +399,7 @@ function AddPuzzle({
       </Select>
       {add.error && <p className="text-danger text-sm">{add.error.message}</p>}
       <Button type="submit" isPending={add.isPending} isDisabled={!puzzleName.trim()}>
-        Add puzzle
+        {m.core_ext_popup_add_puzzle()}
       </Button>
     </form>
   );

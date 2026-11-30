@@ -3,6 +3,7 @@ import {cn} from "tailwind-variants";
 
 import {huntDate, splitHuntName} from "@/lib/exchange-hunts";
 import {monthColors} from "@/lib/month-colors";
+import {m} from "@/paraglide/messages";
 
 import {Grainient} from "./grainient";
 
@@ -54,7 +55,7 @@ export function ExchangeCover({
         <div className="flex items-start justify-between gap-4">
           {issue !== undefined ? (
             <span className="rounded-full bg-black/40 px-3 py-1 text-sm font-medium tabular-nums backdrop-blur">
-              No. {issue}
+              {m.pub_exchange_issue_number({issue})}
             </span>
           ) : (
             <span />

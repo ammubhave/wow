@@ -1,5 +1,8 @@
 import {Button} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useState} from "react";
+
+import {m} from "@/paraglide/messages";
 
 export function EggoText({text}: {text: string}) {
   if (text === "!help") {
@@ -29,12 +32,18 @@ function EggoLine({children}: {children: React.ReactNode}) {
 function EggoHelpText() {
   return (
     <div>
-      <EggoHeader>Commands:</EggoHeader>
+      <EggoHeader>{m.ca_eggo_commands()}</EggoHeader>
       <EggoLine>
-        <b>!stuck</b> - Get a random hint.
+        <ParaglideMessage
+          message={m.ca_eggo_help_stuck}
+          markup={{b: ({children}) => <b>{children}</b>}}
+        />
       </EggoLine>
       <EggoLine>
-        <b>!help</b> - Show this help.
+        <ParaglideMessage
+          message={m.ca_eggo_help_help}
+          markup={{b: ({children}) => <b>{children}</b>}}
+        />
       </EggoLine>
     </div>
   );
@@ -42,47 +51,49 @@ function EggoHelpText() {
 
 // Partially ripped from https://beta.vero.site/try
 // and https://www.alexirpan.com/2024/04/30/puzzlehunting-201.html
-const hints = [
-  "CHECK YOUR WORK!",
-  "Ask someone else to look. Do not over-explain.",
-  "Check again. Look for other ways to read the clues.",
-  "Pretend you know nothing about the subject. Read the data in a different way.",
-  "Mark the parts you are not sure of. Ask others to check them.",
-  "Read the puzzle again. Make sure you used everything.",
-  "Make sure you copied everything from the puzzle correctly.",
-  "Read the title and flavor text again. Look for allusions, encodings, wordplay, literal meanings and misdirection.",
-  "CHECK YOUR WORK!",
-  "Tell the chat ALL of your bad ideas.",
-  "Search for parts of the puzzle. Add theme words from the puzzle. Use quotes for exact matches.",
-  "Ask an AI.",
-  "Look for an order. If the puzzle does not give one, find it.",
-  "Think like the puzzle author. Find the constraints.",
-  "Skip a step. Do what comes after this step.",
-  "Read down the first letters.",
-  "Clean up your sheet. Order helps you see patterns.",
-  "Index numbers into words.",
-  "If you have words but no indexes, use nutrimatic: [first][second][third]...",
-  "Look for patterns in lengths of words or numbers.",
-  "Use positions of items as indexes.",
-  "CHECK YOUR WORK!",
-  "Search for an encoding.",
-  "Categorize if you can.",
-  "Read in row-order, column-order, or diagonally.",
-  "Convert letters to numbers (or vice versa).",
-  "Count everything, then add everything. Look for numbers that match or are multiples.",
-  "Look for coinciding letters.",
-  "Go deeper. Do the same step again on the result.",
-  "CHECK YOUR WORK!",
-  "~random anagram~ Anagram the uncertain letters (https://util.in/solver).",
-  "Draw what you have in 2D or 3D. Try maps, graphs, globes, keyboards and other layouts.",
-  "Read aloud everything that you found.",
-  "Ask others if you are missing a reference.",
-  "Take a break. Do something else.",
-  "CHECK YOUR WORK!",
-  "Check the puzzle presentation and formatting.",
+/** Read at render time, so they follow the current language. */
+const getHints = () => [
+  m.ca_eggo_hint_check_your_work(),
+  m.ca_eggo_hint_2(),
+  m.ca_eggo_hint_3(),
+  m.ca_eggo_hint_4(),
+  m.ca_eggo_hint_5(),
+  m.ca_eggo_hint_6(),
+  m.ca_eggo_hint_7(),
+  m.ca_eggo_hint_8(),
+  m.ca_eggo_hint_check_your_work(),
+  m.ca_eggo_hint_9(),
+  m.ca_eggo_hint_10(),
+  m.ca_eggo_hint_11(),
+  m.ca_eggo_hint_12(),
+  m.ca_eggo_hint_13(),
+  m.ca_eggo_hint_14(),
+  m.ca_eggo_hint_15(),
+  m.ca_eggo_hint_16(),
+  m.ca_eggo_hint_17(),
+  m.ca_eggo_hint_18(),
+  m.ca_eggo_hint_19(),
+  m.ca_eggo_hint_20(),
+  m.ca_eggo_hint_check_your_work(),
+  m.ca_eggo_hint_21(),
+  m.ca_eggo_hint_22(),
+  m.ca_eggo_hint_23(),
+  m.ca_eggo_hint_24(),
+  m.ca_eggo_hint_25(),
+  m.ca_eggo_hint_26(),
+  m.ca_eggo_hint_27(),
+  m.ca_eggo_hint_check_your_work(),
+  m.ca_eggo_hint_28(),
+  m.ca_eggo_hint_29(),
+  m.ca_eggo_hint_30(),
+  m.ca_eggo_hint_31(),
+  m.ca_eggo_hint_32(),
+  m.ca_eggo_hint_check_your_work(),
+  m.ca_eggo_hint_33(),
 ];
 
 function EggoStuckText() {
+  const hints = getHints();
   // Start on a random hint other than #1. Only rendered client-side (chat arrives over a websocket),
   // so the random initial value can't cause a hydration mismatch.
   const [eggoNum, setEggoNum] = useState(() =>
@@ -101,11 +112,11 @@ function EggoStuckText() {
   };
   return (
     <div>
-      <EggoHeader>Try this</EggoHeader>
+      <EggoHeader>{m.ca_eggo_try_this()}</EggoHeader>
       <EggoLine>
         #{eggoNum + 1} - {hints[eggoNum]}
       </EggoLine>
-      <br /> <Button onPress={rollEggoNum}>🧇 Roll</Button>
+      <br /> <Button onPress={rollEggoNum}>🧇 {m.ca_eggo_roll()}</Button>
     </div>
   );
 }

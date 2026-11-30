@@ -3,6 +3,7 @@ import {useMutation} from "@tanstack/react-query";
 
 import {IconTooltip} from "@/components/icon-button";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {ControlledAlertDialog} from "./controlled-dialog";
 
@@ -28,23 +29,25 @@ export function DeleteRoundDialog({
     <ControlledAlertDialog isOpen={open} onOpenChange={setOpen} trigger={children}>
       <AlertDialog.Container size="sm">
         <AlertDialog.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <AlertDialog.CloseTrigger />
           </IconTooltip>
           <AlertDialog.Header>
             <AlertDialog.Icon status="danger" />
-            <AlertDialog.Heading>Delete {roundName}?</AlertDialog.Heading>
+            <AlertDialog.Heading>
+              {m.ca_delete_round_heading({name: roundName})}
+            </AlertDialog.Heading>
           </AlertDialog.Header>
           <AlertDialog.Body>
             <p>
               {puzzleCount === 0
-                ? "You cannot undo this."
-                : `This also removes ${puzzleCount === 1 ? "its puzzle" : `its ${puzzleCount} puzzles`} from the board. You cannot undo this.`}
+                ? m.ca_delete_round_body_empty()
+                : m.ca_delete_round_body({count: puzzleCount})}
             </p>
           </AlertDialog.Body>
           <AlertDialog.Footer>
             <Button slot="close" variant="tertiary">
-              Cancel
+              {m.ca_common_cancel()}
             </Button>
             <Button
               variant="danger"
@@ -52,7 +55,7 @@ export function DeleteRoundDialog({
                 mutation.mutate({workspaceSlug, id: roundId});
                 setOpen(false);
               }}>
-              Delete round
+              {m.ca_delete_round_confirm()}
             </Button>
           </AlertDialog.Footer>
         </AlertDialog.Dialog>

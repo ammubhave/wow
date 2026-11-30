@@ -8,6 +8,7 @@ import {useNow} from "use-intl";
 
 import {useWorkspace} from "@/hooks/use-workspace";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 const isSolved = (status: string | null | undefined) =>
   status === "solved" || status === "backsolved";
@@ -79,14 +80,14 @@ export default function SolvesChart() {
   return (
     <KPI>
       <KPI.Header>
-        <KPI.Title>Solves</KPI.Title>
+        <KPI.Title>{m.cn_solves_title()}</KPI.Title>
       </KPI.Header>
       <KPI.Content>
         <div className="flex items-baseline gap-2">
           <KPI.Value value={solved.length} />
           <span className="text-muted text-sm tabular-nums">
-            of {puzzles.length}
-            {metas > 0 && ` · ${metas} ${metas === 1 ? "meta" : "metas"}`}
+            {m.cn_solves_of_total({total: puzzles.length})}
+            {metas > 0 && m.cn_solves_metas({count: metas})}
           </span>
         </div>
       </KPI.Content>
@@ -113,7 +114,7 @@ export default function SolvesChart() {
             <AreaChart.YAxis allowDecimals={false} width={40} />
             <AreaChart.Area
               dataKey="solved"
-              name="Solved"
+              name={m.cn_solves_solved()}
               type="stepAfter"
               dot={false}
               fill="url(#solves-fill)"
@@ -159,7 +160,7 @@ function SolveTooltip({
       <ChartTooltip.Header>{hoverTime.format(point.time)}</ChartTooltip.Header>
       <ChartTooltip.Item>
         <ChartTooltip.Indicator color="var(--color-success)" />
-        <ChartTooltip.Label>{point.puzzle || "Solved"}</ChartTooltip.Label>
+        <ChartTooltip.Label>{point.puzzle || m.cn_solves_solved()}</ChartTooltip.Label>
         <ChartTooltip.Value>{point.solved}</ChartTooltip.Value>
       </ChartTooltip.Item>
     </ChartTooltip>

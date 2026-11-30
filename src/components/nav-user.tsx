@@ -27,6 +27,7 @@ import {useDoNotDisturb} from "@/lib/do-not-disturb";
 import {openHelpChat} from "@/lib/help-chat";
 import {useMyStatus} from "@/lib/my-status";
 import {SUPPORT_URL, trackSupportClick} from "@/lib/support";
+import {m} from "@/paraglide/messages";
 
 import {StatusDialog} from "./status-dialog";
 import {gravatarUrl} from "./user-hover-card";
@@ -48,7 +49,7 @@ export function NavUser({children}: {children?: React.ReactNode}) {
   return (
     <>
       <Dropdown>
-        <IconButton variant="ghost" label="Account menu">
+        <IconButton variant="ghost" label={m.cn_nav_user_account_menu()}>
           <Avatar size="sm">
             <Avatar.Image src={src} alt="" />
             <Avatar.Fallback>
@@ -73,9 +74,9 @@ export function NavUser({children}: {children?: React.ReactNode}) {
             {children}
             {children && <Separator />}
             <Dropdown.SubmenuTrigger>
-              <Dropdown.Item id="theme" textValue="Theme">
+              <Dropdown.Item id="theme" textValue={m.cn_nav_user_theme()}>
                 <PaletteIcon />
-                <Label>Theme</Label>
+                <Label>{m.cn_nav_user_theme()}</Label>
                 <Dropdown.SubmenuIndicator />
               </Dropdown.Item>
               <Dropdown.Popover>
@@ -91,30 +92,30 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                     }
                   }}>
                   <Dropdown.Section>
-                    <Header>Appearance</Header>
-                    <Dropdown.Item id="light" textValue="Light">
+                    <Header>{m.cn_nav_user_appearance()}</Header>
+                    <Dropdown.Item id="light" textValue={m.cn_nav_user_light()}>
                       <Dropdown.ItemIndicator />
                       <SunIcon />
-                      <Label>Light</Label>
+                      <Label>{m.cn_nav_user_light()}</Label>
                     </Dropdown.Item>
-                    <Dropdown.Item id="dark" textValue="Dark">
+                    <Dropdown.Item id="dark" textValue={m.cn_nav_user_dark()}>
                       <Dropdown.ItemIndicator />
                       <MoonIcon />
-                      <Label>Dark</Label>
+                      <Label>{m.cn_nav_user_dark()}</Label>
                     </Dropdown.Item>
-                    <Dropdown.Item id="system" textValue="System">
+                    <Dropdown.Item id="system" textValue={m.cn_nav_user_system()}>
                       <Dropdown.ItemIndicator />
                       <MonitorIcon />
-                      <Label>System</Label>
+                      <Label>{m.cn_nav_user_system()}</Label>
                     </Dropdown.Item>
                   </Dropdown.Section>
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown.SubmenuTrigger>
             <Dropdown.SubmenuTrigger>
-              <Dropdown.Item id="notifications" textValue="Notifications">
+              <Dropdown.Item id="notifications" textValue={m.cn_nav_user_notifications()}>
                 <BellRingIcon />
-                <Label>Notifications</Label>
+                <Label>{m.cn_nav_user_notifications()}</Label>
                 <Dropdown.SubmenuIndicator />
               </Dropdown.Item>
               <Dropdown.Popover>
@@ -130,19 +131,19 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                         notificationsDisabled: selected === "disabled",
                       });
                       if (error) {
-                        toast.error("Could not change your email notifications. Try again.");
+                        toast.error(m.cn_nav_user_notifications_error());
                         return;
                       }
                       await queryClient.invalidateQueries();
                     }
                   }}>
-                  <Dropdown.Item id="enabled" textValue="Enabled">
+                  <Dropdown.Item id="enabled" textValue={m.cn_nav_user_enabled()}>
                     <Dropdown.ItemIndicator />
-                    <Label>Enabled</Label>
+                    <Label>{m.cn_nav_user_enabled()}</Label>
                   </Dropdown.Item>
-                  <Dropdown.Item id="disabled" textValue="Disabled">
+                  <Dropdown.Item id="disabled" textValue={m.cn_nav_user_disabled()}>
                     <Dropdown.ItemIndicator />
-                    <Label>Disabled</Label>
+                    <Label>{m.cn_nav_user_disabled()}</Label>
                   </Dropdown.Item>
                 </Dropdown.Menu>
               </Dropdown.Popover>
@@ -151,7 +152,7 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                 the online list. Opens the status dialog. */}
             <Dropdown.Item
               id="status"
-              textValue="Set a status"
+              textValue={m.cn_status_heading()}
               onAction={() => setIsStatusOpen(true)}>
               {myStatus ? (
                 <span className="flex size-4 items-center justify-center text-base leading-none">
@@ -161,15 +162,15 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                 <SmilePlusIcon />
               )}
               <Label className="truncate">
-                {myStatus ? myStatus.text || "Status set" : "Set a status"}
+                {myStatus ? myStatus.text || m.cn_nav_user_status_set() : m.cn_status_heading()}
               </Label>
             </Dropdown.Item>
             {/* This browser only: pauses pop-ups, desktop notifications and sounds. A submenu, like
                 Theme and Notifications, so its checkmarks don't shift the main menu's items. */}
             <Dropdown.SubmenuTrigger>
-              <Dropdown.Item id="do-not-disturb" textValue="Do not disturb">
+              <Dropdown.Item id="do-not-disturb" textValue={m.cn_nav_user_dnd()}>
                 <BellOffIcon />
-                <Label>Do not disturb</Label>
+                <Label>{m.cn_nav_user_dnd()}</Label>
                 <Dropdown.SubmenuIndicator />
               </Dropdown.Item>
               <Dropdown.Popover>
@@ -182,53 +183,51 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                     const on = key.values().next().value === "on";
                     if (on === doNotDisturb) return;
                     setDoNotDisturb(on);
-                    toast(on ? "Do not disturb is on" : "Do not disturb is off", {
-                      description: on
-                        ? "Pop-ups and sounds are paused in this browser. The bell still collects notifications."
-                        : undefined,
+                    toast(on ? m.cn_nav_user_dnd_on_toast() : m.cn_nav_user_dnd_off_toast(), {
+                      description: on ? m.cn_nav_user_dnd_on_description() : undefined,
                     });
                   }}>
-                  <Dropdown.Item id="off" textValue="Off">
+                  <Dropdown.Item id="off" textValue={m.cn_nav_user_off()}>
                     <Dropdown.ItemIndicator />
-                    <Label>Off</Label>
+                    <Label>{m.cn_nav_user_off()}</Label>
                   </Dropdown.Item>
-                  <Dropdown.Item id="on" textValue="On">
+                  <Dropdown.Item id="on" textValue={m.cn_nav_user_on()}>
                     <Dropdown.ItemIndicator />
-                    <Label>On</Label>
+                    <Label>{m.cn_nav_user_on()}</Label>
                   </Dropdown.Item>
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown.SubmenuTrigger>
-            <Dropdown.Item id="stats" textValue="My stats" href="/stats">
+            <Dropdown.Item id="stats" textValue={m.cn_nav_user_my_stats()} href="/stats">
               <BarChart3Icon />
-              <Label>My stats</Label>
+              <Label>{m.cn_nav_user_my_stats()}</Label>
             </Dropdown.Item>
-            <Dropdown.Item id="account" textValue="Account" href="/profile">
+            <Dropdown.Item id="account" textValue={m.cn_nav_user_account()} href="/profile">
               <UserCogIcon />
-              <Label>Account</Label>
+              <Label>{m.cn_nav_user_account()}</Label>
             </Dropdown.Item>
             <Dropdown.Item
               id="help"
-              textValue="Support & feedback"
+              textValue={m.cn_nav_user_support()}
               onAction={() => openHelpChat("account_menu")}>
               <MessageCircleQuestionIcon />
-              <Label>Support &amp; feedback</Label>
+              <Label>{m.cn_nav_user_support()}</Label>
             </Dropdown.Item>
             <Separator />
             <Dropdown.Item
               id="buy-me-a-puzzle"
-              textValue="Buy me a puzzle"
+              textValue={m.cn_nav_user_buy_puzzle()}
               href={SUPPORT_URL}
               target="_blank"
               onAction={() => trackSupportClick("account_menu")}>
               <PuzzleIcon />
-              <Label>Buy me a puzzle</Label>
+              <Label>{m.cn_nav_user_buy_puzzle()}</Label>
               <ExternalLinkIcon className="absolute right-2" />
             </Dropdown.Item>
             <Separator />
             <Dropdown.Item
               id="log-out"
-              textValue="Log out"
+              textValue={m.cn_nav_user_log_out()}
               onAction={async () => {
                 // While still signed in: this device stops getting the account's pushes.
                 await forgetPushOnSignOut();
@@ -238,7 +237,7 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                 queryClient.clear();
               }}>
               <LogOut />
-              <Label>Log out</Label>
+              <Label>{m.cn_nav_user_log_out()}</Label>
             </Dropdown.Item>
           </Dropdown.Menu>
         </Dropdown.Popover>

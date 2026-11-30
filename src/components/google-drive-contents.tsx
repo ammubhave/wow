@@ -1,6 +1,7 @@
 import {DrivePicker, DrivePickerDocsView} from "@googleworkspace/drive-picker-react";
 import {Stepper} from "@heroui-pro/react";
 import {Button, Link, Skeleton} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useMutation, useQuery} from "@tanstack/react-query";
 import {useHydrated} from "@tanstack/react-router";
 import {UsersIcon} from "lucide-react";
@@ -10,6 +11,7 @@ import {toast} from "sonner";
 import {errorMessage} from "@/lib/errors";
 import {startOAuthFlow} from "@/lib/oauth-state";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 /** The Google Drive setup: connect, then pick the folder and the template sheet. */
 export function GoogleDriveSetup({
@@ -50,23 +52,21 @@ export function GoogleDriveSetup({
                 : fileMutation.mutateAsync({workspaceSlug, fileId: id}),
               openPicker === "folder"
                 ? {
-                    loading: "Selecting folder…",
-                    success: "Folder selected",
-                    error: (error: unknown) =>
-                      errorMessage(error, "Could not use the folder. Try again."),
+                    loading: m.ca_drive_selecting_folder(),
+                    success: m.ca_drive_folder_selected(),
+                    error: (error: unknown) => errorMessage(error, m.ca_drive_folder_error()),
                   }
                 : {
-                    loading: "Selecting template…",
-                    success: "Template selected",
-                    error: (error: unknown) =>
-                      errorMessage(error, "Could not use the file. Try again."),
+                    loading: m.ca_drive_selecting_template(),
+                    success: m.ca_drive_template_selected(),
+                    error: (error: unknown) => errorMessage(error, m.ca_drive_file_error()),
                   }
             );
           }}
           onCanceled={() => setOpenPicker(null)}
           onOauthError={() => {
             setOpenPicker(null);
-            toast.error("Could not connect to Drive. Try again.");
+            toast.error(m.ca_drive_connect_error());
           }}>
           {openPicker === "folder" ? (
             <DrivePickerDocsView
@@ -87,19 +87,19 @@ export function GoogleDriveSetup({
             <Stepper.Step>
               <Stepper.Indicator />
               <Stepper.Content className="flex-1">
-                <Stepper.Title>Connect with Google</Stepper.Title>
+                <Stepper.Title>{m.ca_drive_connect_google()}</Stepper.Title>
                 <Stepper.Description>
-                  {state.data.state >= 1 ? "Connected." : "Connect your Google account."}
+                  {state.data.state >= 1 ? m.ca_drive_connected() : m.ca_drive_connect_account()}
                 </Stepper.Description>
               </Stepper.Content>
               <ConnectToGoogleForm workspaceSlug={workspaceSlug} redirectUrl={redirectUrl}>
                 {state.data.state >= 1 ? (
                   <Button variant="secondary" type="submit" isDisabled={isDisabled}>
-                    Reconnect
+                    {m.ca_discord_reconnect()}
                   </Button>
                 ) : (
                   <Button type="submit" isDisabled={isDisabled}>
-                    Connect
+                    {m.ca_drive_connect()}
                   </Button>
                 )}
               </ConnectToGoogleForm>
@@ -108,18 +108,26 @@ export function GoogleDriveSetup({
             <Stepper.Step>
               <Stepper.Indicator />
               <Stepper.Content className="flex-1">
-                <Stepper.Title>Select a Google Drive folder</Stepper.Title>
+                <Stepper.Title>{m.ca_drive_folder_title()}</Stepper.Title>
                 <Stepper.Description>
                   {"folderLink" in state.data ? (
-                    <>
-                      Folder:{" "}
-                      <Link href={state.data.folderLink} target="_blank" rel="noopener noreferrer">
-                        {state.data.folderName}
-                        <Link.Icon />
-                      </Link>
-                    </>
+                    <ParaglideMessage
+                      message={m.ca_drive_folder_link}
+                      inputs={{name: state.data.folderName ?? ""}}
+                      markup={{
+                        link: ({children}) => (
+                          <Link
+                            href={state.data.folderLink}
+                            target="_blank"
+                            rel="noopener noreferrer">
+                            {children}
+                            <Link.Icon />
+                          </Link>
+                        ),
+                      }}
+                    />
                   ) : (
-                    "Select the folder for all puzzle files."
+                    m.ca_drive_folder_hint()
                   )}
                 </Stepper.Description>
               </Stepper.Content>
@@ -127,25 +135,33 @@ export function GoogleDriveSetup({
                 isDisabled={isDisabled || state.data.state < 1}
                 variant={state.data.state === 1 ? "primary" : "secondary"}
                 onPress={handleOpenFolderPicker}>
-                {state.data.state >= 2 ? "Change folder" : "Select folder"}
+                {state.data.state >= 2 ? m.ca_drive_change_folder() : m.ca_drive_select_folder()}
               </Button>
               <Stepper.Separator />
             </Stepper.Step>
             <Stepper.Step>
               <Stepper.Indicator />
               <Stepper.Content className="flex-1">
-                <Stepper.Title>Select a template file</Stepper.Title>
+                <Stepper.Title>{m.ca_drive_template_title()}</Stepper.Title>
                 <Stepper.Description>
                   {"fileLink" in state.data ? (
-                    <>
-                      File:{" "}
-                      <Link href={state.data.fileLink} target="_blank" rel="noopener noreferrer">
-                        {state.data.fileName}
-                        <Link.Icon />
-                      </Link>
-                    </>
+                    <ParaglideMessage
+                      message={m.ca_drive_file_link}
+                      inputs={{name: state.data.fileName ?? ""}}
+                      markup={{
+                        link: ({children}) => (
+                          <Link
+                            href={state.data.fileLink}
+                            target="_blank"
+                            rel="noopener noreferrer">
+                            {children}
+                            <Link.Icon />
+                          </Link>
+                        ),
+                      }}
+                    />
                   ) : (
-                    "Select the template for new puzzle sheets."
+                    m.ca_drive_template_hint()
                   )}
                 </Stepper.Description>
               </Stepper.Content>
@@ -153,7 +169,7 @@ export function GoogleDriveSetup({
                 isDisabled={isDisabled || state.data.state < 2}
                 variant={state.data.state === 2 ? "primary" : "secondary"}
                 onPress={handleOpenFilePicker}>
-                {state.data.state >= 3 ? "Change file" : "Select file"}
+                {state.data.state >= 3 ? m.ca_drive_change_file() : m.ca_drive_select_file()}
               </Button>
             </Stepper.Step>
           </Stepper>
@@ -225,10 +241,7 @@ function ShareWithMembers({workspaceSlug}: {workspaceSlug: string}) {
   return (
     <div className="border-separator mt-4 flex flex-col gap-2 border-t pt-4">
       <div className="flex items-center justify-between gap-4">
-        <p className="text-muted text-sm">
-          Members get edit access to the folder when they join. If a member cannot open the sheets,
-          share the folder again.
-        </p>
+        <p className="text-muted text-sm">{m.ca_drive_share_help()}</p>
         <Button
           variant="secondary"
           className="shrink-0"
@@ -236,14 +249,11 @@ function ShareWithMembers({workspaceSlug}: {workspaceSlug: string}) {
           onPress={() =>
             share.mutate(
               {workspaceSlug},
-              {
-                onError: error =>
-                  toast.error(error.message || "Could not share the folder. Try again."),
-              }
+              {onError: error => toast.error(error.message || m.ca_drive_share_error())}
             )
           }>
           <UsersIcon />
-          Share with everyone
+          {m.ca_drive_share_everyone()}
         </Button>
       </div>
       {result && (
@@ -256,15 +266,13 @@ function ShareWithMembers({workspaceSlug}: {workspaceSlug: string}) {
                   href={`https://drive.google.com/open?id=${encodeURIComponent(result.blocked.blockingFileId)}`}
                   target="_blank"
                   rel="noopener noreferrer">
-                  Open the file
+                  {m.ca_drive_open_file()}
                   <Link.Icon />
                 </Link>
               )}
             </p>
           ) : (
-            <p>
-              Shared with {result.shared} {result.shared === 1 ? "member" : "members"}.
-            </p>
+            <p>{m.ca_drive_shared_with({count: result.shared})}</p>
           )}
           {result.failed.length > 0 && (
             <ul className="text-danger mt-1 flex flex-col gap-1">

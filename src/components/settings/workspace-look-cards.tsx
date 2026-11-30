@@ -15,6 +15,7 @@ import {orpc} from "@/lib/orpc";
 import {uploadImage} from "@/lib/upload-image";
 import {workspaceMutations} from "@/lib/workspace-mutations";
 import {ACCENTS} from "@/lib/workspace-theme";
+import {m} from "@/paraglide/messages";
 
 export const customEmojiUrl = (workspaceSlug: string, fileId: string) =>
   `/api/workspaces/${workspaceSlug}/emoji/${fileId}`;
@@ -32,15 +33,12 @@ export function LookCard({workspaceSlug}: {workspaceSlug: string}) {
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Look</Card.Title>
-        <Card.Description>
-          The accent color shows on buttons, progress bars and highlights. The emoji shows next to
-          the team name.
-        </Card.Description>
+        <Card.Title>{m.ca_look_title()}</Card.Title>
+        <Card.Description>{m.ca_look_description()}</Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium">Accent color</legend>
+          <legend className="mb-2 text-sm font-medium">{m.ca_look_accent()}</legend>
           <div className="flex flex-wrap gap-2">
             {ACCENTS.map(accent => (
               <Tooltip key={accent.id} delay={300}>
@@ -70,7 +68,10 @@ export function LookCard({workspaceSlug}: {workspaceSlug: string}) {
             event.preventDefault();
             update.mutate(
               {workspaceSlug, emoji: emoji.trim() || null},
-              {onSuccess: () => toast.success(emoji.trim() ? "Emoji saved." : "Emoji removed.")}
+              {
+                onSuccess: () =>
+                  toast.success(emoji.trim() ? m.ca_look_emoji_saved() : m.ca_look_emoji_removed()),
+              }
             );
           }}>
           <TextField
@@ -79,12 +80,12 @@ export function LookCard({workspaceSlug}: {workspaceSlug: string}) {
             onChange={setEmoji}
             isDisabled={!canEdit}
             className="w-32">
-            <Label>Workspace emoji</Label>
+            <Label>{m.ca_look_workspace_emoji()}</Label>
             <Input placeholder="🧇" maxLength={16} />
           </TextField>
           {canEdit && (
             <Button type="submit" variant="secondary">
-              Save
+              {m.ca_common_save()}
             </Button>
           )}
         </form>
@@ -103,11 +104,11 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
   const add = useMutation(orpc.workspaces.customEmoji.add.mutationOptions());
   const remove = useMutation(
     orpc.workspaces.customEmoji.remove.mutationOptions({
-      onSuccess: (_data, {name}) => toast.success(`:${name}: removed.`),
+      onSuccess: (_data, {name}) => toast.success(m.ca_team_emoji_removed({name})),
       // Archived workspaces are reported once by the global handler (router.tsx).
       onError: (error, {name}) => {
         if (!error.message.startsWith(ARCHIVED_MESSAGE_START)) {
-          toast.error(errorMessage(error, `Could not remove :${name}:. Try again.`));
+          toast.error(errorMessage(error, m.ca_team_emoji_remove_error({name})));
         }
       },
     })
@@ -133,8 +134,8 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Custom emoji</Card.Title>
-        <Card.Description>Reaction emoji for the team. All members can add them.</Card.Description>
+        <Card.Title>{m.ca_team_emoji_title()}</Card.Title>
+        <Card.Description>{m.ca_team_emoji_description()}</Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-4">
         {emoji.length > 0 && (
@@ -149,7 +150,7 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
                   <IconButton
                     size="sm"
                     variant="ghost"
-                    label={`Remove :${e.name}:`}
+                    label={m.ca_team_emoji_remove({name: e.name})}
                     onPress={() => remove.mutate({workspaceSlug, name: e.name})}>
                     <TrashIcon />
                   </IconButton>
@@ -158,7 +159,9 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
             ))}
           </ul>
         )}
-        {isReadOnly && emoji.length === 0 && <p className="text-muted text-sm">No team emoji.</p>}
+        {isReadOnly && emoji.length === 0 && (
+          <p className="text-muted text-sm">{m.ca_team_emoji_none()}</p>
+        )}
         {!isReadOnly && (
           <form
             className="flex flex-wrap items-end gap-2"
@@ -173,14 +176,12 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
                   EMOJI_LIMITS
                 );
                 await add.mutateAsync({workspaceSlug, name: cleanName, fileId});
-                toast.success(`:${cleanName}: added.`);
+                toast.success(m.ca_team_emoji_added({name: cleanName}));
                 setName("");
                 choose(null);
                 if (fileRef.current) fileRef.current.value = "";
               } catch (error) {
-                toast.error(
-                  error instanceof Error ? error.message : "Could not add the emoji. Try again."
-                );
+                toast.error(error instanceof Error ? error.message : m.ca_team_emoji_add_error());
               } finally {
                 setIsUploading(false);
               }
@@ -198,14 +199,14 @@ export function TeamEmojiCard({workspaceSlug}: {workspaceSlug: string}) {
               ) : (
                 <ImagePlusIcon />
               )}
-              {file ? "Change image" : "Choose image"}
+              {file ? m.ca_team_emoji_change_image() : m.ca_team_emoji_choose_image()}
             </Button>
             <TextField variant="secondary" value={name} onChange={setName} className="w-40">
-              <Label>Name</Label>
+              <Label>{m.ca_common_name()}</Label>
               <Input placeholder="partyparrot" maxLength={32} />
             </TextField>
             <Button type="submit" isDisabled={!file || !cleanName || isUploading}>
-              Add
+              {m.ca_team_emoji_add()}
             </Button>
           </form>
         )}

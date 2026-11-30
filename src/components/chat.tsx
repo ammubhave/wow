@@ -12,6 +12,7 @@ import {
   usePromptInputTokens,
 } from "@heroui-pro/react";
 import {Avatar, Button, Menu, Spinner} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useQuery} from "@tanstack/react-query";
 import {useParams} from "@tanstack/react-router";
 import {ArrowDownIcon, MessagesSquareIcon, PinIcon, ReplyIcon, XIcon} from "lucide-react";
@@ -35,6 +36,7 @@ import {authClient} from "@/lib/auth-client";
 import {orpc} from "@/lib/orpc";
 import {uploadImage} from "@/lib/upload-image";
 import {useWebSocket} from "@/lib/use-websocket";
+import {m} from "@/paraglide/messages";
 import type {
   ChatMessage as ChatMessageData,
   ChatRoomReceivedMessage,
@@ -75,10 +77,13 @@ function ScrollToNewest({messages, me}: {messages: ChatMessageData[]; me: string
   if (isAtBottom && seenId !== newestId) setSeenId(newestId);
   const unseen = isAtBottom
     ? 0
-    : messages.filter(m => m.id > seenId && m.userId !== me && !m.deleted).length;
+    : messages.filter(msg => msg.id > seenId && msg.userId !== me && !msg.deleted).length;
   if (unseen === 0) {
     return (
-      <ChatConversation.ScrollButton aria-label="Scroll to newest" tooltip="Scroll to newest" />
+      <ChatConversation.ScrollButton
+        aria-label={m.ca_chat_scroll_newest()}
+        tooltip={m.ca_chat_scroll_newest()}
+      />
     );
   }
   return (
@@ -126,9 +131,11 @@ const TYPING_TTL_MS = 6000;
 
 /** "Priya is typing", "Priya and Diego are typing", "Priya, Diego and 2 others are typing". */
 function typingText(names: string[]) {
-  if (names.length === 1) return `${names[0]} is typing`;
-  if (names.length <= 3) return `${names.slice(0, -1).join(", ")} and ${names.at(-1)} are typing`;
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} others are typing`;
+  if (names.length === 1) return m.ca_chat_typing_one({name: names[0]!});
+  if (names.length <= 3) {
+    return m.ca_chat_typing_few({names: names.slice(0, -1).join(", "), last: names.at(-1)!});
+  }
+  return m.ca_chat_typing_many({names: names.slice(0, 2).join(", "), count: names.length - 2});
 }
 
 /** Who else is typing, just above the composer (its space is kept, so nothing jumps). */
@@ -186,10 +193,10 @@ function saveOutbox(chatPath: string, outbox: Outgoing[]) {
 
 /** Inserts or replaces a message, keeping the list in id (= sent) order. */
 function upsertMessage(messages: ChatMessageData[], message: ChatMessageData) {
-  if (messages.some(m => m.id === message.id)) {
-    return messages.map(m => (m.id === message.id ? message : m));
+  if (messages.some(msg => msg.id === message.id)) {
+    return messages.map(msg => (msg.id === message.id ? message : msg));
   }
-  const at = messages.findIndex(m => m.id > message.id);
+  const at = messages.findIndex(msg => msg.id > message.id);
   return at === -1 ? [...messages, message] : messages.toSpliced(at, 0, message);
 }
 
@@ -320,7 +327,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
     setReplyingTo({
       id: message.id,
       name: message.name,
-      text: text || (message.images?.length ? "Image" : ""),
+      text: text || (message.images?.length ? m.ca_chat_reply_image() : ""),
     });
     // Straight to typing the reply.
     requestAnimationFrame(() =>
@@ -399,7 +406,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
         if (message.type === "snapshot") {
           const newest = message.messages;
           // (Re)connected: what's in the snapshot made it; the rest is sent (again).
-          const arrived = new Set(newest.flatMap(m => (m.nonce ? [m.nonce] : [])));
+          const arrived = new Set(newest.flatMap(msg => (msg.nonce ? [msg.nonce] : [])));
           setOutbox(current => current.filter(o => !arrived.has(o.nonce)));
           for (const outgoing of outboxRef.current) transmit(outgoing);
           setPinned(message.pinned ?? []);
@@ -408,11 +415,11 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
             // A reconnect: keep the older messages already loaded when they join up with the
             // snapshot (no gap between them), so scrolling back isn't lost.
             const first = newest[0];
-            if (!prev || !first || !prev.some(m => m.id === first.id)) {
+            if (!prev || !first || !prev.some(msg => msg.id === first.id)) {
               setHasOlder(message.hasMore);
               return newest;
             }
-            return [...prev.filter(m => m.id < first.id), ...newest];
+            return [...prev.filter(msg => msg.id < first.id), ...newest];
           });
           setLoadingOlder(false);
         } else if (message.type === "history") {
@@ -423,8 +430,8 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
           const fromBottom = log && log.scrollHeight - log.scrollTop;
           flushSync(() => {
             setMessages(prev => {
-              const have = new Set(prev?.map(m => m.id));
-              return [...message.messages.filter(m => !have.has(m.id)), ...(prev ?? [])];
+              const have = new Set(prev?.map(msg => msg.id));
+              return [...message.messages.filter(msg => !have.has(msg.id)), ...(prev ?? [])];
             });
             setHasOlder(message.hasMore);
             setLoadingOlder(false);
@@ -441,7 +448,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
               requestOlder(oldest.id);
             } else {
               pendingJump.current = null;
-              toast("Could not find the message.");
+              toast(m.ca_chat_message_not_found());
             }
           } else if (message.hasMore && oldest && log && log.scrollTop < LOAD_OLDER_WITHIN_PX) {
             // Still near the top (a short page, or a fast scroll): the next one.
@@ -455,15 +462,15 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
           }
           setPinned(prev =>
             updated.pinned
-              ? [...prev.filter(m => m.id !== updated.id), updated]
-              : prev.filter(m => m.id !== updated.id)
+              ? [...prev.filter(msg => msg.id !== updated.id), updated]
+              : prev.filter(msg => msg.id !== updated.id)
           );
           setMessages(prev => {
             if (!prev) return [updated];
             // A reaction, edit or unpin of a message older than the ones loaded: it shows up
             // when scrolling back (shown now, it would sit out of place, among the newest).
             const oldest = prev[0];
-            const isLoaded = prev.some(m => m.id === updated.id);
+            const isLoaded = prev.some(msg => msg.id === updated.id);
             if (!isLoaded && !message.isNew && oldest && updated.id < oldest.id) return prev;
             return upsertMessage(prev, updated);
           });
@@ -560,9 +567,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
       post(text, ids);
       sending.forEach(image => URL.revokeObjectURL(image.src));
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not upload the image. Try again."
-      );
+      toast.error(error instanceof Error ? error.message : m.ca_chat_upload_error());
       // Put the unsent message back, ahead of whatever was added since, so nothing is lost.
       setImages(current => {
         const next = [...sending, ...current];
@@ -617,7 +622,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
 
   /** Scrolls to a (pinned) message, loading older ones first if it isn't here yet. */
   const jumpTo = (id: string) => {
-    if (messages?.some(m => m.id === id)) {
+    if (messages?.some(msg => msg.id === id)) {
       showMessage(id);
       return;
     }
@@ -646,18 +651,16 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
       <ChatConversation className="flex-1" initial="instant">
         <ChatConversation.Content className="gap-0 px-3 py-3">
           {messages === null ? (
-            <ChatLoader.Skeleton label="Loading messages" />
+            <ChatLoader.Skeleton label={m.ca_chat_loading_messages()} />
           ) : messages.length === 0 ? (
             <EmptyState size="sm">
               <EmptyState.Header>
                 <EmptyState.Media variant="icon">
                   <MessagesSquareIcon />
                 </EmptyState.Media>
-                <EmptyState.Title>No messages yet</EmptyState.Title>
+                <EmptyState.Title>{m.ca_chat_empty_title()}</EmptyState.Title>
                 <EmptyState.Description>
-                  Type @ to mention a member.
-                  {puzzleId && " Type @here to notify everyone on this puzzle."} Send !help to see
-                  Eggö's commands.
+                  {puzzleId ? m.ca_chat_empty_description_puzzle() : m.ca_chat_empty_description()}
                 </EmptyState.Description>
               </EmptyState.Header>
             </EmptyState>
@@ -665,11 +668,13 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
             <>
               {hasOlder ? (
                 <div className="text-muted flex h-8 items-center justify-center gap-2 text-xs">
-                  {loadingOlder && <Spinner size="sm" aria-label="Loading earlier messages" />}
-                  {loadingOlder ? <TextShimmer>Loading earlier messages…</TextShimmer> : null}
+                  {loadingOlder && <Spinner size="sm" aria-label={m.ca_chat_loading_earlier()} />}
+                  {loadingOlder ? (
+                    <TextShimmer>{m.ca_chat_loading_earlier_shimmer()}</TextShimmer>
+                  ) : null}
                 </div>
               ) : (
-                <p className="text-muted py-2 text-center text-xs">Start of the conversation</p>
+                <p className="text-muted py-2 text-center text-xs">{m.ca_chat_start()}</p>
               )}
               {messages.map((message, idx) => {
                 const isFirstInGroup = startsGroup(messages, idx);
@@ -717,7 +722,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                             {message.pinned && (
                               <PinIcon
                                 className="text-accent size-3"
-                                aria-label={`Pinned by ${message.pinned.by}`}
+                                aria-label={m.ca_chat_pinned_by({name: message.pinned.by})}
                               />
                             )}
                             <time
@@ -733,7 +738,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                           <ReplyQuoteLine quote={message.replyTo} />
                         )}
                         {message.deleted ? (
-                          <p className="text-muted text-sm italic">Message deleted</p>
+                          <p className="text-muted text-sm italic">{m.ca_chat_message_deleted()}</p>
                         ) : editingId === message.id ? (
                           <MessageEditor
                             message={message}
@@ -754,15 +759,17 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                         {message.editedAt && !message.deleted && editingId !== message.id && (
                           <span
                             className="text-muted -mt-1 text-xs"
-                            title={`Edited ${new Date(message.editedAt).toLocaleString()}`}>
-                            (edited)
+                            title={m.ca_chat_edited_title({
+                              time: new Date(message.editedAt).toLocaleString(),
+                            })}>
+                            {m.ca_chat_edited()}
                           </span>
                         )}
                         {message.images?.map(id => (
                           <ImageLightbox
                             key={id}
                             src={imageUrl(id)}
-                            alt={`Shared by ${message.name}`}
+                            alt={m.ca_chat_shared_by({name: message.name})}
                           />
                         ))}
                       </ChatMessage.Content>
@@ -802,14 +809,14 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
               key={outgoing.nonce}
               className="border-default text-muted -mx-2 mt-2 flex flex-col gap-1 rounded-md border border-dashed px-2 py-1.5 text-sm">
               <p className="text-foreground/70 wrap-anywhere whitespace-pre-wrap">
-                {outgoing.text || `${outgoing.images?.length ?? 0} image(s)`}
+                {outgoing.text || m.ca_chat_outgoing_images({count: outgoing.images?.length ?? 0})}
               </p>
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span>
                   {isOffline ? (
-                    "Not sent. It will send when you are online again."
+                    m.ca_chat_not_sent()
                   ) : (
-                    <TextShimmer>Sending…</TextShimmer>
+                    <TextShimmer>{m.ca_chat_sending()}</TextShimmer>
                   )}
                 </span>
                 <button
@@ -818,7 +825,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                   onClick={() =>
                     setOutbox(current => current.filter(o => o.nonce !== outgoing.nonce))
                   }>
-                  Discard
+                  {m.ca_chat_discard()}
                 </button>
               </div>
             </div>
@@ -829,27 +836,46 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
       {isOffline && !isArchived ? (
         <output className="text-warning flex h-5 items-center gap-1.5 px-3 text-xs">
           <Spinner size="sm" />
-          <TextShimmer className="min-w-0 truncate">Offline. Reconnecting…</TextShimmer>
+          <TextShimmer className="min-w-0 truncate">{m.ca_chat_offline()}</TextShimmer>
         </output>
       ) : (
         <TypingIndicator names={Object.values(typists).map(typist => typist.name)} />
       )}
       {/* An archived workspace's chat can be read, not added to (the room refuses messages too). */}
       {isArchived ? (
-        <p className="text-muted px-3 pb-3 text-center text-xs">This workspace is archived.</p>
+        <p className="text-muted px-3 pb-3 text-center text-xs">{m.ca_chat_archived()}</p>
       ) : (
         <div className="px-3">
           {replyingTo && (
             <div className="animate-in fade-in slide-in-from-bottom-1 mb-1 flex items-center gap-2 text-xs duration-150 motion-reduce:animate-none">
               <ReplyIcon className="text-muted size-3.5 shrink-0" aria-hidden />
               <span className="text-muted min-w-0 flex-1 truncate">
-                Reply to <span className="text-foreground font-medium">{replyingTo.name}</span>
-                {replyingTo.text && `: ${replyingTo.text}`}
+                {replyingTo.text ? (
+                  <ParaglideMessage
+                    message={m.ca_chat_reply_to_text}
+                    inputs={{name: replyingTo.name, text: replyingTo.text}}
+                    markup={{
+                      name: ({children}) => (
+                        <span className="text-foreground font-medium">{children}</span>
+                      ),
+                    }}
+                  />
+                ) : (
+                  <ParaglideMessage
+                    message={m.ca_chat_reply_to}
+                    inputs={{name: replyingTo.name}}
+                    markup={{
+                      name: ({children}) => (
+                        <span className="text-foreground font-medium">{children}</span>
+                      ),
+                    }}
+                  />
+                )}
               </span>
               <IconButton
                 size="sm"
                 variant="ghost"
-                label="Cancel reply"
+                label={m.ca_chat_cancel_reply()}
                 className="size-6 min-w-6"
                 onPress={() => setReplyingTo(null)}>
                 <XIcon className="size-3.5" />
@@ -884,9 +910,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                                   size={image.file.size}
                                   src={image.src}>
                                   <ChatAttachment.Preview />
-                                  <IconTooltip label="Remove image">
+                                  <IconTooltip label={m.ca_chat_remove_image()}>
                                     <ChatAttachment.Remove
-                                      aria-label="Remove image"
+                                      aria-label={m.ca_chat_remove_image()}
                                       onPress={() => removeImage(image.key)}
                                     />
                                   </IconTooltip>
@@ -900,9 +926,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                         <div className="contents" onKeyDownCapture={pickTopSuggestion}>
                           <PromptInput.TokenInput
                             tokens={tokens}
-                            aria-label="Chat message"
+                            aria-label={m.ca_chat_message_label()}
                             // One line even in the puzzle page's narrow chat column; the empty chat explains !help.
-                            placeholder="Message… (@ to mention)"
+                            placeholder={m.ca_chat_placeholder()}
                           />
                         </div>
                       </PromptInput.Content>
@@ -910,7 +936,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                         isOpen={tokens.isOpen && mentionable.length > 0}
                         placement="top start"
                         tokens={tokens}>
-                        <Menu aria-label="Mention a member" items={mentionable}>
+                        <Menu aria-label={m.ca_chat_mention_member()} items={mentionable}>
                           {user => (
                             <Menu.Item
                               id={user.id}
@@ -928,9 +954,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                     </PromptInput.Tokens>
                     <PromptInput.Toolbar>
                       <PromptInput.ToolbarEnd>
-                        <IconTooltip label="Send message">
+                        <IconTooltip label={m.ca_chat_send()}>
                           <PromptInput.Send
-                            aria-label="Send message"
+                            aria-label={m.ca_chat_send()}
                             // The composer only enables Send for text; an image on its own is a message too.
                             isDisabled={isUploading || (!input.trim() && images.length === 0)}
                           />

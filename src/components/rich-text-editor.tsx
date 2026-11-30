@@ -47,6 +47,7 @@ import {toast} from "sonner";
 import {IconButton} from "@/components/icon-button";
 import {ImageUploadNode} from "@/components/tiptap-node/image-upload-node/image-upload-node-extension";
 import {handleImageUpload, MAX_FILE_SIZE} from "@/lib/tiptap-utils";
+import {m} from "@/paraglide/messages";
 
 // HeroUI Pro configures its built-in StarterKit with `heading: {levels: [1, 2, 3]}` and exposes no
 // option to change it, so stored h4-h6 nodes would render as h1. `extensions` are appended after
@@ -77,7 +78,7 @@ function extraExtensions(huntPuzzleId: string) {
         handleImageUpload(huntPuzzleId, file, onProgress, abortSignal),
       onError: error => {
         console.error("Upload failed:", error);
-        toast.error(`Could not upload. ${error.message}`);
+        toast.error(m.cn_editor_upload_error({error: error.message}));
       },
     }),
   ];
@@ -113,69 +114,73 @@ export function PuzzleRichTextEditor({
           // Pinned to the top of the editor's scroll box, on the editor's own background so the
           // text scrolls underneath it instead of showing through.
           <RichTextEditor.Toolbar
-            aria-label="Formatting"
+            aria-label={m.cn_editor_formatting()}
             className="dark:bg-surface bg-surface-secondary border-separator sticky top-0 z-10 flex-wrap border-b">
             <RichTextEditor.ToolbarGroup>
-              <RichTextEditor.ActionButton action="undo" tooltip="Undo">
+              <RichTextEditor.ActionButton action="undo" tooltip={m.cn_editor_undo()}>
                 <UndoIcon className={iconClassName} />
               </RichTextEditor.ActionButton>
-              <RichTextEditor.ActionButton action="redo" tooltip="Redo">
+              <RichTextEditor.ActionButton action="redo" tooltip={m.cn_editor_redo()}>
                 <RedoIcon className={iconClassName} />
               </RichTextEditor.ActionButton>
             </RichTextEditor.ToolbarGroup>
 
             <RichTextEditor.ToolbarGroup>
-              <RichTextEditor.ToggleButton command="heading-1" tooltip="Heading 1">
+              <RichTextEditor.ToggleButton command="heading-1" tooltip={m.cn_editor_heading_1()}>
                 <Heading1Icon className={iconClassName} />
               </RichTextEditor.ToggleButton>
-              <RichTextEditor.ToggleButton command="heading-2" tooltip="Heading 2">
+              <RichTextEditor.ToggleButton command="heading-2" tooltip={m.cn_editor_heading_2()}>
                 <Heading2Icon className={iconClassName} />
               </RichTextEditor.ToggleButton>
-              <RichTextEditor.ToggleButton command="heading-3" tooltip="Heading 3">
+              <RichTextEditor.ToggleButton command="heading-3" tooltip={m.cn_editor_heading_3()}>
                 <Heading3Icon className={iconClassName} />
               </RichTextEditor.ToggleButton>
             </RichTextEditor.ToolbarGroup>
 
             <RichTextEditor.ToolbarGroup>
-              <RichTextEditor.ToggleButton command="bulletList" tooltip="Bulleted list">
+              <RichTextEditor.ToggleButton
+                command="bulletList"
+                tooltip={m.cn_editor_bulleted_list()}>
                 <ListIcon className={iconClassName} />
               </RichTextEditor.ToggleButton>
-              <RichTextEditor.ToggleButton command="orderedList" tooltip="Numbered list">
+              <RichTextEditor.ToggleButton
+                command="orderedList"
+                tooltip={m.cn_editor_numbered_list()}>
                 <ListOrderedIcon className={iconClassName} />
               </RichTextEditor.ToggleButton>
-              <RichTextEditor.ToggleButton command="blockquote" tooltip="Quote">
+              <RichTextEditor.ToggleButton command="blockquote" tooltip={m.cn_editor_quote()}>
                 <QuoteIcon className={iconClassName} />
               </RichTextEditor.ToggleButton>
-              <RichTextEditor.ToggleButton command="codeBlock" tooltip="Code block">
+              <RichTextEditor.ToggleButton command="codeBlock" tooltip={m.cn_editor_code_block()}>
                 <SquareCodeIcon className={iconClassName} />
               </RichTextEditor.ToggleButton>
             </RichTextEditor.ToolbarGroup>
 
             <RichTextEditor.ToolbarGroup>
-              <RichTextEditor.ToggleButton command="bold" tooltip="Bold">
+              <RichTextEditor.ToggleButton command="bold" tooltip={m.cn_editor_bold()}>
                 <BoldIcon className={iconClassName} />
               </RichTextEditor.ToggleButton>
-              <RichTextEditor.ToggleButton command="italic" tooltip="Italic">
+              <RichTextEditor.ToggleButton command="italic" tooltip={m.cn_editor_italic()}>
                 <ItalicIcon className={iconClassName} />
               </RichTextEditor.ToggleButton>
-              <RichTextEditor.ToggleButton command="underline" tooltip="Underline">
+              <RichTextEditor.ToggleButton command="underline" tooltip={m.cn_editor_underline()}>
                 <UnderlineIcon className={iconClassName} />
               </RichTextEditor.ToggleButton>
-              <RichTextEditor.ToggleButton command="strike" tooltip="Strikethrough">
+              <RichTextEditor.ToggleButton command="strike" tooltip={m.cn_editor_strikethrough()}>
                 <StrikethroughIcon className={iconClassName} />
               </RichTextEditor.ToggleButton>
-              <RichTextEditor.ToggleButton command="code" tooltip="Inline code">
+              <RichTextEditor.ToggleButton command="code" tooltip={m.cn_editor_inline_code()}>
                 <CodeIcon className={iconClassName} />
               </RichTextEditor.ToggleButton>
               <RichTextEditor.CommandButton
-                aria-label="Highlight"
-                tooltip="Highlight"
+                aria-label={m.cn_editor_highlight()}
+                tooltip={m.cn_editor_highlight()}
                 isActive={editor => editor.isActive("highlight")}
                 onCommand={editor => editor.chain().focus().toggleHighlight().run()}>
                 <HighlighterIcon className={iconClassName} />
               </RichTextEditor.CommandButton>
               <RichTextEditor.LinkPopover>
-                <RichTextEditor.LinkPopover.Trigger tooltip="Link">
+                <RichTextEditor.LinkPopover.Trigger tooltip={m.cn_editor_link()}>
                   <LinkIcon className={iconClassName} />
                 </RichTextEditor.LinkPopover.Trigger>
                 <RichTextEditor.LinkPopover.Content>
@@ -190,15 +195,15 @@ export function PuzzleRichTextEditor({
 
             <RichTextEditor.ToolbarGroup>
               <RichTextEditor.CommandButton
-                aria-label="Superscript"
-                tooltip="Superscript"
+                aria-label={m.cn_editor_superscript()}
+                tooltip={m.cn_editor_superscript()}
                 isActive={editor => editor.isActive("superscript")}
                 onCommand={editor => editor.chain().focus().toggleSuperscript().run()}>
                 <SuperscriptIcon className={iconClassName} />
               </RichTextEditor.CommandButton>
               <RichTextEditor.CommandButton
-                aria-label="Subscript"
-                tooltip="Subscript"
+                aria-label={m.cn_editor_subscript()}
+                tooltip={m.cn_editor_subscript()}
                 isActive={editor => editor.isActive("subscript")}
                 onCommand={editor => editor.chain().focus().toggleSubscript().run()}>
                 <SubscriptIcon className={iconClassName} />
@@ -207,29 +212,29 @@ export function PuzzleRichTextEditor({
 
             <RichTextEditor.ToolbarGroup>
               <RichTextEditor.CommandButton
-                aria-label="Align left"
-                tooltip="Align left"
+                aria-label={m.cn_editor_align_left()}
+                tooltip={m.cn_editor_align_left()}
                 isActive={editor => editor.isActive({textAlign: "left"})}
                 onCommand={editor => editor.chain().focus().setTextAlign("left").run()}>
                 <AlignLeftIcon className={iconClassName} />
               </RichTextEditor.CommandButton>
               <RichTextEditor.CommandButton
-                aria-label="Align center"
-                tooltip="Align center"
+                aria-label={m.cn_editor_align_center()}
+                tooltip={m.cn_editor_align_center()}
                 isActive={editor => editor.isActive({textAlign: "center"})}
                 onCommand={editor => editor.chain().focus().setTextAlign("center").run()}>
                 <AlignCenterIcon className={iconClassName} />
               </RichTextEditor.CommandButton>
               <RichTextEditor.CommandButton
-                aria-label="Align right"
-                tooltip="Align right"
+                aria-label={m.cn_editor_align_right()}
+                tooltip={m.cn_editor_align_right()}
                 isActive={editor => editor.isActive({textAlign: "right"})}
                 onCommand={editor => editor.chain().focus().setTextAlign("right").run()}>
                 <AlignRightIcon className={iconClassName} />
               </RichTextEditor.CommandButton>
               <RichTextEditor.CommandButton
-                aria-label="Justify"
-                tooltip="Justify"
+                aria-label={m.cn_editor_justify()}
+                tooltip={m.cn_editor_justify()}
                 isActive={editor => editor.isActive({textAlign: "justify"})}
                 onCommand={editor => editor.chain().focus().setTextAlign("justify").run()}>
                 <AlignJustifyIcon className={iconClassName} />
@@ -238,8 +243,8 @@ export function PuzzleRichTextEditor({
 
             <RichTextEditor.ToolbarGroup>
               <RichTextEditor.CommandButton
-                aria-label="Insert image or audio"
-                tooltip="Insert image / audio"
+                aria-label={m.cn_editor_insert_image_or_audio()}
+                tooltip={m.cn_editor_insert_image_audio_tooltip()}
                 onCommand={editor => editor.chain().focus().setImageUploadNode().run()}>
                 <ImageIcon className={iconClassName} />
               </RichTextEditor.CommandButton>
@@ -258,16 +263,16 @@ export function PuzzleRichTextEditor({
 
         {editable && (
           <RichTextEditor.BubbleMenu>
-            <RichTextEditor.ToggleButton command="bold" tooltip="Bold">
+            <RichTextEditor.ToggleButton command="bold" tooltip={m.cn_editor_bold()}>
               <BoldIcon className={iconClassName} />
             </RichTextEditor.ToggleButton>
-            <RichTextEditor.ToggleButton command="italic" tooltip="Italic">
+            <RichTextEditor.ToggleButton command="italic" tooltip={m.cn_editor_italic()}>
               <ItalicIcon className={iconClassName} />
             </RichTextEditor.ToggleButton>
-            <RichTextEditor.ToggleButton command="underline" tooltip="Underline">
+            <RichTextEditor.ToggleButton command="underline" tooltip={m.cn_editor_underline()}>
               <UnderlineIcon className={iconClassName} />
             </RichTextEditor.ToggleButton>
-            <RichTextEditor.ToggleButton command="strike" tooltip="Strikethrough">
+            <RichTextEditor.ToggleButton command="strike" tooltip={m.cn_editor_strikethrough()}>
               <StrikethroughIcon className={iconClassName} />
             </RichTextEditor.ToggleButton>
           </RichTextEditor.BubbleMenu>
@@ -304,14 +309,14 @@ function TableGridPicker() {
         size="sm"
         variant="tertiary"
         className="rich-text-editor__toolbar-button"
-        label="Insert table">
+        label={m.cn_editor_insert_table()}>
         <TableIcon className={iconClassName} />
       </IconButton>
       <Popover.Content placement="bottom start">
-        <Popover.Dialog aria-label="Insert table" className="flex flex-col gap-2 p-3">
+        <Popover.Dialog aria-label={m.cn_editor_insert_table()} className="flex flex-col gap-2 p-3">
           <div
             role="grid"
-            aria-label="Table size"
+            aria-label={m.cn_editor_table_size()}
             className="grid gap-0.5"
             style={{gridTemplateColumns: `repeat(${cols}, 1rem)`}}
             onPointerLeave={() => setHover({rows: 0, cols: 0})}>
@@ -324,7 +329,7 @@ function TableGridPicker() {
                   // oxlint-disable-next-line react/no-array-index-key -- grid squares are positional.
                   key={i}
                   type="button"
-                  aria-label={`${r} by ${c} table`}
+                  aria-label={m.cn_editor_table_n_by_n({rows: r, cols: c})}
                   className={
                     isOn
                       ? "border-accent bg-accent-soft size-4 border"
@@ -338,7 +343,9 @@ function TableGridPicker() {
             })}
           </div>
           <span className="text-muted text-center text-xs tabular-nums">
-            {hover.rows > 0 ? `${hover.cols} x ${hover.rows}` : "Insert table"}
+            {hover.rows > 0
+              ? m.cn_editor_table_size_hover({cols: hover.cols, rows: hover.rows})
+              : m.cn_editor_insert_table()}
           </span>
         </Popover.Dialog>
       </Popover.Content>
@@ -431,64 +438,68 @@ function TableContextMenu({children}: {children: React.ReactNode}) {
       <ContextMenu open={isOpen} onOpenChange={setIsOpen}>
         <ContextMenu.Trigger className="block">{children}</ContextMenu.Trigger>
         <ContextMenu.Popover>
-          <ContextMenu.Menu aria-label="Table" onAction={key => void onAction(key)}>
+          <ContextMenu.Menu aria-label={m.cn_editor_table()} onAction={key => void onAction(key)}>
             <ContextMenu.Section>
-              <ContextMenu.Item id="cut" textValue="Cut">
-                <Label>Cut</Label>
+              <ContextMenu.Item id="cut" textValue={m.cn_editor_cut()}>
+                <Label>{m.cn_editor_cut()}</Label>
                 <Shortcut char="X" />
               </ContextMenu.Item>
-              <ContextMenu.Item id="copy" textValue="Copy">
-                <Label>Copy</Label>
+              <ContextMenu.Item id="copy" textValue={m.cn_editor_copy()}>
+                <Label>{m.cn_editor_copy()}</Label>
                 <Shortcut char="C" />
               </ContextMenu.Item>
-              <ContextMenu.Item id="paste" textValue="Paste">
-                <Label>Paste</Label>
+              <ContextMenu.Item id="paste" textValue={m.cn_editor_paste()}>
+                <Label>{m.cn_editor_paste()}</Label>
                 <Shortcut char="V" />
               </ContextMenu.Item>
             </ContextMenu.Section>
             <ContextMenu.Separator />
             <ContextMenu.Section>
-              <ContextMenu.Item id="row-above" textValue="Insert row above">
-                <Label>Insert row above</Label>
+              <ContextMenu.Item id="row-above" textValue={m.cn_editor_insert_row_above()}>
+                <Label>{m.cn_editor_insert_row_above()}</Label>
               </ContextMenu.Item>
-              <ContextMenu.Item id="row-below" textValue="Insert row below">
-                <Label>Insert row below</Label>
+              <ContextMenu.Item id="row-below" textValue={m.cn_editor_insert_row_below()}>
+                <Label>{m.cn_editor_insert_row_below()}</Label>
               </ContextMenu.Item>
-              <ContextMenu.Item id="col-left" textValue="Insert column left">
-                <Label>Insert column left</Label>
+              <ContextMenu.Item id="col-left" textValue={m.cn_editor_insert_column_left()}>
+                <Label>{m.cn_editor_insert_column_left()}</Label>
               </ContextMenu.Item>
-              <ContextMenu.Item id="col-right" textValue="Insert column right">
-                <Label>Insert column right</Label>
+              <ContextMenu.Item id="col-right" textValue={m.cn_editor_insert_column_right()}>
+                <Label>{m.cn_editor_insert_column_right()}</Label>
               </ContextMenu.Item>
             </ContextMenu.Section>
             <ContextMenu.Separator />
             <ContextMenu.Section>
-              <ContextMenu.Item id="delete-row" textValue="Delete row">
-                <Label>Delete row</Label>
+              <ContextMenu.Item id="delete-row" textValue={m.cn_editor_delete_row()}>
+                <Label>{m.cn_editor_delete_row()}</Label>
               </ContextMenu.Item>
-              <ContextMenu.Item id="delete-col" textValue="Delete column">
-                <Label>Delete column</Label>
+              <ContextMenu.Item id="delete-col" textValue={m.cn_editor_delete_column()}>
+                <Label>{m.cn_editor_delete_column()}</Label>
               </ContextMenu.Item>
-              <ContextMenu.Item id="delete-table" textValue="Delete table">
-                <Label>Delete table</Label>
+              <ContextMenu.Item id="delete-table" textValue={m.cn_editor_delete_table()}>
+                <Label>{m.cn_editor_delete_table()}</Label>
               </ContextMenu.Item>
             </ContextMenu.Section>
             <ContextMenu.Separator />
             <ContextMenu.Section>
               {can.merge && (
-                <ContextMenu.Item id="merge" textValue="Merge cells">
-                  <Label>Merge cells</Label>
+                <ContextMenu.Item id="merge" textValue={m.cn_editor_merge_cells()}>
+                  <Label>{m.cn_editor_merge_cells()}</Label>
                 </ContextMenu.Item>
               )}
               {can.unmerge && (
-                <ContextMenu.Item id="unmerge" textValue="Unmerge cells">
-                  <Label>Unmerge cells</Label>
+                <ContextMenu.Item id="unmerge" textValue={m.cn_editor_unmerge_cells()}>
+                  <Label>{m.cn_editor_unmerge_cells()}</Label>
                 </ContextMenu.Item>
               )}
               <ContextMenu.Item
                 id="header-row"
-                textValue={can.hasHeaderRow ? "Unpin header row" : "Pin header row"}>
-                <Label>{can.hasHeaderRow ? "Unpin header row" : "Pin header row"}</Label>
+                textValue={
+                  can.hasHeaderRow ? m.cn_editor_unpin_header() : m.cn_editor_pin_header()
+                }>
+                <Label>
+                  {can.hasHeaderRow ? m.cn_editor_unpin_header() : m.cn_editor_pin_header()}
+                </Label>
               </ContextMenu.Item>
             </ContextMenu.Section>
           </ContextMenu.Menu>
@@ -504,7 +515,7 @@ async function pasteFromClipboard(editor: Editor) {
     editor.chain().focus().insertContent(text).run();
   } catch {
     // Browsers may refuse clipboard reads from a menu; the keyboard shortcut always works.
-    toast(`Use ${isMac ? "⌘" : "Ctrl"}+V to paste.`);
+    toast(m.cn_editor_paste_hint({key: isMac ? "⌘" : "Ctrl"}));
   }
 }
 

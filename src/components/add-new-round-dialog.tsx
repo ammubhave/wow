@@ -4,6 +4,7 @@ import {z} from "zod";
 
 import {IconTooltip} from "@/components/icon-button";
 import {newId, workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
@@ -33,22 +34,22 @@ export function AddNewRoundDialog({
     <ControlledModal isOpen={open} onOpenChange={setOpen} trigger={children}>
       <Modal.Container>
         <Modal.Dialog aria-describedby={undefined}>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Add a round</Modal.Heading>
+            <Modal.Heading>{m.ca_add_round_title()}</Modal.Heading>
           </Modal.Header>
           <form.AppForm>
             <Modal.Body>
               <form.Form>
                 <form.AppField
                   name="name"
-                  validators={{onSubmit: z.string().trim().min(1, "Give the round a name.")}}
+                  validators={{onSubmit: z.string().trim().min(1, m.ca_add_round_name_required())}}
                   children={field => (
                     <field.TextField
                       variant="secondary"
-                      label="Name"
+                      label={m.ca_common_name()}
                       autoFocus
                       autoComplete="off"
                     />
@@ -57,7 +58,7 @@ export function AddNewRoundDialog({
               </form.Form>
             </Modal.Body>
             <Modal.Footer>
-              <form.SubmitButton>Add round</form.SubmitButton>
+              <form.SubmitButton>{m.ca_add_round_submit()}</form.SubmitButton>
             </Modal.Footer>
           </form.AppForm>
         </Modal.Dialog>

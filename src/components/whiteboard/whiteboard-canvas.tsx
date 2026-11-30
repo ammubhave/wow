@@ -23,6 +23,7 @@ import {LoadingLine} from "@/components/page-skeletons";
 import {useResolvedTheme} from "@/components/theme-provider";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useWebSocket} from "@/lib/use-websocket";
+import {m} from "@/paraglide/messages";
 import type {WhiteboardReceivedMessage, WhiteboardSentMessage} from "@/server/do/whiteboard";
 
 // Cost: every message to the room is billed, so strokes are batched and cursors throttled.
@@ -58,10 +59,10 @@ async function blobToDataUrl(blob: Blob) {
     reader.addEventListener("load", () =>
       typeof reader.result === "string"
         ? resolve(reader.result)
-        : reject(new Error("Could not read the file."))
+        : reject(new Error(m.cn_whiteboard_read_error()))
     );
     reader.addEventListener("error", () =>
-      reject(reader.error ?? new Error("Could not read the file."))
+      reject(reader.error ?? new Error(m.cn_whiteboard_read_error()))
     );
     reader.readAsDataURL(blob);
   });
@@ -210,19 +211,14 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
         // Until it's uploaded, teammates see an empty frame where the image goes.
         if (status === 413 || status === 415) {
           toast.error(
-            status === 413
-              ? "The image is too large to share. The maximum is 5 MB."
-              : "Teammates cannot see this type of image. Use a PNG or JPEG image.",
+            status === 413 ? m.cn_whiteboard_image_too_large() : m.cn_whiteboard_image_type(),
             {id: `whiteboard-upload-${file.id}`}
           );
           return;
         }
         // Tried again with the next change to the board.
         uploadedFiles.current.delete(file.id);
-        toast.error(
-          "Could not share an image with your teammates. WOW tries again when you draw.",
-          {id: `whiteboard-upload-${file.id}`}
-        );
+        toast.error(m.cn_whiteboard_image_share_error(), {id: `whiteboard-upload-${file.id}`});
       })();
     }
   };
@@ -265,9 +261,9 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
       <div className="text-muted flex flex-1 flex-col items-center justify-center gap-3 text-sm">
         {isSlow ? (
           <>
-            <p>Still connecting to the whiteboard. Check your connection.</p>
+            <p>{m.cn_whiteboard_slow()}</p>
             <Button size="sm" variant="secondary" onPress={() => window.location.reload()}>
-              Reload
+              {m.cn_common_reload()}
             </Button>
           </>
         ) : (

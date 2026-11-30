@@ -1,16 +1,18 @@
 "use client";
 
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import type {NodeViewProps} from "@tiptap/react";
 import {NodeViewWrapper} from "@tiptap/react";
 import {useEffect, useRef, useState} from "react";
 
 import {NativeTooltip} from "@/components/icon-button";
-import {CloseIcon} from "@/components/tiptap-icons/close-icon";
 
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect stylesheet import.
 import "@/components/tiptap-node/image-upload-node/image-upload-node.scss";
+import {CloseIcon} from "@/components/tiptap-icons/close-icon";
 import {Button} from "@/components/tiptap-ui-primitive/button";
 import {focusNextNode, isValidPosition} from "@/lib/tiptap-utils";
+import {m} from "@/paraglide/messages";
 
 export interface FileItem {
   /**
@@ -100,7 +102,7 @@ function useFileUpload(options: UploadOptions) {
 
   const uploadFile = async (file: File): Promise<string | null> => {
     if (file.size > options.maxSize) {
-      const error = new Error(`The file is larger than ${options.maxSize / 1024 / 1024} MB.`);
+      const error = new Error(m.cn_upload_too_large({size: options.maxSize / 1024 / 1024}));
       options.onError?.(error);
       return null;
     }
@@ -134,7 +136,7 @@ function useFileUpload(options: UploadOptions) {
         abortController.signal
       );
 
-      if (!url) throw new Error("The server did not return a URL.");
+      if (!url) throw new Error(m.cn_upload_no_url());
 
       if (!abortController.signal.aborted) {
         setFileItems(prev =>
@@ -152,7 +154,7 @@ function useFileUpload(options: UploadOptions) {
         setFileItems(prev =>
           prev.map(item => (item.id === fileId ? {...item, status: "error", progress: 0} : item))
         );
-        options.onError?.(error instanceof Error ? error : new Error("Try again."));
+        options.onError?.(error instanceof Error ? error : new Error(m.cn_upload_try_again()));
       }
       return null;
     } finally {
@@ -162,14 +164,12 @@ function useFileUpload(options: UploadOptions) {
 
   const uploadFiles = async (files: File[]): Promise<string[]> => {
     if (!files || files.length === 0) {
-      options.onError?.(new Error("There are no files to upload."));
+      options.onError?.(new Error(m.cn_upload_no_files()));
       return [];
     }
 
     if (options.limit && files.length > options.limit) {
-      options.onError?.(
-        new Error(`Upload a maximum of ${options.limit} file${options.limit === 1 ? "" : "s"}.`)
-      );
+      options.onError?.(new Error(m.cn_upload_max_files({limit: options.limit})));
       return [];
     }
 
@@ -372,10 +372,10 @@ const ImageUploadPreview: React.FC<ImageUploadPreviewProps> = ({fileItem, onRemo
           {fileItem.status === "uploading" && (
             <span className="tiptap-image-upload-progress-text">{fileItem.progress}%</span>
           )}
-          <NativeTooltip label={`Remove ${fileItem.file.name}`}>
+          <NativeTooltip label={m.cn_upload_remove_file({name: fileItem.file.name})}>
             <Button
               data-style="ghost"
-              aria-label={`Remove ${fileItem.file.name}`}
+              aria-label={m.cn_upload_remove_file({name: fileItem.file.name})}
               onClick={e => {
                 e.stopPropagation();
                 onRemove();
@@ -389,6 +389,9 @@ const ImageUploadPreview: React.FC<ImageUploadPreviewProps> = ({fileItem, onRemo
   );
 };
 
+/** The drop zone's emphasis (module-level: a stable component). */
+const Em = ({children}: {children?: React.ReactNode}) => <em>{children}</em>;
+
 const DropZoneContent: React.FC<{maxSize: number; limit: number}> = ({maxSize}) => (
   <>
     <div className="tiptap-image-upload-dropzone">
@@ -401,9 +404,11 @@ const DropZoneContent: React.FC<{maxSize: number; limit: number}> = ({maxSize}) 
 
     <div className="tiptap-image-upload-content">
       <span className="tiptap-image-upload-text">
-        <em>Click to upload</em> or drag and drop
+        <ParaglideMessage message={m.cn_upload_click_or_drag} markup={{em: Em}} />
       </span>
-      <span className="tiptap-image-upload-subtext">Maximum {maxSize / 1024 / 1024} MB.</span>
+      <span className="tiptap-image-upload-subtext">
+        {m.cn_upload_maximum_size({size: maxSize / 1024 / 1024})}
+      </span>
     </div>
   </>
 );
@@ -458,7 +463,7 @@ export const ImageUploadNode: React.FC<NodeViewProps> = props => {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) {
-      extension.options.onError?.(new Error("Select a file."));
+      extension.options.onError?.(new Error(m.cn_upload_select_file()));
       return;
     }
     void handleUpload(Array.from(files));
@@ -485,14 +490,14 @@ export const ImageUploadNode: React.FC<NodeViewProps> = props => {
         <div className="tiptap-image-upload-previews">
           {fileItems.length > 1 && (
             <div className="tiptap-image-upload-header">
-              <span>Uploading {fileItems.length} files</span>
+              <span>{m.cn_upload_uploading_files({count: fileItems.length})}</span>
               <Button
                 data-style="ghost"
                 onClick={e => {
                   e.stopPropagation();
                   clearAllFiles();
                 }}>
-                Clear All
+                {m.cn_upload_clear_all()}
               </Button>
             </div>
           )}

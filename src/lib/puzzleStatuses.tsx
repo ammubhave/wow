@@ -1,10 +1,22 @@
+import {m} from "@/paraglide/messages";
+
 const puzzleStatuses = [
   {
     groupLabel: "Active",
     dotColor: "bg-accent",
     values: [
-      {value: null, label: "None"},
-      {value: "active", label: "Active"},
+      {
+        value: null,
+        get label() {
+          return m.core_lib_puzzle_status_none();
+        },
+      },
+      {
+        value: "active",
+        get label() {
+          return m.core_lib_puzzle_status_active();
+        },
+      },
     ],
   },
   {
@@ -13,8 +25,18 @@ const puzzleStatuses = [
     bgColor: "bg-success-soft hover:bg-success-soft/50",
     bgColorNoHover: "bg-success-soft",
     values: [
-      {value: "solved", label: "Solved"},
-      {value: "backsolved", label: "Backsolved"},
+      {
+        value: "solved",
+        get label() {
+          return m.core_lib_puzzle_status_solved();
+        },
+      },
+      {
+        value: "backsolved",
+        get label() {
+          return m.core_lib_puzzle_status_backsolved();
+        },
+      },
     ],
   },
   {
@@ -23,8 +45,18 @@ const puzzleStatuses = [
     bgColor: "bg-warning-soft hover:bg-warning-soft/50",
     bgColorNoHover: "bg-warning-soft",
     values: [
-      {value: "needs_eyes", label: "Needs eyes"},
-      {value: "extraction", label: "Extraction"},
+      {
+        value: "needs_eyes",
+        get label() {
+          return m.core_lib_puzzle_status_needs_eyes();
+        },
+      },
+      {
+        value: "extraction",
+        get label() {
+          return m.core_lib_puzzle_status_extraction();
+        },
+      },
     ],
   },
   {
@@ -33,9 +65,24 @@ const puzzleStatuses = [
     bgColor: "bg-danger-soft hover:bg-danger-soft/50",
     bgColorNoHover: "bg-danger-soft",
     values: [
-      {value: "stuck", label: "Stuck"},
-      {value: "pending", label: "Pending"},
-      {value: "very_stuck", label: "Very stuck"},
+      {
+        value: "stuck",
+        get label() {
+          return m.core_lib_puzzle_status_stuck();
+        },
+      },
+      {
+        value: "pending",
+        get label() {
+          return m.core_lib_puzzle_status_pending();
+        },
+      },
+      {
+        value: "very_stuck",
+        get label() {
+          return m.core_lib_puzzle_status_very_stuck();
+        },
+      },
     ],
   },
 ];

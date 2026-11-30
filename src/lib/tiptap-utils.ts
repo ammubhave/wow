@@ -1,6 +1,8 @@
 import {Selection, TextSelection} from "@tiptap/pm/state";
 import type {Editor} from "@tiptap/react";
 
+import {m} from "@/paraglide/messages";
+
 import {client} from "./orpc";
 
 export const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
@@ -61,11 +63,11 @@ export const handleImageUpload = async (
 ): Promise<string> => {
   // Validate file
   if (!file) {
-    throw new Error("No file selected.");
+    throw new Error(m.core_lib_tiptap_no_file());
   }
 
   if (file.size > MAX_FILE_SIZE) {
-    throw new Error(`The file is too large. The maximum is ${MAX_FILE_SIZE / (1024 * 1024)} MB.`);
+    throw new Error(m.core_lib_tiptap_file_too_large({max: MAX_FILE_SIZE / (1024 * 1024)}));
   }
 
   const result = await client.exchange.puzzles.assets.upload(

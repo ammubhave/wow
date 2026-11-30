@@ -3,6 +3,7 @@ import {z} from "zod";
 import {setApiEndpoint} from "@/lib/api-endpoint";
 import {client} from "@/lib/orpc";
 import {findPuzzleForUrl} from "@/lib/puzzle-url";
+import {m} from "@/paraglide/messages";
 
 import {getAccessToken, signIn, signOut, syncImageAuth} from "../lib/auth";
 import {startMentionNotifications} from "../lib/mention-notifications";
@@ -67,7 +68,9 @@ export default defineBackground(() => {
           pushStatus = undefined;
           return {user: await signIn()};
         } catch (error) {
-          return {error: error instanceof Error ? error.message : "Could not sign in. Try again."};
+          return {
+            error: error instanceof Error ? error.message : m.core_ext_popup_sign_in_failed(),
+          };
         }
       case "signOut":
         puzzles.clear();
@@ -97,7 +100,7 @@ export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(() => {
     browser.contextMenus.create({
       id: ADD_MENU,
-      title: "Add this puzzle to WOW",
+      title: m.core_ext_bg_add_menu(),
       contexts: ["page", "frame", "link"],
     });
   });
@@ -179,7 +182,7 @@ async function markTab(tabId: number, match: PuzzleMatch | null) {
     await browser.action.setBadgeBackgroundColor({tabId, color: "#e07b1f"}).catch(() => undefined);
   }
   await browser.action
-    .setTitle({tabId, title: match ? `WOW: ${match.name}` : "WOW"})
+    .setTitle({tabId, title: match ? m.core_ext_bg_action_title({name: match.name}) : "WOW"})
     .catch(() => undefined);
 }
 
@@ -201,7 +204,7 @@ async function openPopup(tabId: number) {
 }
 
 /** The page's puzzle name, as its content script reads it (else the tab's title). */
-async function pageTitle(tabId: number, fallback = "Untitled puzzle") {
+async function pageTitle(tabId: number, fallback: string = m.core_ext_bg_untitled_puzzle()) {
   const answer: unknown = await browser.tabs
     .sendMessage(tabId, {type: "pageInfo"} satisfies TabMessage)
     .catch(() => undefined);

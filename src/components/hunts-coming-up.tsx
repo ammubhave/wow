@@ -10,6 +10,7 @@ import {when, where} from "@/hooks/use-hunt-suggestions";
 import {track} from "@/lib/analytics";
 import {monthColors} from "@/lib/month-colors";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
 
 type Hunt = RouterOutputs["huntListings"]["forYou"][number];
@@ -34,7 +35,9 @@ function startsIn(hunt: Hunt, now: number) {
     if (left < COUNTDOWN_MS) {
       const days = Math.floor(left / DAY_MS);
       const time = `${pad(Math.floor((left % DAY_MS) / HOUR_MS))}:${pad(Math.floor((left % HOUR_MS) / 60_000))}:${pad(Math.floor((left % 60_000) / SECOND_MS))}`;
-      return `Starts in ${days > 0 ? `${days}d ` : ""}${time}`;
+      return days > 0
+        ? m.pub_hunts_starts_in_countdown_days({days, time})
+        : m.pub_hunts_starts_in_countdown({time});
     }
   }
   // All-day dates are UTC midnights: count whole days.
@@ -43,9 +46,9 @@ function startsIn(hunt: Hunt, now: number) {
     ? Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
     : now;
   const days = Math.round((hunt.startsAt.getTime() - midnight) / DAY_MS);
-  if (days <= 0) return "Starts today";
-  if (days === 1) return "Starts tomorrow";
-  return `Starts in ${days} days`;
+  if (days <= 0) return m.pub_hunts_starts_today();
+  if (days === 1) return m.pub_hunts_starts_tomorrow();
+  return m.pub_hunts_starts_in_days({days});
 }
 
 /** The current time, ticking every second while a countdown shows (else every minute). */
@@ -78,7 +81,7 @@ function LiveNow({color}: {color?: string}) {
         <span className="bg-success absolute inline-flex size-full rounded-full opacity-60 motion-safe:animate-ping" />
         <span className="bg-success relative inline-flex size-2 rounded-full" />
       </span>
-      <ShinyText color={color}>Live now</ShinyText>
+      <ShinyText color={color}>{m.pub_hunts_live_now()}</ShinyText>
     </span>
   );
 }
@@ -120,14 +123,14 @@ function HuntCard({hunt, now}: {hunt: Hunt; now: number}) {
         <Link
           to="/workspaces/create"
           search={{hunt: hunt.id, event: hunt.name}}
-          aria-label={`Set up workspace: ${hunt.name}`}
+          aria-label={m.pub_hunts_set_up_workspace_label({name: hunt.name})}
           onClick={() => track("hunt_shortcut_clicked", {hunt: hunt.name, live: isLive})}
           className={buttonVariants({
             size: "sm",
             variant: isLive || isSoon ? "primary" : "secondary",
           })}>
           <SparklesIcon />
-          Set up workspace
+          {m.pub_hunts_set_up_workspace()}
         </Link>
         {/* Worded like the featured card's link (a bare arrow didn't say where it went). */}
         {hunt.url && (
@@ -135,9 +138,9 @@ function HuntCard({hunt, now}: {hunt: Hunt; now: number}) {
             href={hunt.url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`${hunt.name} website`}
+            aria-label={m.pub_hunts_website_label({name: hunt.name})}
             className={buttonVariants({size: "sm", variant: "ghost"})}>
-            Website
+            {m.pub_hunts_website()}
             <ArrowUpRightIcon />
           </a>
         )}
@@ -184,7 +187,7 @@ function FeaturedHuntCard({hunt, now}: {hunt: Hunt; now: number}) {
           <Link
             to="/workspaces/create"
             search={{hunt: hunt.id, event: hunt.name}}
-            aria-label={`Set up workspace: ${hunt.name}`}
+            aria-label={m.pub_hunts_set_up_workspace_label({name: hunt.name})}
             onClick={() =>
               track("hunt_shortcut_clicked", {hunt: hunt.name, live: isLive, featured: true})
             }
@@ -193,16 +196,16 @@ function FeaturedHuntCard({hunt, now}: {hunt: Hunt; now: number}) {
               className: "bg-white text-black hover:bg-white/90",
             })}>
             <SparklesIcon />
-            Set up workspace
+            {m.pub_hunts_set_up_workspace()}
           </Link>
           {hunt.url && (
             <a
               href={hunt.url}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`${hunt.name} website`}
+              aria-label={m.pub_hunts_website_label({name: hunt.name})}
               className="flex items-center gap-0.5 text-sm text-white/80 hover:text-white">
-              Website
+              {m.pub_hunts_website()}
               <ArrowUpRightIcon className="size-4" aria-hidden="true" />
             </a>
           )}
@@ -229,12 +232,12 @@ export function HuntsComingUp() {
     <section aria-labelledby="hunts-coming-up" className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="hunts-coming-up" className="font-semibold tracking-tight">
-          Hunts coming up
+          {m.pub_hunts_coming_up()}
         </h2>
         <Link
           to="/hunts"
           className="text-muted hover:text-foreground flex shrink-0 items-center gap-0.5 text-xs">
-          All hunts
+          {m.pub_hunts_all_hunts()}
           <ArrowRightIcon className="size-3.5" aria-hidden="true" />
         </Link>
       </div>

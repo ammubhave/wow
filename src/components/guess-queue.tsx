@@ -31,6 +31,7 @@ import {useWorkspace} from "@/hooks/use-workspace";
 import {joinAnswers, normalizeAnswer, splitAnswers} from "@/lib/answers";
 import {orpc} from "@/lib/orpc";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 import type {WorkspaceRoomState} from "@/server/do/workspace";
 
 type Guess = WorkspaceRoomState["guesses"][number];
@@ -38,14 +39,14 @@ type Status = "queued" | "submitted" | "correct" | "incorrect" | "partial" | "wi
 
 const STATUS: Record<
   Status,
-  {label: string; color: "default" | "accent" | "success" | "danger" | "warning"}
+  {label: () => string; color: "default" | "accent" | "success" | "danger" | "warning"}
 > = {
-  queued: {label: "Queued", color: "default"},
-  submitted: {label: "Submitted", color: "accent"},
-  correct: {label: "Correct", color: "success"},
-  incorrect: {label: "Wrong", color: "danger"},
-  partial: {label: "Keep going", color: "warning"},
-  withdrawn: {label: "Withdrawn", color: "default"},
+  queued: {label: () => m.ca_guess_status_queued(), color: "default"},
+  submitted: {label: () => m.ca_guess_status_submitted(), color: "accent"},
+  correct: {label: () => m.ca_guess_status_correct(), color: "success"},
+  incorrect: {label: () => m.ca_guess_status_wrong(), color: "danger"},
+  partial: {label: () => m.ca_guess_status_keep_going(), color: "warning"},
+  withdrawn: {label: () => m.ca_guess_status_withdrawn(), color: "default"},
 };
 const isStatus = (value: string): value is Status => value in STATUS;
 const statusOf = (guess: Guess): Status => (isStatus(guess.status) ? guess.status : "queued");
@@ -75,15 +76,19 @@ function useNow(guesses: Guess[]) {
 
 function countdown(left: number) {
   const s = Math.ceil(left / SECOND_MS);
-  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
+  return s >= 60
+    ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+    : m.ca_guess_countdown_seconds({seconds: s});
 }
 
 const timeAgo = (at: Date | string, now: number) => {
   const minutes = Math.round((now - (ms(at) ?? now)) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return m.ca_relative_time_just_now();
+  if (minutes < 60) return m.ca_guess_minutes_ago({minutes});
   const hours = Math.round(minutes / 60);
-  return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
+  return hours < 24
+    ? m.ca_guess_hours_ago({hours})
+    : m.ca_guess_days_ago({days: Math.round(hours / 24)});
 };
 
 /** Recording a verdict, and for a correct one, putting the answer on the puzzle too. */
@@ -96,7 +101,7 @@ function useGuessActions(workspaceSlug: string) {
   const set = (guess: Guess, change: {status?: Status; retryAt?: number | null}) =>
     updateGuess(
       {workspaceSlug, id: guess.id, ...change},
-      {onError: () => toast.error("Could not update the guess. Try again.")}
+      {onError: () => toast.error(m.ca_guess_update_error())}
     );
   const markCorrect = (guess: Guess) => {
     const puzzle = workspace.rounds.flatMap(r => r.puzzles).find(p => p.id === guess.puzzleId);
@@ -155,18 +160,18 @@ function GuessRow({
         </span>
         {/* Where it stands, on the right edge (the guess is read first, on the left). */}
         <Chip size="sm" variant="soft" color={STATUS[status].color} className="ms-auto">
-          {STATUS[status].label}
+          {STATUS[status].label()}
         </Chip>
         {waitLeft > 0 && (
           <span
             className="text-warning flex shrink-0 items-center gap-1 text-xs tabular-nums"
-            title="Waiting for the hunt's backoff to end">
+            title={m.ca_guess_backoff_title()}>
             <HourglassIcon className="size-3" aria-hidden="true" />
             {countdown(waitLeft)}
           </span>
         )}
         {status === "queued" && retryAt !== null && waitLeft <= 0 && (
-          <span className="text-success shrink-0 text-xs font-medium">Ready</span>
+          <span className="text-success shrink-0 text-xs font-medium">{m.ca_guess_ready()}</span>
         )}
       </div>
       <div className="flex min-w-0 items-center gap-2">
@@ -191,49 +196,52 @@ function GuessRow({
             variant="secondary"
             onPress={() => set(guess, {status: "submitted", retryAt: null})}>
             <SendIcon />
-            Mark submitted
+            {m.ca_guess_mark_submitted()}
           </Button>
         )}
         {!isReadOnly && status === "submitted" && (
           <Button size="sm" variant="secondary" onPress={() => markCorrect(guess)}>
             <CheckIcon />
-            Mark correct
+            {m.ca_guess_mark_correct()}
           </Button>
         )}
         {!isReadOnly && (
           <Dropdown>
-            <IconButton size="sm" variant="ghost" label={`More actions for ${guess.answer}`}>
+            <IconButton
+              size="sm"
+              variant="ghost"
+              label={m.ca_guess_more_actions({answer: guess.answer})}>
               <EllipsisIcon />
             </IconButton>
             <Dropdown.Popover placement="bottom end">
               <Dropdown.Menu
-                aria-label={`Update ${guess.answer}`}
+                aria-label={m.ca_guess_update_menu({answer: guess.answer})}
                 onAction={key => {
                   const action = String(key);
                   if (action === "correct") markCorrect(guess);
                   else if (isStatus(action)) set(guess, {status: action, retryAt: null});
                 }}>
-                <Dropdown.Item id="submitted" textValue="Submitted">
-                  <Label>Submitted</Label>
+                <Dropdown.Item id="submitted" textValue={m.ca_guess_status_submitted()}>
+                  <Label>{m.ca_guess_status_submitted()}</Label>
                 </Dropdown.Item>
-                <Dropdown.Item id="correct" textValue="Correct">
-                  <Label>Correct</Label>
+                <Dropdown.Item id="correct" textValue={m.ca_guess_status_correct()}>
+                  <Label>{m.ca_guess_status_correct()}</Label>
                 </Dropdown.Item>
-                <Dropdown.Item id="incorrect" textValue="Wrong">
-                  <Label>Wrong</Label>
+                <Dropdown.Item id="incorrect" textValue={m.ca_guess_status_wrong()}>
+                  <Label>{m.ca_guess_status_wrong()}</Label>
                 </Dropdown.Item>
-                <Dropdown.Item id="partial" textValue="Keep going">
-                  <Label>Keep going (partial)</Label>
+                <Dropdown.Item id="partial" textValue={m.ca_guess_status_keep_going()}>
+                  <Label>{m.ca_guess_keep_going_partial()}</Label>
                 </Dropdown.Item>
                 <Separator />
                 <Dropdown.SubmenuTrigger>
-                  <Dropdown.Item id="wait" textValue="Back off">
-                    <Label>Back off…</Label>
+                  <Dropdown.Item id="wait" textValue={m.ca_guess_back_off_text()}>
+                    <Label>{m.ca_guess_back_off()}</Label>
                     <Dropdown.SubmenuIndicator />
                   </Dropdown.Item>
                   <Dropdown.Popover>
                     <Dropdown.Menu
-                      aria-label="Wait before resubmitting"
+                      aria-label={m.ca_guess_wait_menu()}
                       onAction={key =>
                         set(guess, {
                           status: "queued",
@@ -244,22 +252,22 @@ function GuessRow({
                         <Dropdown.Item
                           key={minutes}
                           id={`wait-${minutes}`}
-                          textValue={`${minutes} minutes`}>
+                          textValue={m.ca_guess_wait_text({minutes})}>
                           <Label>
                             {minutes === 60
-                              ? "1 hour"
-                              : `${minutes} minute${minutes === 1 ? "" : "s"}`}
+                              ? m.ca_guess_wait_hour()
+                              : m.ca_guess_wait_minutes({count: minutes})}
                           </Label>
                         </Dropdown.Item>
                       ))}
                     </Dropdown.Menu>
                   </Dropdown.Popover>
                 </Dropdown.SubmenuTrigger>
-                <Dropdown.Item id="queued" textValue="Back to the queue">
-                  <Label>Back to the queue</Label>
+                <Dropdown.Item id="queued" textValue={m.ca_guess_back_to_queue()}>
+                  <Label>{m.ca_guess_back_to_queue()}</Label>
                 </Dropdown.Item>
-                <Dropdown.Item id="withdrawn" textValue="Withdraw">
-                  <Label>Withdraw</Label>
+                <Dropdown.Item id="withdrawn" textValue={m.ca_guess_withdraw()}>
+                  <Label>{m.ca_guess_withdraw()}</Label>
                 </Dropdown.Item>
               </Dropdown.Menu>
             </Dropdown.Popover>
@@ -300,16 +308,13 @@ export function PuzzleGuesses({
     if (!answer.trim()) return;
     add(
       {workspaceSlug, puzzleId, answer},
-      {
-        onSuccess: () => setAnswer(""),
-        onError: () => toast.error("Could not queue the guess. Try again."),
-      }
+      {onSuccess: () => setAnswer(""), onError: () => toast.error(m.ca_guess_queue_error())}
     );
   };
   // Archived with no guesses: nothing to show, and none can be queued.
   if (isReadOnly && guesses.length === 0) return null;
   return (
-    <section className="flex flex-col gap-1.5 p-3" aria-label="Guesses">
+    <section className="flex flex-col gap-1.5 p-3" aria-label={m.ca_guess_guesses()}>
       <h3 className="m-0">
         <button
           type="button"
@@ -320,12 +325,12 @@ export function PuzzleGuesses({
             className={cn("size-3.5 transition-transform", isOpen && "rotate-90")}
             aria-hidden="true"
           />
-          Guesses
+          {m.ca_guess_guesses()}
           {/* No count while there are none: a "(0)" says nothing the collapsed section doesn't. */}
           {guesses.length > 0 && <span className="tabular-nums">({guesses.length})</span>}
           {waiting > 0 && (
             <Chip size="sm" variant="soft" color="accent" className="ms-auto">
-              {waiting} waiting
+              {m.ca_guess_waiting_count({count: waiting})}
             </Chip>
           )}
         </button>
@@ -341,29 +346,32 @@ export function PuzzleGuesses({
                 submit();
               }}>
               <TextField
-                aria-label="Queue a guess"
+                aria-label={m.ca_guess_queue_a_guess()}
                 value={answer}
                 onChange={setAnswer}
                 variant="secondary"
                 className="min-w-0 flex-1">
                 <Input
-                  placeholder="Queue a guess"
+                  placeholder={m.ca_guess_queue_a_guess()}
                   className="font-mono uppercase placeholder:font-sans placeholder:normal-case"
                 />
               </TextField>
               <Button type="submit" variant="secondary" isDisabled={!answer.trim() || isAdding}>
-                Queue
+                {m.ca_guess_queue()}
               </Button>
             </form>
           )}
           {!isReadOnly && tried && (
             <p className="text-warning flex items-center gap-1.5 text-xs">
               <TriangleAlertIcon className="size-3.5 shrink-0" aria-hidden="true" />
-              Already guessed: {STATUS[statusOf(tried)].label.toLowerCase()}
               {tried.status === "queued" || tried.status === "submitted"
-                ? ""
-                : ` (${tried.answer})`}
-              .
+                ? m.ca_guess_already_guessed({
+                    status: STATUS[statusOf(tried)].label().toLowerCase(),
+                  })
+                : m.ca_guess_already_guessed_answer({
+                    status: STATUS[statusOf(tried)].label().toLowerCase(),
+                    answer: tried.answer,
+                  })}
             </p>
           )}
           {guesses.length > 0 && (
@@ -401,7 +409,11 @@ export function GuessQueueButton({workspaceSlug}: {workspaceSlug: string}) {
         <IconButton
           size="sm"
           variant="ghost"
-          label={pending.length > 0 ? `Guess queue (${pending.length})` : "Guess queue"}>
+          label={
+            pending.length > 0
+              ? m.ca_guess_queue_title_count({count: pending.length})
+              : m.ca_guess_queue_title()
+          }>
           <ListOrderedIcon />
         </IconButton>
         {queued.length > 0 && (
@@ -411,21 +423,21 @@ export function GuessQueueButton({workspaceSlug}: {workspaceSlug: string}) {
         )}
       </Badge.Anchor>
       <Popover.Content placement="bottom end" className="w-[min(26rem,calc(100vw-2rem))]">
-        <Popover.Dialog aria-label="Guess queue" className="flex max-h-[70vh] flex-col gap-3 p-3">
+        <Popover.Dialog
+          aria-label={m.ca_guess_queue_title()}
+          className="flex max-h-[70vh] flex-col gap-3 p-3">
           <div>
-            <h2 className="text-sm font-semibold">Guess queue</h2>
-            <p className="text-muted text-xs">
-              Guesses to submit, oldest first. Queue a guess on the puzzle page.
-            </p>
-            <HelpLink slug="guides/guess-queue">How the guess queue works</HelpLink>
+            <h2 className="text-sm font-semibold">{m.ca_guess_queue_title()}</h2>
+            <p className="text-muted text-xs">{m.ca_guess_queue_help()}</p>
+            <HelpLink slug="guides/guess-queue">{m.ca_guess_queue_help_link()}</HelpLink>
           </div>
           {pending.length === 0 ? (
-            <p className="text-muted py-4 text-center text-sm">No guesses waiting.</p>
+            <p className="text-muted py-4 text-center text-sm">{m.ca_guess_none_waiting()}</p>
           ) : (
             <div className="flex min-h-0 flex-col gap-3 overflow-auto">
               {[
-                ["To submit", queued],
-                ["Waiting on the hunt", submitted],
+                [m.ca_guess_to_submit(), queued],
+                [m.ca_guess_waiting_on_hunt(), submitted],
               ].map(
                 ([title, list]) =>
                   typeof title === "string" &&
@@ -442,7 +454,7 @@ export function GuessQueueButton({workspaceSlug}: {workspaceSlug: string}) {
                             guess={guess}
                             workspaceSlug={workspaceSlug}
                             now={now}
-                            puzzleName={names.get(guess.puzzleId) ?? "A deleted puzzle"}
+                            puzzleName={names.get(guess.puzzleId) ?? m.ca_guess_deleted_puzzle()}
                           />
                         ))}
                       </ul>

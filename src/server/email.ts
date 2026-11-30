@@ -6,6 +6,8 @@ import {
   type WorkflowStep,
 } from "cloudflare:workers";
 
+import {m} from "@/paraglide/messages";
+
 import {captureServerException} from "./posthog";
 
 /** The only address the EMAIL binding may send from (see wrangler.jsonc). */
@@ -48,7 +50,7 @@ export function sendActionEmail({
       <p style="margin:24px 0">
         <a href="${escapeHtml(action.url)}" style="display:inline-block;padding:10px 18px;background:#7c3aed;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${escapeHtml(action.label)}</a>
       </p>
-      <p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#71717a">Or open this link: <a href="${escapeHtml(action.url)}" style="color:#7c3aed;word-break:break-all">${escapeHtml(action.url)}</a></p>
+      <p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#71717a">${escapeHtml(m.core_email_open_link())} <a href="${escapeHtml(action.url)}" style="color:#7c3aed;word-break:break-all">${escapeHtml(action.url)}</a></p>
       ${(outro ?? []).map(paragraph).join("\n      ")}
       <p style="margin:24px 0 0;font-size:12px;color:#a1a1aa">Wafflehaüs Organized Workspaces · www.wafflehaus.io</p>
     </div>

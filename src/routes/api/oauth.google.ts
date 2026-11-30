@@ -5,6 +5,7 @@ import {z} from "zod";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {isOAuthStateFromThisBrowser} from "@/lib/oauth-state";
+import {m} from "@/paraglide/messages";
 import {invalidateWorkspace} from "@/server/do/workspace";
 import {authorizeWorkspaceRequest, safeRedirectPath} from "@/server/workspace-access";
 
@@ -22,15 +23,12 @@ export const Route = createFileRoute("/api/oauth/google")({
           .safeParse(
             Object.fromEntries(new URLSearchParams(url.searchParams.get("state") ?? "").entries())
           );
-        if (!state.success)
-          return new Response("The link is not valid. Start again from settings.", {status: 400});
+        if (!state.success) return new Response(m.pub_api_oauth_link_invalid(), {status: 400});
         const {redirectUrl: rawRedirectUrl, workspaceSlug, nonce} = state.data;
         // Only finish a flow this browser started: otherwise a link carrying someone else's
         // authorization code would connect *their* Google account to this workspace.
         if (!isOAuthStateFromThisBrowser(request, nonce)) {
-          return new Response("This Google link expired. Start again from settings.", {
-            status: 400,
-          });
+          return new Response(m.pub_api_oauth_google_expired(), {status: 400});
         }
         // `redirectUrl` comes from the (client-controlled) state: only allow same-origin paths.
         const redirectUrl = safeRedirectPath(rawRedirectUrl, request.url);
@@ -40,7 +38,7 @@ export const Route = createFileRoute("/api/oauth/google")({
         if (url.searchParams.get("error")) {
           let errorMessage = url.searchParams.get("error")!;
           if (errorMessage === "access_denied") {
-            errorMessage = "Google access was denied. Try again and allow access.";
+            errorMessage = m.pub_api_oauth_google_denied();
           }
           return redirect({
             href: `${redirectUrl}?${new URLSearchParams({error_message: errorMessage}).toString()}`,

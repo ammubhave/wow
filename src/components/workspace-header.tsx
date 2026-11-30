@@ -18,6 +18,7 @@ import {IconTooltip, NativeTooltip} from "@/components/icon-button";
 import {NotificationBell} from "@/features/notifications/notifications";
 import {LobbyButton} from "@/features/voice/voice-ui";
 import {useWorkspace} from "@/hooks/use-workspace";
+import {m} from "@/paraglide/messages";
 import {Route} from "@/routes/_workspace/$workspaceSlug";
 
 import {HuntClock} from "./hunt-clock";
@@ -26,21 +27,37 @@ import {WorkspaceCommandDialog} from "./workspace-command-dialog";
 
 // Icon-only on purpose, even the current one: these are the least-used destinations, and a fixed
 // width keeps each icon in the same place on every page. Hunt links and the current puzzle are
-// what solvers reach for, so those get the labels and the space.
+// what solvers reach for, so those get the labels and the space. Labels are message functions,
+// called at render so they follow the language.
 const SECTIONS = [
-  {routeId: "/$workspaceSlug/", path: "", label: "Board", Icon: TableIcon},
-  {routeId: "/$workspaceSlug/settings", path: "/settings", label: "Settings", Icon: SettingsIcon},
+  {routeId: "/$workspaceSlug/", path: "", label: m.cn_header_section_board, Icon: TableIcon},
+  {
+    routeId: "/$workspaceSlug/settings",
+    path: "/settings",
+    label: m.cn_header_section_settings,
+    Icon: SettingsIcon,
+  },
   {
     routeId: "/$workspaceSlug/activity-log",
     path: "/activity-log",
-    label: "Activity log",
+    label: m.cn_header_section_activity_log,
     Icon: HistoryIcon,
   },
   // Emails to the workspace's contact address.
-  {routeId: "/$workspaceSlug/inbox", path: "/inbox", label: "Inbox", Icon: InboxIcon},
+  {
+    routeId: "/$workspaceSlug/inbox",
+    path: "/inbox",
+    label: m.cn_header_section_inbox,
+    Icon: InboxIcon,
+  },
   // The team's pace and the awards race: live during the hunt, the recap after.
-  {routeId: "/$workspaceSlug/recap", path: "/recap", label: "Stats", Icon: ChartColumnIcon},
-  {routeId: "/$workspaceSlug/help", path: "/help", label: "Help", Icon: InfoIcon},
+  {
+    routeId: "/$workspaceSlug/recap",
+    path: "/recap",
+    label: m.cn_header_section_stats,
+    Icon: ChartColumnIcon,
+  },
+  {routeId: "/$workspaceSlug/help", path: "/help", label: m.cn_header_section_help, Icon: InfoIcon},
 ] as const;
 
 // How long the pointer rests on an icon before its name shows (like the app's other tooltips).
@@ -101,14 +118,14 @@ export function WorkspaceHeader() {
   const hinted = SECTIONS.find(section => section.routeId === sectionHint.hint);
 
   return (
-    <Navbar aria-label="Workspace" maxWidth="full" size="sm" shouldBlockScroll={false}>
+    <Navbar aria-label={m.cn_header_nav_aria()} maxWidth="full" size="sm" shouldBlockScroll={false}>
       <Navbar.Header>
-        <IconTooltip label="Toggle navigation menu">
+        <IconTooltip label={m.cn_header_toggle_menu()}>
           <Navbar.MenuToggle className="md:hidden" />
         </IconTooltip>
         <Navbar.Brand>
-          <NativeTooltip label="All workspaces">
-            <Link to="/workspaces" aria-label="All workspaces">
+          <NativeTooltip label={m.cn_header_all_workspaces()}>
+            <Link to="/workspaces" aria-label={m.cn_header_all_workspaces()}>
               {/* The team's emoji, if it picked one (Settings › Look). */}
               {workspace.theme.emoji ? (
                 <span className="text-lg leading-none">{workspace.theme.emoji}</span>
@@ -126,14 +143,17 @@ export function WorkspaceHeader() {
             show on hover); the current puzzle always shows its name. */}
         <Tabs selectedKey={selectedKey} className="hidden md:flex">
           <Tabs.ListContainer>
-            <Tabs.List data-tour="sections" aria-label="Workspace sections" className="w-fit">
+            <Tabs.List
+              data-tour="sections"
+              aria-label={m.cn_header_sections_aria()}
+              className="w-fit">
               {SECTIONS.map(({routeId, path, label, Icon}) => (
                 <Tabs.Tab
                   key={routeId}
                   className="w-auto flex-none whitespace-nowrap"
                   id={routeId}
                   href={`/${workspaceSlug}${path}`}
-                  aria-label={label}
+                  aria-label={label()}
                   ref={sectionHint.tabRef(routeId)}
                   onHoverChange={hovering => sectionHint.onHoverChange(routeId, hovering)}
                   onPress={sectionHint.hide}>
@@ -162,7 +182,7 @@ export function WorkspaceHeader() {
             if (!open) sectionHint.dismiss();
           }}>
           <Tooltip.Content placement="bottom" triggerRef={{current: sectionHint.anchor ?? null}}>
-            {hinted?.label}
+            {hinted?.label()}
           </Tooltip.Content>
         </Tooltip>
         <Navbar.Spacer />
@@ -200,7 +220,7 @@ export function WorkspaceHeader() {
             key={routeId}
             href={`/${workspaceSlug}${path}`}
             isCurrent={currentSection === routeId}>
-            {label}
+            {label()}
           </Navbar.MenuItem>
         ))}
         {workspace.links.map(link => (

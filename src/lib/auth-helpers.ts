@@ -1,5 +1,7 @@
 import {z} from "zod";
 
+import {m} from "@/paraglide/messages";
+
 /**
  * `?redirectTo=` on the auth pages: where to go once signed in. Only same-origin paths are kept, so a
  * crafted link can't bounce someone to another site.
@@ -35,12 +37,9 @@ export const loginSearch = redirectToSearch.extend({error: z.string().optional()
 /** A Google sign-in failure (better-auth's `?error=` code), as a message for the login page. */
 export function socialSignInErrorMessage(code: string) {
   if (code === "account_not_linked") {
-    return (
-      "A WOW account with this email already exists. Log in with your email and password, " +
-      "then connect Google from your profile. If you forgot your password, reset it."
-    );
+    return m.core_lib_auth_account_not_linked();
   }
-  return "Could not sign in with Google. Try again.";
+  return m.core_lib_auth_google_failed();
 }
 
 /** A better-auth error, as a message to show beside the form. */
@@ -48,9 +47,9 @@ export function authErrorMessage(
   error: {status?: number; message?: string | undefined} | null | undefined,
   fallback: string
 ) {
-  if (error?.status === 429) return "Too many attempts. Wait a minute, then try again.";
+  if (error?.status === 429) return m.core_lib_auth_too_many_attempts();
   // The API's own input checks ("[body.email] Invalid email address; …") aren't for people.
-  if (error?.message?.includes("[body.")) return "Check the fields above, then try again.";
-  if (error?.message === "Password too short") return "Use a password of at least 8 characters.";
+  if (error?.message?.includes("[body.")) return m.core_lib_auth_check_fields();
+  if (error?.message === "Password too short") return m.core_lib_auth_password_short();
   return error?.message || fallback;
 }

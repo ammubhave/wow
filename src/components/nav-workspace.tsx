@@ -3,6 +3,7 @@ import {ChevronsUpDownIcon, GalleryVerticalEndIcon, PlusIcon} from "lucide-react
 
 import {useWorkspace} from "@/hooks/use-workspace";
 import {authClient} from "@/lib/auth-client";
+import {m} from "@/paraglide/messages";
 
 function initials(name: string | null | undefined) {
   return (name ?? "")
@@ -33,9 +34,9 @@ export function WorkspaceSwitcher({workspaceSlug}: {workspaceSlug: string}) {
       {/* containerPadding 0: the trigger hugs the viewport edge, so the default 12px keep-out would
           shift the menu off its left edge. */}
       <Dropdown.Popover className="min-w-64" placement="top start" containerPadding={0}>
-        <Dropdown.Menu aria-label="Workspaces">
+        <Dropdown.Menu aria-label={m.cn_nav_workspace_menu_aria()}>
           {others.length > 0 && (
-            <Dropdown.Section aria-label="Other workspaces">
+            <Dropdown.Section aria-label={m.cn_nav_workspace_others_aria()}>
               {others.map(ws => (
                 <Dropdown.Item
                   key={ws.id}
@@ -54,13 +55,19 @@ export function WorkspaceSwitcher({workspaceSlug}: {workspaceSlug: string}) {
             </Dropdown.Section>
           )}
           {others.length > 0 && <Separator />}
-          <Dropdown.Item id="all-workspaces" textValue="All workspaces" href="/workspaces">
+          <Dropdown.Item
+            id="all-workspaces"
+            textValue={m.cn_nav_workspace_all()}
+            href="/workspaces">
             <GalleryVerticalEndIcon />
-            <Label>All workspaces</Label>
+            <Label>{m.cn_nav_workspace_all()}</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="add-workspace" textValue="New workspace" href="/workspaces/create">
+          <Dropdown.Item
+            id="add-workspace"
+            textValue={m.cn_nav_workspace_new()}
+            href="/workspaces/create">
             <PlusIcon />
-            <Label>New workspace</Label>
+            <Label>{m.cn_nav_workspace_new()}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>

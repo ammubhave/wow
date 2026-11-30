@@ -8,6 +8,7 @@ import {useMediaQuery} from "usehooks-ts";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {getBgColorClassNamesForPuzzleStatus} from "@/lib/puzzleStatuses";
+import {m} from "@/paraglide/messages";
 import {WorkspaceRoomState} from "@/server/do/workspace";
 
 import {Chat} from "./chat";
@@ -52,10 +53,13 @@ export function AppSidebar({
 /** The team chat, under its heading. */
 function TeamChat() {
   return (
-    <section data-tour="team-chat" aria-label="Team chat" className="flex min-h-0 flex-1 flex-col">
+    <section
+      data-tour="team-chat"
+      aria-label={m.ca_sidebar_team_chat()}
+      className="flex min-h-0 flex-1 flex-col">
       <h2 className="text-muted flex items-center gap-1.5 px-3 pt-2 text-xs font-medium">
         <MessagesSquareIcon className="size-3.5" />
-        Team chat
+        {m.ca_sidebar_team_chat()}
       </h2>
       <Chat />
     </section>
@@ -69,18 +73,18 @@ export function TeamChatDrawerButton() {
       <IconButton
         data-tour="team-chat-button"
         variant="outline"
-        label="Team chat"
+        label={m.ca_sidebar_team_chat()}
         className="md:hidden">
         <MessagesSquareIcon />
       </IconButton>
       <Drawer.Backdrop>
         <Drawer.Content placement="right">
           <Drawer.Dialog className="w-[min(24rem,90vw)]">
-            <IconTooltip label="Close">
+            <IconTooltip label={m.ca_common_close()}>
               <Drawer.CloseTrigger />
             </IconTooltip>
             <Drawer.Header>
-              <Drawer.Heading>Team chat</Drawer.Heading>
+              <Drawer.Heading>{m.ca_sidebar_team_chat()}</Drawer.Heading>
             </Drawer.Header>
             <Drawer.Body className="flex min-h-0 flex-col p-0">
               <Chat />
@@ -106,18 +110,18 @@ export function SidebarDrawerButton({
       <IconButton
         data-tour="sidebar-button"
         variant="outline"
-        label="Notes and progress"
+        label={m.ca_sidebar_notes_progress()}
         className="md:hidden">
         <NotebookPenIcon />
       </IconButton>
       <Drawer.Backdrop>
         <Drawer.Content placement="right">
           <Drawer.Dialog className="w-[min(20rem,85vw)]">
-            <IconTooltip label="Close">
+            <IconTooltip label={m.ca_common_close()}>
               <Drawer.CloseTrigger />
             </IconTooltip>
             <Drawer.Header>
-              <Drawer.Heading>Notes and progress</Drawer.Heading>
+              <Drawer.Heading>{m.ca_sidebar_notes_progress()}</Drawer.Heading>
             </Drawer.Header>
             <Drawer.Body
               className="flex flex-col p-0"
@@ -176,7 +180,7 @@ function SidebarContents({
             children={
               <Button variant="outline" size="sm">
                 <MegaphoneIcon />
-                Make an announcement
+                {m.ca_announce_title()}
               </Button>
             }
           />

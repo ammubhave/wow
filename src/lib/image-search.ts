@@ -1,5 +1,7 @@
 import {toast} from "sonner";
 
+import {m} from "@/paraglide/messages";
+
 /** The image as a PNG (what the clipboard takes for images), whatever its own format. */
 async function pngOf(src: string) {
   const blob = await (await fetch(src, {credentials: "include"})).blob();
@@ -24,9 +26,9 @@ export function searchImage(src: string) {
   window.open("https://images.google.com/", "_blank", "noopener,noreferrer");
   navigator.clipboard.write([new ClipboardItem({"image/png": pngOf(src)})]).then(
     () =>
-      toast.success("Image copied", {
-        description: "On Google Images, press ⌘V (Ctrl+V) to search with it.",
+      toast.success(m.core_lib_image_search_copied(), {
+        description: m.core_lib_image_search_copied_desc(),
       }),
-    () => toast.error("Could not copy the image. Open the original and search with it.")
+    () => toast.error(m.core_lib_image_search_copy_failed())
   );
 }

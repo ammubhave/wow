@@ -1,5 +1,6 @@
 import {Resizable} from "@heroui-pro/react/resizable";
 import {Alert, Button, buttonVariants, Spinner} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {ORPCError} from "@orpc/client";
 import {useMutation} from "@tanstack/react-query";
 import {
@@ -33,6 +34,7 @@ import {
 import {usePuzzle} from "@/lib/usePuzzle";
 import {workspaceMutations, workspaceQueryOptions} from "@/lib/workspace-mutations";
 import {applyAccent} from "@/lib/workspace-theme";
+import {m} from "@/paraglide/messages";
 
 import type {PageMessage, SidebarMessage} from "../../lib/messages";
 import {signIn, startPageAuth, useExtensionUser} from "../../lib/page-auth";
@@ -142,14 +144,14 @@ function PuzzlePane() {
   const puzzle = usePuzzle({puzzleId});
   const wowUrl = wowPuzzleUrl(workspaceSlug, puzzleId);
   const collapseButton = (
-    <IconButton size="sm" variant="ghost" label="Collapse sidebar" onPress={collapse}>
+    <IconButton size="sm" variant="ghost" label={m.core_ext_sidebar_collapse()} onPress={collapse}>
       <PanelRightCloseIcon />
     </IconButton>
   );
   if (!puzzle.data) {
     return (
       <Centered>
-        <p className="text-muted text-sm">This puzzle is not in the workspace.</p>
+        <p className="text-muted text-sm">{m.core_ext_sidebar_puzzle_missing()}</p>
         {collapseButton}
       </Centered>
     );
@@ -176,7 +178,7 @@ function PuzzlePane() {
                   href={wowUrl}
                   target="_blank"
                   rel="noopener noreferrer">
-                  Open in WOW
+                  {m.core_ext_popup_open_in_wow()}
                   <ExternalLinkIcon />
                 </a>
               }
@@ -272,18 +274,31 @@ function SolveOffer({
       <Alert.Indicator />
       <Alert.Content>
         <Alert.Title>
-          {adding ? "The hunt accepted " : "The hunt says this is solved: "}
-          <span className="font-mono font-semibold">{found}</span>
+          <ParaglideMessage
+            message={
+              adding ? m.core_ext_sidebar_hunt_accepted : m.core_ext_sidebar_hunt_says_solved
+            }
+            inputs={{answer: found}}
+            markup={{
+              answer: ({children}) => <span className="font-mono font-semibold">{children}</span>,
+            }}
+          />
         </Alert.Title>
         {replacing && (
-          <Alert.Description>WOW has {formatAnswers(puzzle.answer)}.</Alert.Description>
+          <Alert.Description>
+            {m.core_ext_sidebar_wow_has({answers: formatAnswers(puzzle.answer)})}
+          </Alert.Description>
         )}
         <div className="mt-2 flex gap-2">
           <Button size="sm" onPress={accept}>
-            {adding ? "Add answer" : replacing ? "Use hunt answer" : "Mark solved"}
+            {adding
+              ? m.core_ext_sidebar_add_answer()
+              : replacing
+                ? m.core_ext_sidebar_use_hunt_answer()
+                : m.core_ext_sidebar_mark_solved()}
           </Button>
           <Button size="sm" variant="ghost" onPress={dismiss}>
-            Dismiss
+            {m.core_ext_sidebar_dismiss()}
           </Button>
         </div>
       </Alert.Content>
@@ -297,10 +312,10 @@ function WorkspaceError({error}: ErrorComponentProps) {
   return (
     <Centered>
       <p className="text-muted text-sm">
-        {forbidden ? "You are not a member of this workspace." : "Could not load the workspace."}
+        {forbidden ? m.core_ext_sidebar_not_member() : m.core_ext_sidebar_load_failed()}
       </p>
       <Button size="sm" variant="secondary" onPress={() => location.reload()}>
-        Try again
+        {m.core_ext_sidebar_try_again()}
       </Button>
     </Centered>
   );
@@ -311,7 +326,7 @@ function SignedOut() {
   const [error, setError] = useState<string>();
   return (
     <Centered>
-      <p className="text-sm">Sign in to WOW to see this puzzle.</p>
+      <p className="text-sm">{m.core_ext_sidebar_sign_in_prompt()}</p>
       {error && <p className="text-danger text-xs">{error}</p>}
       <div className="flex gap-2">
         <Button
@@ -323,13 +338,17 @@ function SignedOut() {
             signIn()
               .then(() => queryClient.invalidateQueries())
               .catch((e: unknown) =>
-                setError(e instanceof Error ? e.message : "Could not sign in. Try again.")
+                setError(e instanceof Error ? e.message : m.core_ext_popup_sign_in_failed())
               )
               .finally(() => setPending(false));
           }}>
-          Sign in
+          {m.core_ext_sidebar_sign_in()}
         </Button>
-        <IconButton size="sm" variant="ghost" label="Collapse sidebar" onPress={collapse}>
+        <IconButton
+          size="sm"
+          variant="ghost"
+          label={m.core_ext_sidebar_collapse()}
+          onPress={collapse}>
           <PanelRightCloseIcon />
         </IconButton>
       </div>

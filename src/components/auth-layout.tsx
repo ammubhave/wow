@@ -6,6 +6,7 @@ import {toast} from "sonner";
 
 import {authClient} from "@/lib/auth-client";
 import {useHideSupportButton} from "@/lib/help-chat";
+import {m} from "@/paraglide/messages";
 
 import {LetterGlitch} from "./letter-glitch";
 
@@ -29,7 +30,7 @@ export function LastUsedChip({method}: {method: string}) {
   if (!isLast) return null;
   return (
     <Chip size="sm" variant="soft" color="accent" className="absolute end-3">
-      Last used
+      {m.pub_auth_last_used()}
     </Chip>
   );
 }
@@ -47,7 +48,7 @@ export function GoogleButton({callbackURL, label}: {callbackURL: string; label: 
           ? "/login"
           : `/login?${new URLSearchParams({redirectTo: callbackURL})}`,
     });
-    if (error) toast.error(error.message ?? "Could not sign in with Google. Try again.");
+    if (error) toast.error(error.message ?? m.pub_auth_google_failed());
   };
   return (
     <Button variant="tertiary" fullWidth className="relative" onPress={() => void signIn()}>
@@ -120,7 +121,7 @@ export function BackToLogin() {
   return (
     <Link to="/login" className={buttonVariants({variant: "ghost", size: "sm", className: "mb-2"})}>
       <ArrowLeftIcon aria-hidden="true" />
-      Back to log in
+      {m.pub_auth_back_to_login()}
     </Link>
   );
 }

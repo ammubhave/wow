@@ -7,6 +7,7 @@ import {z} from "zod";
 import {htmlToText, previewOf, slugOfAddress} from "@/lib/contact-email";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {m} from "@/paraglide/messages";
 import {fetchDiscord, postDiscordMessage} from "@/server/do/discord-client";
 import {NotificationService} from "@/server/router/services/notification";
 
@@ -44,15 +45,15 @@ export async function receiveEmail(message: ForwardableEmailMessage) {
     .where(sql`lower(${schema.organization.slug}) = ${slug}`)
     .get();
   if (!workspace) {
-    message.setReject("No WOW workspace has this address.");
+    message.setReject(m.core_server_email_reject_no_workspace());
     return;
   }
   if (workspace.archivedAt) {
-    message.setReject("This WOW workspace is archived. It does not take email.");
+    message.setReject(m.core_server_email_reject_archived());
     return;
   }
   if (message.rawSize > MAX_RAW_BYTES) {
-    message.setReject("This email is too big. Keep it under 10 MB.");
+    message.setReject(m.core_server_email_reject_too_big({mb: 10}));
     return;
   }
   const emailId = uuidv7();
@@ -164,7 +165,7 @@ async function postToDiscord(workspaceId: string, email: Saved) {
   if (!channel) return;
   // Long subjects and sender names are cut short, so the email's text still shows; the whole post is
   // cut to Discord's limit (and pings nobody) in postDiscordMessage.
-  const heading = `**${clip(email.subject ?? "(no subject)", 256)}**\nFrom ${clip(email.from, 256)}\n\n`;
+  const heading = `**${clip(email.subject ?? m.core_server_email_no_subject(), 256)}**\n${m.core_server_email_discord_from({from: clip(email.from, 256)})}\n\n`;
   const posted = await postDiscordMessage(channel.id, heading + email.text);
   if (posted.status === 403 || posted.status === 404) return;
   if (!posted.ok) throw new Error(`Discord didn't take the message (${posted.status})`);

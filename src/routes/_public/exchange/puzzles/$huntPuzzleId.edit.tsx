@@ -13,6 +13,7 @@ import {useAppForm} from "@/components/form";
 import {IconButton, IconTooltip} from "@/components/icon-button";
 import {PuzzleRichTextEditor} from "@/components/rich-text-editor";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/exchange/puzzles/$huntPuzzleId/edit")({
   // Prefetch so the page renders with data instead of suspending (and flashing) on mount.
@@ -44,10 +45,10 @@ function RouteComponent() {
   const mutation = useMutation(
     orpc.exchange.puzzles.update.mutationOptions({
       onSuccess: () => {
-        toast.success("Puzzle saved.");
+        toast.success(m.pub_exchange_puzzle_saved());
       },
       onError: e => {
-        toast.error("Could not save the puzzle. " + e.message);
+        toast.error(m.pub_exchange_puzzle_save_failed({error: e.message}));
       },
     })
   );
@@ -59,7 +60,7 @@ function RouteComponent() {
         void navigate({to: "/exchange/hunts/$huntId", params: {huntId: puzzle.hunts.id}});
       },
       onError: e => {
-        toast.error("Could not delete the puzzle. " + e.message);
+        toast.error(m.pub_exchange_puzzle_delete_failed({error: e.message}));
       },
     })
   );
@@ -111,14 +112,14 @@ function RouteComponent() {
     <div className="flex flex-1 flex-col gap-4">
       <ExchangeTopBar>
         <Breadcrumbs>
-          <Breadcrumbs.Item href="/exchange">Puzzle Exchange</Breadcrumbs.Item>
+          <Breadcrumbs.Item href="/exchange">{m.pub_nav_puzzle_exchange()}</Breadcrumbs.Item>
           <Breadcrumbs.Item href={`/exchange/hunts/${puzzle.hunts.id}`}>
             {puzzle.hunts.name}
           </Breadcrumbs.Item>
           <Breadcrumbs.Item href={`/exchange/puzzles/${puzzle.hunt_puzzles.id}`}>
             {puzzle.hunt_puzzles.title}
           </Breadcrumbs.Item>
-          <Breadcrumbs.Item>Edit</Breadcrumbs.Item>
+          <Breadcrumbs.Item>{m.pub_exchange_edit()}</Breadcrumbs.Item>
         </Breadcrumbs>
       </ExchangeTopBar>
       <form.AppForm>
@@ -126,15 +127,20 @@ function RouteComponent() {
           <div className="flex items-center gap-2">
             <div className="flex-1">
               <form.AppField name="title">
-                {field => <field.TextField aria-label="Title" placeholder="Puzzle title" />}
+                {field => (
+                  <field.TextField
+                    aria-label={m.pub_exchange_add_puzzle_title_label()}
+                    placeholder={m.pub_exchange_edit_title_placeholder()}
+                  />
+                )}
               </form.AppField>
             </div>
-            <form.SubmitButton>Save</form.SubmitButton>
+            <form.SubmitButton>{m.pub_common_save()}</form.SubmitButton>
             <Button
               variant="outline"
               isPending={deleteMutation.isPending}
               onPress={() => setIsDeleteOpen(true)}>
-              Delete
+              {m.pub_exchange_edit_delete()}
             </Button>
             <ChangeExchangePuzzleDraftSwitch huntPuzzleId={puzzle.hunt_puzzles.id} />
           </div>
@@ -142,13 +148,13 @@ function RouteComponent() {
             <table>
               <tbody>
                 <tr>
-                  <td className="pe-3">Answer</td>
+                  <td className="pe-3">{m.pub_puzz_answer_label()}</td>
                   <td className="w-64">
                     <form.AppField name="answer">
                       {field => (
                         <field.TextField
-                          aria-label="Answer"
-                          placeholder="ANSWER"
+                          aria-label={m.pub_puzz_answer_label()}
+                          placeholder={m.pub_exchange_edit_answer_placeholder()}
                           className="uppercase"
                           fullWidth
                         />
@@ -162,7 +168,7 @@ function RouteComponent() {
               <Accordion.Item id="partials">
                 <Accordion.Heading>
                   <Accordion.Trigger>
-                    Partials
+                    {m.pub_exchange_edit_partials()}
                     <Accordion.Indicator />
                   </Accordion.Trigger>
                 </Accordion.Heading>
@@ -181,9 +187,9 @@ function RouteComponent() {
                                     <form.AppField name={`partials[${i}].answer`}>
                                       {subField => (
                                         <subField.TextField
-                                          aria-label="Partial answer"
+                                          aria-label={m.pub_exchange_edit_partial_answer()}
                                           fullWidth
-                                          placeholder="PARTIAL ANSWER"
+                                          placeholder={m.pub_exchange_edit_partial_answer_placeholder()}
                                           className="uppercase"
                                         />
                                       )}
@@ -194,9 +200,9 @@ function RouteComponent() {
                                     <form.AppField name={`partials[${i}].message`}>
                                       {subField => (
                                         <subField.TextField
-                                          aria-label="Partial message"
+                                          aria-label={m.pub_exchange_edit_partial_message()}
                                           fullWidth
-                                          placeholder="Message"
+                                          placeholder={m.pub_exchange_edit_message_placeholder()}
                                         />
                                       )}
                                     </form.AppField>
@@ -205,7 +211,7 @@ function RouteComponent() {
                                     <IconButton
                                       variant="outline"
                                       size="sm"
-                                      label="Remove partial"
+                                      label={m.pub_exchange_edit_remove_partial()}
                                       onPress={() => field.removeValue(i)}>
                                       <TrashIcon />
                                     </IconButton>
@@ -221,7 +227,7 @@ function RouteComponent() {
                                       field.pushValue({answer: "", message: ""});
                                     }}>
                                     <PlusIcon />
-                                    Add partial
+                                    {m.pub_exchange_edit_add_partial()}
                                   </Button>
                                 </td>
                               </tr>
@@ -236,7 +242,7 @@ function RouteComponent() {
               <Accordion.Item id="hints">
                 <Accordion.Heading>
                   <Accordion.Trigger>
-                    Hints
+                    {m.pub_puzz_hints()}
                     <Accordion.Indicator />
                   </Accordion.Trigger>
                 </Accordion.Heading>
@@ -254,9 +260,9 @@ function RouteComponent() {
                                     <form.AppField name={`hints[${i}].title`}>
                                       {subField => (
                                         <subField.TextField
-                                          aria-label="Hint title"
+                                          aria-label={m.pub_exchange_edit_hint_title()}
                                           fullWidth
-                                          placeholder="Title"
+                                          placeholder={m.pub_exchange_add_puzzle_title_label()}
                                         />
                                       )}
                                     </form.AppField>
@@ -265,9 +271,9 @@ function RouteComponent() {
                                     <form.AppField name={`hints[${i}].message`}>
                                       {subField => (
                                         <subField.TextField
-                                          aria-label="Hint message"
+                                          aria-label={m.pub_exchange_edit_hint_message()}
                                           fullWidth
-                                          placeholder="Message"
+                                          placeholder={m.pub_exchange_edit_message_placeholder()}
                                         />
                                       )}
                                     </form.AppField>
@@ -276,7 +282,7 @@ function RouteComponent() {
                                     <IconButton
                                       variant="outline"
                                       size="sm"
-                                      label="Remove hint"
+                                      label={m.pub_exchange_edit_remove_hint()}
                                       onPress={() => field.removeValue(i)}>
                                       <TrashIcon />
                                     </IconButton>
@@ -292,7 +298,7 @@ function RouteComponent() {
                                       field.pushValue({title: "", message: ""});
                                     }}>
                                     <PlusIcon />
-                                    Add hint
+                                    {m.pub_exchange_edit_add_hint()}
                                   </Button>
                                 </td>
                               </tr>
@@ -308,13 +314,13 @@ function RouteComponent() {
           </div>
           <Tabs defaultSelectedKey="content" className="flex flex-1 flex-col">
             <Tabs.ListContainer>
-              <Tabs.List aria-label="Puzzle content">
+              <Tabs.List aria-label={m.pub_exchange_edit_puzzle_content()}>
                 <Tabs.Tab id="content">
-                  Content
+                  {m.pub_exchange_edit_content()}
                   <Tabs.Indicator />
                 </Tabs.Tab>
                 <Tabs.Tab id="solution">
-                  Solution
+                  {m.pub_puzz_solution()}
                   <Tabs.Indicator />
                 </Tabs.Tab>
               </Tabs.List>
@@ -352,19 +358,21 @@ function RouteComponent() {
       <ControlledAlertDialog isOpen={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <AlertDialog.Container size="sm">
           <AlertDialog.Dialog>
-            <IconTooltip label="Close">
+            <IconTooltip label={m.pub_common_close()}>
               <AlertDialog.CloseTrigger />
             </IconTooltip>
             <AlertDialog.Header>
               <AlertDialog.Icon status="danger" />
-              <AlertDialog.Heading>Delete “{puzzle.hunt_puzzles.title}”?</AlertDialog.Heading>
+              <AlertDialog.Heading>
+                {m.pub_exchange_delete_title({title: puzzle.hunt_puzzles.title})}
+              </AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
-              <p>This deletes the puzzle, its hints and its solution. You cannot undo this.</p>
+              <p>{m.pub_exchange_delete_text()}</p>
             </AlertDialog.Body>
             <AlertDialog.Footer>
               <Button slot="close" variant="tertiary">
-                Cancel
+                {m.pub_common_cancel()}
               </Button>
               <Button
                 variant="danger"
@@ -378,7 +386,7 @@ function RouteComponent() {
                     {onError: () => (savedSnapshot.current = snapshot)}
                   );
                 }}>
-                Delete puzzle
+                {m.pub_exchange_delete_confirm()}
               </Button>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>
@@ -394,17 +402,17 @@ function RouteComponent() {
           <AlertDialog.Dialog>
             <AlertDialog.Header>
               <AlertDialog.Icon status="warning" />
-              <AlertDialog.Heading>Leave without saving?</AlertDialog.Heading>
+              <AlertDialog.Heading>{m.pub_exchange_leave_title()}</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
-              <p>Your changes to “{puzzle.hunt_puzzles.title}” are not saved.</p>
+              <p>{m.pub_exchange_leave_text({title: puzzle.hunt_puzzles.title})}</p>
             </AlertDialog.Body>
             <AlertDialog.Footer>
               <Button variant="tertiary" onPress={() => blocker.reset?.()}>
-                Keep editing
+                {m.pub_exchange_leave_keep_editing()}
               </Button>
               <Button variant="danger-soft" onPress={() => blocker.proceed?.()}>
-                Leave without saving
+                {m.pub_exchange_leave_confirm()}
               </Button>
               <Button
                 isPending={mutation.isPending}
@@ -412,7 +420,7 @@ function RouteComponent() {
                   await form.handleSubmit();
                   if (!hasUnsavedChanges()) blocker.proceed?.();
                 }}>
-                Save and leave
+                {m.pub_exchange_leave_save()}
               </Button>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>

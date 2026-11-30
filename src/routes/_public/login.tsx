@@ -1,4 +1,5 @@
 import {Button, Card, linkVariants} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import type {TurnstileInstance} from "@marsidev/react-turnstile";
 import {createFileRoute, Link, redirect, useRouter} from "@tanstack/react-router";
 import {KeyRoundIcon} from "lucide-react";
@@ -23,11 +24,12 @@ import {
   socialSignInErrorMessage,
 } from "@/lib/auth-helpers";
 import {getSession} from "@/lib/session";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/login")({
   component: RouteComponent,
   pendingComponent: () => <AuthSkeleton fields={2} buttons={2} hint />,
-  head: () => ({meta: [{title: "Log in | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_login_head_title()}]}),
   validateSearch: loginSearch,
   // Already signed in (e.g. another tab): go where the link was headed.
   beforeLoad: async ({search}) => {
@@ -64,7 +66,7 @@ function RouteComponent() {
           onSuccess: onSignedIn,
           onError: context => {
             turnstileRef.current?.reset();
-            setError(authErrorMessage(context.error, "Could not log in. Try again."));
+            setError(authErrorMessage(context.error, m.pub_login_failed()));
           },
         },
       });
@@ -76,7 +78,7 @@ function RouteComponent() {
     if (result.data) await onSignedIn();
     // Autofill is a background offer the user may ignore; only a pressed button reports failure.
     else if (!autoFill && result.error)
-      setError(authErrorMessage(result.error, "Could not log in with a passkey. Try again."));
+      setError(authErrorMessage(result.error, m.pub_login_passkey_failed()));
   };
 
   // Offer saved passkeys in the email field's autofill, where the browser supports it.
@@ -97,30 +99,30 @@ function RouteComponent() {
     <AuthLayout>
       <Card>
         <Card.Header>
-          <Card.Title className="text-lg font-semibold">Welcome back</Card.Title>
-          <Card.Description>Log in to continue.</Card.Description>
+          <Card.Title className="text-lg font-semibold">{m.pub_login_title()}</Card.Title>
+          <Card.Description>{m.pub_login_description()}</Card.Description>
         </Card.Header>
         <Card.Content className="gap-4">
           <div className="flex flex-col gap-2">
-            <GoogleButton callbackURL={searchParams.redirectTo} label="Continue with Google" />
+            <GoogleButton callbackURL={searchParams.redirectTo} label={m.pub_login_google()} />
             <Button
               variant="tertiary"
               fullWidth
               className="relative"
               onPress={() => void signInWithPasskey(false)}>
               <KeyRoundIcon />
-              Continue with a passkey
+              {m.pub_login_passkey()}
               <LastUsedChip method="passkey" />
             </Button>
           </div>
-          <OrDivider>or with email</OrDivider>
+          <OrDivider>{m.pub_auth_or_with_email()}</OrDivider>
           <form.AppForm>
             <form.Form onChange={() => setError(null)}>
               <form.AppField name="email">
                 {field => (
                   <field.TextField
                     variant="secondary"
-                    label="Email"
+                    label={m.pub_auth_email_label()}
                     type="email"
                     // "webauthn" lets the browser list saved passkeys in this field's autofill.
                     autoComplete="username webauthn"
@@ -132,13 +134,13 @@ function RouteComponent() {
                 {field => (
                   <field.PasswordField
                     variant="secondary"
-                    label="Password"
+                    label={m.pub_auth_password_label()}
                     autoComplete="current-password"
                     description={
                       <Link
                         className={linkVariants().base({className: "ms-auto table"})}
                         to="/forgot-password">
-                        Forgot password?
+                        {m.pub_login_forgot_password()}
                       </Link>
                     }
                   />
@@ -152,18 +154,24 @@ function RouteComponent() {
         <Card.Footer className="mt-4 flex-col gap-2">
           <form.AppForm>
             <form.SubmitButton fullWidth className="relative">
-              Log in
+              {m.pub_nav_log_in()}
               <LastUsedChip method="email" />
             </form.SubmitButton>
           </form.AppForm>
           <p className="text-muted text-center text-xs/relaxed">
-            New to WOW?{" "}
-            <Link
-              className={linkVariants().base()}
-              to="/signup"
-              search={keepRedirect(searchParams.redirectTo)}>
-              Create an account
-            </Link>
+            <ParaglideMessage
+              message={m.pub_login_new_to_wow}
+              markup={{
+                link: ({children}) => (
+                  <Link
+                    className={linkVariants().base()}
+                    to="/signup"
+                    search={keepRedirect(searchParams.redirectTo)}>
+                    {children}
+                  </Link>
+                ),
+              }}
+            />
           </p>
         </Card.Footer>
       </Card>

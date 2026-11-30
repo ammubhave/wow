@@ -7,6 +7,7 @@ import {z} from "zod";
 import {IconTooltip} from "@/components/icon-button";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
@@ -49,12 +50,12 @@ export function MakeAccouncementDialog({
             onSuccess: () => {
               form.reset();
               setOpen(false);
-              toast.success("Announcement sent");
+              toast.success(m.ca_announce_sent());
             },
           }
         )
         .catch(() => {
-          toast.error("Could not send the announcement. Try again.");
+          toast.error(m.ca_announce_error());
         }),
   });
 
@@ -62,23 +63,25 @@ export function MakeAccouncementDialog({
     <ControlledModal isOpen={open} onOpenChange={setOpen} trigger={children}>
       <Modal.Container>
         <Modal.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.ca_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Make an announcement</Modal.Heading>
-            <p className="text-muted text-sm">All members get it as a pop-up and a notification.</p>
+            <Modal.Heading>{m.ca_announce_title()}</Modal.Heading>
+            <p className="text-muted text-sm">{m.ca_announce_description()}</p>
           </Modal.Header>
           <Modal.Body>
             <form.AppForm>
               <form.Form>
                 <form.AppField
                   name="message"
-                  validators={{onSubmit: z.string().trim().min(1, "Write the announcement.")}}
+                  validators={{
+                    onSubmit: z.string().trim().min(1, m.ca_announce_message_required()),
+                  }}
                   children={field => (
                     <field.TextareaField
                       variant="secondary"
-                      label="Message"
+                      label={m.ca_announce_message()}
                       autoFocus
                       autoComplete="off"
                     />
@@ -89,7 +92,7 @@ export function MakeAccouncementDialog({
                     name="channelId"
                     children={field => {
                       const items = [
-                        {value: "", label: "Do not post to Discord"},
+                        {value: "", label: m.ca_announce_no_discord()},
                         ...discordTextChannels.data!.map(c => ({
                           value: c.id,
                           label: `#${c.name ?? c.id}`,
@@ -98,7 +101,7 @@ export function MakeAccouncementDialog({
                       return (
                         <field.SelectField
                           variant="secondary"
-                          label="Also post to Discord"
+                          label={m.ca_announce_also_discord()}
                           items={items}>
                           {items.map(item => (
                             <ListBox.Item key={item.value} id={item.value} textValue={item.label}>
@@ -116,7 +119,7 @@ export function MakeAccouncementDialog({
           </Modal.Body>
           <Modal.Footer>
             <form.AppForm>
-              <form.SubmitButton>Send announcement</form.SubmitButton>
+              <form.SubmitButton>{m.ca_announce_submit()}</form.SubmitButton>
             </form.AppForm>
           </Modal.Footer>
         </Modal.Dialog>

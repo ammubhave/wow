@@ -11,6 +11,7 @@ import {useStatusOf, useWhereIs} from "@/features/presences/presences";
 import {useOptionalWorkspace} from "@/hooks/use-workspace";
 import {isOut} from "@/lib/my-status";
 import type {PresenceStatus} from "@/lib/presence-status";
+import {m} from "@/paraglide/messages";
 
 type User = {id?: string; name: string; email: string | null; image: string | null};
 
@@ -85,7 +86,7 @@ function TheirStatus({userId}: {userId: string | undefined}) {
     <span className="flex min-w-0 items-center gap-1.5 text-xs">
       <span className="text-base leading-none">{status.emoji}</span>
       <span className="text-muted truncate">{status.text}</span>
-      {status.away && <span className="text-muted shrink-0">· Away</span>}
+      {status.away && <span className="text-muted shrink-0">{m.cn_user_card_away()}</span>}
     </span>
   );
 }
@@ -106,7 +107,7 @@ function WhereTheyAre({userId}: {userId: string | undefined}) {
   if (open.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-1 text-xs">
-      <span className="text-muted">Working on</span>
+      <span className="text-muted">{m.cn_user_card_working_on()}</span>
       {open.map(puzzle => (
         <Link
           key={puzzle.id}

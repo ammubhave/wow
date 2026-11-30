@@ -5,11 +5,12 @@ import {toast} from "sonner";
 
 import {IconButton} from "@/components/icon-button";
 import {authClient} from "@/lib/auth-client";
+import {m} from "@/paraglide/messages";
 
 async function removePasskey(id: string) {
   const {error} = await authClient.passkey.deletePasskey({id});
-  if (error) toast.error(error.message || "Could not remove the passkey. Try again.");
-  else toast.success("Passkey removed");
+  if (error) toast.error(error.message || m.cn_passkeys_remove_error());
+  else toast.success(m.cn_passkeys_removed());
 }
 
 /** The signed-in user's passkeys: add one for this device, or remove old ones. */
@@ -24,20 +25,18 @@ export function PasskeysCard() {
     if (result?.error) {
       // Dismissing the browser prompt isn't an error worth shouting about.
       if (!("code" in result.error) || result.error.code !== "REGISTRATION_CANCELLED") {
-        toast.error(result.error.message || "Could not add the passkey. Try again.");
+        toast.error(result.error.message || m.cn_passkeys_add_error());
       }
       return;
     }
-    toast.success("Passkey added. Use it to log in next time.");
+    toast.success(m.cn_passkeys_added());
   };
 
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Passkeys</Card.Title>
-        <Card.Description>
-          Log in with your fingerprint, face or device PIN instead of a password.
-        </Card.Description>
+        <Card.Title>{m.cn_passkeys_title()}</Card.Title>
+        <Card.Description>{m.cn_passkeys_description()}</Card.Description>
       </Card.Header>
       <Card.Content className="gap-2">
         {isPending ? (
@@ -48,15 +47,21 @@ export function PasskeysCard() {
               <li key={passkey.id} className="flex items-center gap-3 py-1">
                 <KeyRoundIcon aria-hidden="true" className="text-muted size-4 shrink-0" />
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm">{passkey.name || "Passkey"}</span>
+                  <span className="truncate text-sm">
+                    {passkey.name || m.cn_passkeys_default_name()}
+                  </span>
                   <span className="text-muted text-xs">
-                    Added {new Date(passkey.createdAt).toLocaleDateString()}
+                    {m.cn_passkeys_added_on({
+                      date: new Date(passkey.createdAt).toLocaleDateString(),
+                    })}
                   </span>
                 </div>
                 <IconButton
                   size="sm"
                   variant="ghost"
-                  label={`Remove ${passkey.name || "passkey"}`}
+                  label={m.cn_passkeys_remove_aria({
+                    name: passkey.name || m.cn_passkeys_default_name_lower(),
+                  })}
                   onPress={() => void removePasskey(passkey.id)}>
                   <TrashIcon />
                 </IconButton>
@@ -64,13 +69,13 @@ export function PasskeysCard() {
             ))}
           </ul>
         ) : (
-          <p className="text-muted text-sm">No passkeys yet.</p>
+          <p className="text-muted text-sm">{m.cn_passkeys_empty()}</p>
         )}
       </Card.Content>
       <Card.Footer>
         <Button variant="secondary" isPending={isAdding} onPress={() => void addPasskey()}>
           <PlusIcon />
-          Add passkey
+          {m.cn_passkeys_add()}
         </Button>
       </Card.Footer>
     </Card>

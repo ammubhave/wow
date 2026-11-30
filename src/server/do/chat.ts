@@ -6,6 +6,7 @@ import {z} from "zod";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {m as msg} from "@/paraglide/messages";
 import {authMiddleware} from "@/server/auth";
 import {type HonoEnv} from "@/server/context";
 import {MENTION_PATTERN, plainMentions} from "@/server/notifications";
@@ -435,7 +436,7 @@ export class ChatRoom extends DurableObject<Env> {
         toUserIds,
         from: {id: sender.userId, name: sender.name},
         puzzleId: puzzle ? sender.puzzleId : null,
-        puzzleName: puzzle?.name ?? "Team chat",
+        puzzleName: puzzle?.name ?? msg.core_server_team_chat(),
         text: plainMentions(text).slice(0, 280),
       }
     );

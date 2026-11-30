@@ -53,6 +53,7 @@ import {
   StatusDot,
 } from "@/lib/puzzleStatuses";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 /**
  * A puzzle's details beside its sheet: answer, status, importance, tags, who helped, guesses, notes,
@@ -173,19 +174,19 @@ export function PuzzleInfoPanel({
                 href={puzzle.link}
                 target="_blank"
                 rel="noopener noreferrer">
-                Open puzzle
+                {m.cn_info_open_puzzle()}
                 <ExternalLinkIcon />
               </a>
             )}
         {puzzle.googleSpreadsheetId && (
           <PanelLink
             href={`https://docs.google.com/spreadsheets/d/${puzzle.googleSpreadsheetId}/${isReadOnly ? "preview" : "edit"}`}
-            label="Open in Google Sheets"
+            label={m.cn_info_open_google_sheets()}
             icon={<TableIcon />}
           />
         )}
         <Dropdown>
-          <IconButton size="sm" variant="ghost" label="Puzzle actions">
+          <IconButton size="sm" variant="ghost" label={m.cn_info_actions()}>
             <EllipsisIcon />
           </IconButton>
           <Dropdown.Popover placement="bottom end">
@@ -193,42 +194,44 @@ export function PuzzleInfoPanel({
               {!isReadOnly && (
                 <Dropdown.Item
                   id="edit"
-                  textValue="Edit puzzle"
+                  textValue={m.cn_info_edit_search()}
                   onAction={() => setIsEditPuzzleDialogOpen(true)}>
                   <EditIcon />
-                  <Label>Edit or move puzzle</Label>
+                  <Label>{m.cn_info_edit()}</Label>
                 </Dropdown.Item>
               )}
               <Dropdown.Item
                 id="copy-link"
-                textValue="Copy link"
+                textValue={m.cn_info_copy_link()}
                 onAction={() =>
                   void navigator.clipboard.writeText(shareUrl).then(
-                    () => toast.success("Link copied"),
-                    () => toast.error("Could not copy. Copy the URL from the address bar.")
+                    () => toast.success(m.cn_info_link_copied()),
+                    () => toast.error(m.cn_info_copy_link_error())
                   )
                 }>
                 <LinkIcon />
-                <Label>Copy link</Label>
+                <Label>{m.cn_info_copy_link()}</Label>
               </Dropdown.Item>
               {/* Owners only (#144): asks every member to come help. */}
               {isOwner && !isReadOnly && (
                 <Dropdown.Item
                   id="swarm"
-                  textValue="Call a swarm"
+                  textValue={m.cn_info_call_swarm()}
                   onAction={() => setIsSwarmDialogOpen(true)}>
                   <SirenIcon />
-                  <Label>Call a swarm</Label>
+                  <Label>{m.cn_info_call_swarm()}</Label>
                 </Dropdown.Item>
               )}
               {!isReadOnly && (
                 <Dropdown.Item
                   id="delete"
-                  textValue="Delete puzzle"
+                  textValue={m.cn_info_delete_puzzle()}
                   variant="danger"
                   onAction={() => setIsDeletePuzzleDialogOpen(true)}>
                   <TrashIcon />
-                  <Label>{puzzle.isMetaPuzzle ? "Delete meta" : "Delete puzzle"}</Label>
+                  <Label>
+                    {puzzle.isMetaPuzzle ? m.cn_info_delete_meta() : m.cn_info_delete_puzzle()}
+                  </Label>
                 </Dropdown.Item>
               )}
             </Dropdown.Menu>
@@ -270,7 +273,7 @@ export function PuzzleInfoPanel({
           data-tour="puzzle-info"
           className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-3">
           <span className="text-muted self-start pt-2 text-xs">
-            {puzzle.answerCount > 1 ? "Answers" : "Answer"}
+            {puzzle.answerCount > 1 ? m.cn_info_answers() : m.cn_info_answer()}
           </span>
           {puzzle.answerCount > 1 ? (
             <MultiAnswers workspaceSlug={workspaceSlug} puzzle={puzzle} isReadOnly={isReadOnly} />
@@ -306,8 +309,8 @@ export function PuzzleInfoPanel({
                 <div className="relative min-w-0 rounded-[inherit]">
                   <InputGroup fullWidth variant="secondary">
                     <field.InputGroupInputField
-                      aria-label="Answer"
-                      placeholder="Not solved yet"
+                      aria-label={m.cn_info_answer()}
+                      placeholder={m.cn_info_answer_placeholder()}
                       readOnly={isReadOnly || decryptingAnswer !== null}
                       {...(decryptingAnswer !== null && {value: decryptingAnswer})}
                       className="font-mono whitespace-pre uppercase placeholder:font-sans placeholder:normal-case"
@@ -321,7 +324,7 @@ export function PuzzleInfoPanel({
               )}
             />
           )}
-          <span className="text-muted text-xs">Status</span>
+          <span className="text-muted text-xs">{m.cn_info_status()}</span>
           <form.AppField
             name="status"
             listeners={{
@@ -337,11 +340,11 @@ export function PuzzleInfoPanel({
               <SolveSpark
                 isSolved={field.state.value === "solved" || field.state.value === "backsolved"}>
                 <field.SelectField
-                  aria-label="Status"
+                  aria-label={m.cn_info_status()}
                   isDisabled={isReadOnly}
                   variant="secondary"
                   fullWidth
-                  placeholder="None"
+                  placeholder={m.cn_info_none()}
                   // The trigger carries the status colour, as rows do on the blackboard ("None": muted).
                   className={cn(
                     getBgColorClassNamesForPuzzleStatusNoHover(field.state.value || null),
@@ -366,7 +369,7 @@ export function PuzzleInfoPanel({
               </SolveSpark>
             )}
           />
-          <span className="text-muted text-xs">Importance</span>
+          <span className="text-muted text-xs">{m.cn_info_importance()}</span>
           <form.AppField
             name="importance"
             listeners={{
@@ -379,11 +382,11 @@ export function PuzzleInfoPanel({
             children={field => (
               <div className="min-w-0">
                 <field.SelectField
-                  aria-label="Importance"
+                  aria-label={m.cn_info_importance()}
                   isDisabled={isReadOnly}
                   variant="secondary"
                   fullWidth
-                  placeholder="Not set"
+                  placeholder={m.cn_info_not_set()}
                   // Quiet unless it needs attention: only "Important" carries a colour.
                   className={
                     field.state.value === "important"
@@ -408,7 +411,7 @@ export function PuzzleInfoPanel({
               </div>
             )}
           />
-          <span className="text-muted self-start pt-2 text-xs">Tags</span>
+          <span className="text-muted self-start pt-2 text-xs">{m.cn_info_tags()}</span>
           {isReadOnly ? (
             <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1">
               {puzzle.tags.length > 0 ? (
@@ -418,7 +421,7 @@ export function PuzzleInfoPanel({
                   </Chip>
                 ))
               ) : (
-                <span className="text-muted text-sm">None</span>
+                <span className="text-muted text-sm">{m.cn_info_none()}</span>
               )}
             </div>
           ) : (
@@ -442,7 +445,7 @@ export function PuzzleInfoPanel({
               )}
             />
           )}
-          <span className="text-muted text-xs">Solvers</span>
+          <span className="text-muted text-xs">{m.cn_info_solvers()}</span>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <PuzzleContributorAvatars
               workspaceSlug={workspaceSlug}
@@ -461,12 +464,18 @@ export function PuzzleInfoPanel({
       {puzzle.childPuzzles.length > 0 && (
         <PuzzleList
           workspaceSlug={workspaceSlug}
-          title="Feeder answers"
+          title={m.cn_info_feeder_answers()}
+          copyLabel={m.cn_info_copy_feeder_answers_aria()}
           puzzles={puzzle.childPuzzles}
         />
       )}
       {siblings.length > 0 && (
-        <PuzzleList workspaceSlug={workspaceSlug} title="Other feeders" puzzles={siblings} />
+        <PuzzleList
+          workspaceSlug={workspaceSlug}
+          title={m.cn_info_other_feeders()}
+          copyLabel={m.cn_info_copy_other_feeders_aria()}
+          puzzles={siblings}
+        />
       )}
       <div className="p-3">
         <CommentBox
@@ -497,7 +506,7 @@ function PuzzleContext({
   if (!round) return null;
   return (
     <nav
-      aria-label="Puzzle location"
+      aria-label={m.cn_info_location_aria()}
       className="text-muted flex min-w-0 items-center gap-1 px-3 pt-2 text-xs">
       <Link
         to="/$workspaceSlug"
@@ -531,7 +540,7 @@ const escapeHtml = (value: string) =>
  */
 async function copyPuzzlesTable(puzzles: {name: string; answer: string | null}[]) {
   const rows = [
-    ["Puzzle", "Answer", "Letters"],
+    [m.cn_info_table_puzzle(), m.cn_info_table_answer(), m.cn_info_table_letters()],
     ...puzzles.map(p => {
       const answer = formatAnswers(p.answer);
       const letters = splitAnswers(p.answer)
@@ -565,10 +574,13 @@ function cell(value: string) {
 function PuzzleList({
   workspaceSlug,
   title,
+  copyLabel,
   puzzles,
 }: {
   workspaceSlug: string;
   title: string;
+  /** The copy button's accessible name. */
+  copyLabel: string;
   puzzles: {id: string; name: string; answer: string | null}[];
 }) {
   const solved = puzzles.filter(p => p.answer).length;
@@ -586,18 +598,18 @@ function PuzzleList({
           size="sm"
           variant="ghost"
           className="-my-1.5 h-7 px-2 text-xs"
-          aria-label={`Copy ${title.toLowerCase()} as a table`}
+          aria-label={copyLabel}
           onPress={() => {
             const copying = copyPuzzlesTable(puzzles);
             copying.then(markCopied, () => {});
             toast.promise(copying, {
-              success: `Copied ${puzzles.length} ${puzzles.length === 1 ? "puzzle" : "puzzles"}. Paste into a sheet or doc.`,
-              error: "Could not copy. Try again.",
+              success: m.cn_info_table_copied({count: puzzles.length}),
+              error: m.cn_info_copy_error(),
             });
             track("feeder_table_copied", {rows: puzzles.length});
           }}>
           <CopiedIcon copied={copied} className="[&_svg]:size-3.5" />
-          {copied ? "Copied" : "Copy table"}
+          {copied ? m.cn_info_copied() : m.cn_info_copy_table()}
         </Button>
       </div>
       <ul className="flex flex-col gap-1 text-sm">
@@ -657,8 +669,8 @@ function MultiAnswers({
             {i + 1}
           </InputGroup.Prefix>
           <InputGroup.Input
-            aria-label={`Answer ${i + 1}`}
-            placeholder="Not found yet"
+            aria-label={m.cn_info_answer_n({n: i + 1})}
+            placeholder={m.cn_info_answer_n_placeholder()}
             readOnly={isReadOnly}
             value={value}
             onChange={e => {
@@ -675,7 +687,7 @@ function MultiAnswers({
         </InputGroup>
       ))}
       <span className="text-muted text-xs tabular-nums">
-        {found.length} of {puzzle.answerCount} found
+        {m.cn_info_found_count({found: found.length, total: puzzle.answerCount})}
       </span>
     </div>
   );

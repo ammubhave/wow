@@ -1,6 +1,8 @@
 import {CheckIcon} from "lucide-react";
 import {cn} from "tailwind-variants";
 
+import {m} from "@/paraglide/messages";
+
 /*
  * A moment of "that saved": shown after you change something yourself (an answer, the notes),
  * then gone. Keyed by when it saved, so saving again shows it again. Nothing before the first
@@ -18,7 +20,7 @@ export function SavedNote({at, className}: {at: number | null; className?: strin
         "animate-saved-flash text-success flex items-center gap-1 text-xs motion-reduce:hidden",
         className
       )}>
-      Saved
+      {m.cn_saved_flash_saved()}
       <CheckIcon className="size-3.5" />
     </span>
   );

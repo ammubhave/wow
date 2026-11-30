@@ -26,6 +26,7 @@ import {errorMessage} from "@/lib/errors";
 import {client} from "@/lib/orpc";
 import {usePuzzle} from "@/lib/usePuzzle";
 import {findPuzzle, workspaceQueryOptions} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/$workspaceSlug/puzzles/$puzzleId")({
   // Which surface the left pane shows; in the URL so a shared link opens the same view.
@@ -41,7 +42,11 @@ export const Route = createFileRoute("/_workspace/$workspaceSlug/puzzles/$puzzle
       .catch(() => undefined);
     return {name: wire && findPuzzle(wire, puzzleId)?.name};
   },
-  head: ({loaderData}) => ({meta: [{title: `${loaderData?.name ?? "Puzzle"} | WOW`}]}),
+  head: ({loaderData}) => ({
+    meta: [
+      {title: m.ws_puzzle_head_title({name: loaderData?.name ?? m.ws_puzzle_head_fallback()})},
+    ],
+  }),
   pendingComponent: PuzzlePageSkeleton,
 });
 
@@ -134,15 +139,15 @@ function PuzzleTimer({puzzleId}: {puzzleId: string}) {
           <Chip
             size="sm"
             variant="secondary"
-            aria-label={`Your time on this puzzle: ${seconds === undefined ? "loading" : formatPuzzleTime(seconds)}`}
+            aria-label={m.ws_puzzle_timer_aria({
+              time: seconds === undefined ? m.ws_puzzle_timer_loading() : formatPuzzleTime(seconds),
+            })}
             className={cn("gap-1 tabular-nums transition-opacity", !isCounting && "opacity-60")}>
             <TimerIcon className="size-3.5" />
             <Chip.Label>{seconds === undefined ? "–:––" : formatPuzzleTime(seconds)}</Chip.Label>
           </Chip>
         </Tooltip.Trigger>
-        <Tooltip.Content>
-          Your time on this puzzle. It counts only while this tab is visible.
-        </Tooltip.Content>
+        <Tooltip.Content>{m.ws_puzzle_timer_tooltip()}</Tooltip.Content>
       </Tooltip>
     </div>
   );
@@ -195,27 +200,27 @@ function WorksheetPane({
           <Tabs.ListContainer>
             <Tabs.List
               data-tour="puzzle-views"
-              aria-label="Puzzle views"
+              aria-label={m.ws_puzzle_views_aria()}
               className={cn(phone ? "w-full" : "w-fit")}>
               <Tabs.Tab id="sheet" className={cn("h-7 px-3 text-xs", phone && "flex-1")}>
                 {/* Phones: words only, so all four tabs fit next to the timer. */}
                 {!phone && <SheetIcon className="me-1.5 size-3.5" />}
-                <span>Sheet</span>
+                <span>{m.ws_puzzle_view_sheet()}</span>
                 <Tabs.Indicator />
               </Tabs.Tab>
               <Tabs.Tab id="whiteboard" className={cn("h-7 px-3 text-xs", phone && "flex-1")}>
                 {!phone && <PresentationIcon className="me-1.5 size-3.5" />}
-                <span>Whiteboard</span>
+                <span>{m.ws_puzzle_view_whiteboard()}</span>
                 <Tabs.Indicator />
               </Tabs.Tab>
               {phone && (
                 <>
                   <Tabs.Tab id="chat" className="h-7 flex-1 px-3 text-xs">
-                    <span>Chat</span>
+                    <span>{m.ws_puzzle_view_chat()}</span>
                     <Tabs.Indicator />
                   </Tabs.Tab>
                   <Tabs.Tab id="info" className="h-7 flex-1 px-3 text-xs">
-                    <span>Info</span>
+                    <span>{m.ws_puzzle_view_info()}</span>
                     <Tabs.Indicator />
                   </Tabs.Tab>
                 </>
@@ -234,7 +239,7 @@ function WorksheetPane({
           <WorksheetFrame
             // A new puzzle gets a fresh frame (and loading state), and so does archiving.
             key={`${puzzle.id}${isReadOnly ? ":read-only" : ""}`}
-            title={`${puzzle.name} spreadsheet`}
+            title={m.ws_puzzle_sheet_frame_title({name: puzzle.name})}
             src={
               // Archived: Google's read-only preview, since WOW can't stop edits inside Google's own
               // editor (anyone with access to the file could still change it there).
@@ -286,25 +291,25 @@ const VIEWS = ["sheet", "whiteboard", "chat", "info"] as const;
 function GoogleFileJobPanel({puzzleId, job}: {puzzleId: string; job: GoogleFileJob}) {
   const {workspaceSlug} = Route.useParams();
   const isReadOnly = useIsReadOnly();
-  const what = "Google Sheet";
   const retry = useMutation({
     mutationFn: () => client.puzzles.retrySheet({workspaceSlug, id: puzzleId}),
     // The room broadcasts the job going back to "creating".
     meta: {invalidates: false},
-    onError: error => toast.error(errorMessage(error, `Could not create the ${what}. Try again.`)),
+    onError: error =>
+      toast.error(errorMessage(error, m.ws_puzzle_google_sheet_create_failed_toast())),
   });
   if (job.status === "creating") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <Spinner aria-label={`Creating the ${what}`} />
-        <p className="text-muted text-sm">Creating the {what}…</p>
-        <p className="text-muted text-xs">It opens here when it is ready.</p>
+        <Spinner aria-label={m.ws_puzzle_google_sheet_creating_aria()} />
+        <p className="text-muted text-sm">{m.ws_puzzle_google_sheet_creating()}</p>
+        <p className="text-muted text-xs">{m.ws_puzzle_google_sheet_creating_hint()}</p>
       </div>
     );
   }
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-      <p className="text-sm font-medium">Could not create the {what}</p>
+      <p className="text-sm font-medium">{m.ws_puzzle_google_sheet_create_failed()}</p>
       {job.detail && <p className="text-muted max-w-md text-xs">{job.detail}</p>}
       {!isReadOnly && (
         <Button
@@ -312,7 +317,7 @@ function GoogleFileJobPanel({puzzleId, job}: {puzzleId: string; job: GoogleFileJ
           variant="secondary"
           isPending={retry.isPending}
           onPress={() => retry.mutate()}>
-          Try again
+          {m.ws_puzzle_try_again()}
         </Button>
       )}
     </div>
@@ -353,7 +358,7 @@ function WorksheetFrame({title, src, openHref}: {title: string; src: string; ope
           <SheetSkeleton />
           <div className="absolute inset-x-0 top-1/3 flex flex-col items-center gap-3 p-6 text-center">
             <p className="text-muted bg-background px-2 text-sm">
-              {slow ? "Google is slow to respond…" : "Loading the sheet…"}
+              {slow ? m.ws_puzzle_sheet_slow() : m.ws_puzzle_sheet_loading()}
             </p>
             {slow && (
               <div className="flex gap-2">
@@ -364,14 +369,14 @@ function WorksheetFrame({title, src, openHref}: {title: string; src: string; ope
                     setSlow(false);
                     setStartedAt(Date.now());
                   }}>
-                  Retry
+                  {m.ws_puzzle_sheet_retry()}
                 </Button>
                 <a
                   href={openHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={buttonVariants({size: "sm", variant: "ghost"})}>
-                  Open in a new tab
+                  {m.ws_puzzle_sheet_open_new_tab()}
                   <ExternalLinkIcon />
                 </a>
               </div>

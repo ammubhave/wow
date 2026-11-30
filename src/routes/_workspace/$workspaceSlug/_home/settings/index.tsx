@@ -17,16 +17,16 @@ import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
 import {fromLocalInput, toLocalInput} from "@/lib/datetime-local";
 import {tagChangesFrom} from "@/lib/tag-changes";
 import {workspaceMutations} from "@/lib/workspace-mutations";
+import {m} from "@/paraglide/messages";
 
 /** A hunt website: empty, or a web address (https:// is added for you). */
 const HUNT_WEBSITE_SCHEMA = z.union([
   z.literal(""),
-  z.url({protocol: /^https?$/, error: "Enter a web address, like https://hunt.example"}),
+  z.url({protocol: /^https?$/, error: () => m.ws_settings_hunt_website_invalid()}),
 ]);
 
 /** A team or event name: can be changed, not cleared. */
-const NAME_SCHEMA = (what: string) =>
-  z.string().trim().min(1, `Give the ${what} a name.`).optional();
+const NAME_SCHEMA = (message: string) => z.string().trim().min(1, message).optional();
 
 /**
  * The links as they'll be saved: blank rows dropped, "https://" added to a bare address
@@ -41,13 +41,11 @@ function linksToSave(links: {name: string; url: string}[]) {
     return {name: link.name, url};
   });
   for (const [i, link] of result.entries()) {
-    if (link.name === "") return {error: `Give link ${i + 1} a name.`} as const;
+    if (link.name === "") return {error: m.ws_settings_link_name_missing({number: i + 1})} as const;
     // Spaces too: some browsers accept them in a URL where the server doesn't.
     const valid = HUNT_WEBSITE_SCHEMA.safeParse(link.url).success && !/\s/.test(link.url);
     if (!valid || kept[i]!.url === "") {
-      return {
-        error: `Link ${i + 1} is not a web address. Use the form https://hunt.example.`,
-      } as const;
+      return {error: m.ws_settings_link_invalid({number: i + 1})} as const;
     }
   }
   return {links: result} as const;
@@ -66,7 +64,7 @@ async function save(
   } catch {
     return false;
   }
-  toast.success("Changes saved.");
+  toast.success(m.ws_settings_saved_toast());
   return true;
 }
 
@@ -88,11 +86,8 @@ function RouteComponent() {
         <Alert>
           <Alert.Indicator />
           <Alert.Content>
-            <Alert.Title>Only owners can change the details and look</Alert.Title>
-            <Alert.Description>
-              All members can change custom emoji, links and tags. For other changes, ask an owner
-              (see Members).
-            </Alert.Description>
+            <Alert.Title>{m.ws_settings_owners_only_title()}</Alert.Title>
+            <Alert.Description>{m.ws_settings_owners_only_description()}</Alert.Description>
           </Alert.Content>
         </Alert>
       )}
@@ -129,8 +124,8 @@ function UpdateLinksCard() {
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Links</Card.Title>
-        <Card.Description>The header shows these links next to the hunt website.</Card.Description>
+        <Card.Title>{m.ws_settings_links_title()}</Card.Title>
+        <Card.Description>{m.ws_settings_links_description()}</Card.Description>
       </Card.Header>
       <form.AppForm>
         <Card.Content>
@@ -149,8 +144,8 @@ function UpdateLinksCard() {
                             onChange={e => nameField.handleChange(e.target.value)}
                             onBlur={nameField.handleBlur}
                             readOnly={isReadOnly}
-                            aria-label={`Link ${i + 1} name`}
-                            placeholder="Name"
+                            aria-label={m.ws_settings_link_name_aria({number: i + 1})}
+                            placeholder={m.ws_settings_link_name_placeholder()}
                             // Both inputs shrink to fit a phone: the name narrower, the URL the rest.
                             className="w-24 min-w-0 shrink-0 sm:w-40"
                           />
@@ -165,8 +160,8 @@ function UpdateLinksCard() {
                             onChange={e => urlField.handleChange(e.target.value)}
                             onBlur={urlField.handleBlur}
                             readOnly={isReadOnly}
-                            aria-label={`Link ${i + 1} URL`}
-                            placeholder="URL"
+                            aria-label={m.ws_settings_link_url_aria({number: i + 1})}
+                            placeholder={m.ws_settings_link_url_placeholder()}
                             className="min-w-0 flex-1"
                           />
                         )}
@@ -176,7 +171,7 @@ function UpdateLinksCard() {
                           <IconButton
                             variant="secondary"
                             size="sm"
-                            label="Remove link"
+                            label={m.ws_settings_link_remove()}
                             onPress={() => field.removeValue(i)}>
                             <TrashIcon />
                           </IconButton>
@@ -186,7 +181,7 @@ function UpdateLinksCard() {
                   ))}
                   {isReadOnly ? (
                     field.state.value.length === 0 && (
-                      <p className="text-muted text-sm">No links.</p>
+                      <p className="text-muted text-sm">{m.ws_settings_links_empty()}</p>
                     )
                   ) : (
                     <Button
@@ -195,7 +190,7 @@ function UpdateLinksCard() {
                       variant="ghost"
                       onPress={() => field.pushValue({name: "", url: ""})}>
                       <PlusIcon />
-                      Add link
+                      {m.ws_settings_link_add()}
                     </Button>
                   )}
                 </div>
@@ -205,7 +200,7 @@ function UpdateLinksCard() {
         </Card.Content>
         {!isReadOnly && (
           <Card.Footer>
-            <form.SubmitButton savesChanges>Save</form.SubmitButton>
+            <form.SubmitButton savesChanges>{m.ws_save()}</form.SubmitButton>
           </Card.Footer>
         )}
       </form.AppForm>
@@ -240,7 +235,7 @@ function DetailsCard() {
       const huntStartsAt = fromLocalInput(value.huntStartsAt);
       const huntEndsAt = fromLocalInput(value.huntEndsAt);
       if (huntStartsAt && huntEndsAt && huntEndsAt <= huntStartsAt) {
-        toast.error("The hunt must end after it starts.");
+        toast.error(m.ws_settings_hunt_end_before_start());
         return;
       }
       const {huntWebsite, ...details} = value;
@@ -271,28 +266,30 @@ function DetailsCard() {
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Details</Card.Title>
-        <Card.Description>
-          Set the dates to show a hunt timer in the header. The solves chart also uses them.
-        </Card.Description>
+        <Card.Title>{m.ws_settings_details_title()}</Card.Title>
+        <Card.Description>{m.ws_settings_details_description()}</Card.Description>
       </Card.Header>
       <form.AppForm>
         <Card.Content>
           <form.Form>
             <form.AppField
               name="teamName"
-              validators={{onSubmit: NAME_SCHEMA("team")}}
+              validators={{onSubmit: NAME_SCHEMA(m.ws_settings_team_name_missing())}}
               children={field => (
-                <field.TextField variant="secondary" label="Team name" isDisabled={!canEdit} />
+                <field.TextField
+                  variant="secondary"
+                  label={m.ws_settings_team_name_label()}
+                  isDisabled={!canEdit}
+                />
               )}
             />
             <form.AppField
               name="eventName"
-              validators={{onSubmit: NAME_SCHEMA("event")}}
+              validators={{onSubmit: NAME_SCHEMA(m.ws_settings_event_name_missing())}}
               children={field => (
                 <field.SuggestField
                   variant="secondary"
-                  label="Event name"
+                  label={m.ws_settings_event_name_label()}
                   isDisabled={!canEdit}
                   suggestions={huntSuggestions}
                   onPick={id => {
@@ -316,7 +313,7 @@ function DetailsCard() {
                 children={field => (
                   <field.TextField
                     variant="secondary"
-                    label="Starts"
+                    label={m.ws_settings_starts_label()}
                     type="datetime-local"
                     isDisabled={!canEdit}
                   />
@@ -327,7 +324,7 @@ function DetailsCard() {
                 children={field => (
                   <field.TextField
                     variant="secondary"
-                    label="Ends"
+                    label={m.ws_settings_ends_label()}
                     type="datetime-local"
                     isDisabled={!canEdit}
                   />
@@ -339,8 +336,8 @@ function DetailsCard() {
               children={field => (
                 <field.TextField
                   variant="secondary"
-                  label="Location"
-                  placeholder="Online, or a city"
+                  label={m.ws_settings_location_label()}
+                  placeholder={m.ws_settings_location_placeholder()}
                   isDisabled={!canEdit}
                 />
               )}
@@ -351,10 +348,10 @@ function DetailsCard() {
               children={field => (
                 <field.TextField
                   variant="secondary"
-                  label="Hunt website"
+                  label={m.ws_settings_hunt_website_label()}
                   type="url"
                   placeholder="https://"
-                  description="The first link in the workspace header."
+                  description={m.ws_settings_hunt_website_description()}
                   isDisabled={!canEdit}
                 />
               )}
@@ -363,7 +360,7 @@ function DetailsCard() {
         </Card.Content>
         {canEdit && (
           <Card.Footer>
-            <form.SubmitButton savesChanges>Save</form.SubmitButton>
+            <form.SubmitButton savesChanges>{m.ws_save()}</form.SubmitButton>
           </Card.Footer>
         )}
       </form.AppForm>
@@ -400,8 +397,8 @@ function UpdateTagsCard() {
   return (
     <Card>
       <Card.Header>
-        <Card.Title>Tags</Card.Title>
-        <Card.Description>The tags that you can give to puzzles.</Card.Description>
+        <Card.Title>{m.ws_settings_tags_title()}</Card.Title>
+        <Card.Description>{m.ws_settings_tags_description()}</Card.Description>
       </Card.Header>
       <form.AppForm>
         <Card.Content>
@@ -420,7 +417,7 @@ function UpdateTagsCard() {
                             onChange={e => tagField.handleChange(e.target.value)}
                             onBlur={tagField.handleBlur}
                             readOnly={isReadOnly}
-                            aria-label={`Tag ${i + 1}`}
+                            aria-label={m.ws_settings_tag_aria({number: i + 1})}
                           />
                         )}
                       />
@@ -429,7 +426,7 @@ function UpdateTagsCard() {
                           <IconButton
                             variant="secondary"
                             size="sm"
-                            label="Remove tag"
+                            label={m.ws_settings_tag_remove()}
                             onPress={() => {
                               removed.current.push(field.state.value[i]?.from ?? null);
                               field.removeValue(i);
@@ -441,7 +438,9 @@ function UpdateTagsCard() {
                     </InputGroup>
                   ))}
                   {isReadOnly ? (
-                    field.state.value.length === 0 && <p className="text-muted text-sm">No tags.</p>
+                    field.state.value.length === 0 && (
+                      <p className="text-muted text-sm">{m.ws_settings_tags_empty()}</p>
+                    )
                   ) : (
                     <Button
                       className="w-fit"
@@ -449,7 +448,7 @@ function UpdateTagsCard() {
                       variant="ghost"
                       onPress={() => field.pushValue({name: "", from: null})}>
                       <PlusIcon />
-                      Add tag
+                      {m.ws_settings_tag_add()}
                     </Button>
                   )}
                 </div>
@@ -459,7 +458,7 @@ function UpdateTagsCard() {
         </Card.Content>
         {!isReadOnly && (
           <Card.Footer>
-            <form.SubmitButton savesChanges>Save</form.SubmitButton>
+            <form.SubmitButton savesChanges>{m.ws_save()}</form.SubmitButton>
           </Card.Footer>
         )}
       </form.AppForm>

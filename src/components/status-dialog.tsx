@@ -21,6 +21,7 @@ import {
   STATUS_PRESETS,
   useMyStatus,
 } from "@/lib/my-status";
+import {m} from "@/paraglide/messages";
 
 import {ControlledModal} from "./controlled-dialog";
 
@@ -58,11 +59,11 @@ export function StatusDialog({
     <ControlledModal isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container>
         <Modal.Dialog>
-          <IconTooltip label="Close">
+          <IconTooltip label={m.cn_common_close()}>
             <Modal.CloseTrigger />
           </IconTooltip>
           <Modal.Header>
-            <Modal.Heading>Set a status</Modal.Heading>
+            <Modal.Heading>{m.cn_status_heading()}</Modal.Heading>
           </Modal.Header>
           {/* Keyed by opening, so it starts from your current status each time. */}
           {isOpen && (
@@ -112,12 +113,14 @@ function StatusForm({
             <Button
               isIconOnly
               variant="secondary"
-              aria-label={emoji ? `Emoji: ${emoji}. Change it` : "Choose an emoji"}
+              aria-label={
+                emoji ? m.cn_status_emoji_change_aria({emoji}) : m.cn_status_choose_emoji()
+              }
               className="text-lg">
               {emoji || <span className="text-muted">{DEFAULT_EMOJI}</span>}
             </Button>
             <Popover.Content placement="bottom start">
-              <Popover.Dialog aria-label="Choose an emoji" className="w-72 p-1">
+              <Popover.Dialog aria-label={m.cn_status_choose_emoji()} className="w-72 p-1">
                 <EmojiPicker.Root
                   className="flex h-72 flex-col"
                   columns={8}
@@ -126,8 +129,8 @@ function StatusForm({
                     setPickerOpen(false);
                   }}>
                   <EmojiPicker.Search
-                    aria-label="Search emoji"
-                    placeholder="Search emoji…"
+                    aria-label={m.cn_reactions_search_aria()}
+                    placeholder={m.cn_reactions_search_placeholder()}
                     className="bg-default mb-1 px-2 py-1 text-sm outline-none"
                     autoFocus
                   />
@@ -136,7 +139,7 @@ function StatusForm({
                       <Spinner size="sm" />
                     </EmojiPicker.Loading>
                     <EmojiPicker.Empty className="text-muted p-4 text-center text-sm">
-                      No emoji found.
+                      {m.cn_reactions_empty()}
                     </EmojiPicker.Empty>
                     <EmojiPicker.List components={PICKER_PARTS} />
                   </EmojiPicker.Viewport>
@@ -145,7 +148,7 @@ function StatusForm({
             </Popover.Content>
           </Popover>
           <TextField
-            aria-label="Status message"
+            aria-label={m.cn_status_message_aria()}
             variant="secondary"
             className="flex-1"
             value={text}
@@ -153,7 +156,7 @@ function StatusForm({
             maxLength={80}
             autoFocus>
             <Input
-              placeholder="What are you up to?"
+              placeholder={m.cn_status_message_placeholder()}
               onKeyDown={event => {
                 if (event.key === "Enter") save();
               }}
@@ -190,7 +193,7 @@ function StatusForm({
             const option = CLEAR_AFTER.find(o => o.id === value);
             if (option) setClearAfter(option.id);
           }}>
-          <Label>Clear after</Label>
+          <Label>{m.cn_status_clear_after()}</Label>
           <Select.Trigger>
             <Select.Value />
             <Select.Indicator />
@@ -212,20 +215,20 @@ function StatusForm({
             <Switch.Control>
               <Switch.Thumb />
             </Switch.Control>
-            <span className="text-sm">Show me as away</span>
+            <span className="text-sm">{m.cn_status_show_away()}</span>
           </Switch.Content>
         </Switch>
       </Modal.Body>
       <Modal.Footer>
         {initial && (
           <Button variant="ghost" className="me-auto" onPress={() => onSave(null)}>
-            Clear status
+            {m.cn_status_clear()}
           </Button>
         )}
         <Button variant="tertiary" onPress={onCancel}>
-          Cancel
+          {m.cn_common_cancel()}
         </Button>
-        <Button onPress={save}>Save</Button>
+        <Button onPress={save}>{m.cn_common_save()}</Button>
       </Modal.Footer>
     </>
   );

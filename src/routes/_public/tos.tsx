@@ -1,15 +1,16 @@
 import {createFileRoute} from "@tanstack/react-router";
 
 import {LegalPage} from "@/components/legal-page";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/tos")({
   component: RouteComponent,
-  head: () => ({meta: [{title: "Terms of Service | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_tos_head_title()}]}),
 });
 
 function RouteComponent() {
   return (
-    <LegalPage title="Terms of Service" effectiveDate="September 5, 2024">
+    <LegalPage title={m.pub_legal_terms_of_service()} effectiveDate="September 5, 2024">
       <p>
         Welcome to Wafflehaüs Organized Workspaces ("WOW"). By accessing or using our services, you
         agree to be bound by these Terms of Service ("Terms"). If you do not agree to these Terms,

@@ -1,3 +1,5 @@
+import {m} from "@/paraglide/messages";
+
 /*
  * The reference tables on a puzzle page (the Reference drawer): the encodings and lists solvers
  * otherwise keep open in other tabs. Each table also copies as tab-separated text, which pastes
@@ -128,8 +130,21 @@ export type ReferenceTable = {id: string; title: string; columns: string[]; rows
 
 const alphabet: ReferenceTable = {
   id: "alphabet",
-  title: "Alphabet",
-  columns: ["Letter", "Number", "Binary", "NATO", "Morse", "Braille", "Semaphore", "Phone"],
+  get title() {
+    return m.core_lib_ref_alphabet_title();
+  },
+  get columns() {
+    return [
+      m.core_lib_ref_col_letter(),
+      m.core_lib_ref_col_number(),
+      m.core_lib_ref_col_binary(),
+      m.core_lib_ref_col_nato(),
+      m.core_lib_ref_col_morse(),
+      m.core_lib_ref_col_braille(),
+      m.core_lib_ref_col_semaphore(),
+      m.core_lib_ref_col_phone(),
+    ];
+  },
   rows: LETTERS.map((letter, i) => [
     letter,
     `${i + 1}`,
@@ -144,8 +159,17 @@ const alphabet: ReferenceTable = {
 
 const numbers: ReferenceTable = {
   id: "numbers",
-  title: "Numbers",
-  columns: ["Digit", "Morse", "Braille", "Binary"],
+  get title() {
+    return m.core_lib_ref_numbers_title();
+  },
+  get columns() {
+    return [
+      m.core_lib_ref_col_digit(),
+      m.core_lib_ref_col_morse(),
+      m.core_lib_ref_col_braille(),
+      m.core_lib_ref_col_binary(),
+    ];
+  },
   rows: Array.from("1234567890").map(digit => [
     digit,
     MORSE[digit]!,
@@ -158,8 +182,12 @@ const ELEMENTS = `H Hydrogen|He Helium|Li Lithium|Be Beryllium|B Boron|C Carbon|
 
 const elements: ReferenceTable = {
   id: "elements",
-  title: "Elements",
-  columns: ["Number", "Symbol", "Name"],
+  get title() {
+    return m.core_lib_ref_elements_title();
+  },
+  get columns() {
+    return [m.core_lib_ref_col_number(), m.core_lib_ref_col_symbol(), m.core_lib_ref_col_name()];
+  },
   rows: ELEMENTS.split("|").map((entry, i) => {
     const [symbol = "", name = ""] = entry.split(" ");
     return [`${i + 1}`, symbol, name];
@@ -170,15 +198,23 @@ const STATES = `AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Col
 
 const states: ReferenceTable = {
   id: "states",
-  title: "US states",
-  columns: ["Code", "State"],
+  get title() {
+    return m.core_lib_ref_states_title();
+  },
+  get columns() {
+    return [m.core_lib_ref_col_code(), m.core_lib_ref_col_state()];
+  },
   rows: STATES.split("|").map(entry => [entry.slice(0, 2), entry.slice(3)]),
 };
 
 const roman: ReferenceTable = {
   id: "roman",
-  title: "Roman numerals",
-  columns: ["Numeral", "Value"],
+  get title() {
+    return m.core_lib_ref_roman_title();
+  },
+  get columns() {
+    return [m.core_lib_ref_col_numeral(), m.core_lib_ref_col_value()];
+  },
   rows: [
     ["I", "1"],
     ["IV", "4"],
@@ -228,8 +264,12 @@ const FREQUENCY: [string, number][] = [
 
 const frequency: ReferenceTable = {
   id: "frequency",
-  title: "Letter frequency",
-  columns: ["Letter", "Percent"],
+  get title() {
+    return m.core_lib_ref_frequency_title();
+  },
+  get columns() {
+    return [m.core_lib_ref_col_letter(), m.core_lib_ref_col_percent()];
+  },
   rows: FREQUENCY.map(([letter, percent]) => [letter, `${percent}`]),
 };
 

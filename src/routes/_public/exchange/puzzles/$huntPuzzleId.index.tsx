@@ -21,6 +21,7 @@ import {useAppForm} from "@/components/form";
 import {PuzzleRichTextEditor} from "@/components/rich-text-editor";
 import {celebrate} from "@/lib/confetti";
 import {orpc} from "@/lib/orpc";
+import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/exchange/puzzles/$huntPuzzleId/")({
   // Prefetch so the page renders with data instead of suspending (and flashing) on mount.
@@ -57,7 +58,7 @@ function RouteComponent() {
         }
       },
       onError: () => {
-        toast.error("Could not check your answer. Try again.");
+        toast.error(m.pub_exchange_check_answer_failed());
       },
     })
   );
@@ -90,7 +91,7 @@ function RouteComponent() {
       />
       <ExchangeTopBar>
         <Breadcrumbs>
-          <Breadcrumbs.Item href="/exchange">Puzzle Exchange</Breadcrumbs.Item>
+          <Breadcrumbs.Item href="/exchange">{m.pub_nav_puzzle_exchange()}</Breadcrumbs.Item>
           <Breadcrumbs.Item href={`/exchange/hunts/${puzzle.hunts.id}`}>
             {puzzle.hunts.name}
           </Breadcrumbs.Item>
@@ -106,7 +107,7 @@ function RouteComponent() {
             {puzzle.hunt_puzzles.hints && puzzle.hunt_puzzles.hints.length > 0 && (
               <Dropdown>
                 <Button variant="outline">
-                  Hints
+                  {m.pub_puzz_hints()}
                   <ChevronDownIcon />
                 </Button>
                 <Dropdown.Popover className="w-(--trigger-width) min-w-56" placement="bottom end">
@@ -129,7 +130,7 @@ function RouteComponent() {
               to="/exchange/puzzles/$huntPuzzleId/solution"
               params={{huntPuzzleId: puzzle.hunt_puzzles.id}}
               className={buttonVariants({variant: "outline"})}>
-              Solution
+              {m.pub_puzz_solution()}
             </Link>
             {isAdmin && (
               <Link
@@ -137,7 +138,7 @@ function RouteComponent() {
                 params={{huntPuzzleId: puzzle.hunt_puzzles.id}}
                 className={buttonVariants({variant: "outline"})}>
                 <PencilIcon />
-                Edit
+                {m.pub_exchange_edit()}
               </Link>
             )}
           </div>
@@ -149,7 +150,7 @@ function RouteComponent() {
               <form.AppField name="answer">
                 {field => (
                   <InputGroup.Input
-                    aria-label="Answer"
+                    aria-label={m.pub_puzz_answer_label()}
                     className="uppercase"
                     value={field.state.value}
                     onChange={value => field.handleChange(value.target.value)}
@@ -159,7 +160,7 @@ function RouteComponent() {
               </form.AppField>
               <InputGroup.Suffix className="pe-0">
                 <Button type="submit" isPending={submitAnswer.isPending}>
-                  Submit answer
+                  {m.pub_puzz_submit_answer()}
                 </Button>
               </InputGroup.Suffix>
             </InputGroup>
@@ -172,7 +173,7 @@ function RouteComponent() {
               <Spinner size="sm" />
             </Alert.Indicator>
             <Alert.Content>
-              <Alert.Title>Checking answer…</Alert.Title>
+              <Alert.Title>{m.pub_exchange_checking_answer()}</Alert.Title>
             </Alert.Content>
           </Alert>
         ) : (
@@ -190,10 +191,10 @@ function RouteComponent() {
               <Alert.Content>
                 <Alert.Title>
                   {submitAnswer.data.isCorrect
-                    ? "Correct!"
+                    ? m.pub_exchange_correct()
                     : submitAnswer.data.isPartial
                       ? submitAnswer.data.message
-                      : "Incorrect"}
+                      : m.pub_exchange_incorrect()}
                 </Alert.Title>
               </Alert.Content>
             </Alert>

@@ -19,21 +19,25 @@ import {fromLocalInput} from "@/lib/datetime-local";
 import {errorMessage} from "@/lib/errors";
 import {orpc} from "@/lib/orpc";
 import {workspaceSlugProblem} from "@/lib/workspace-slug";
+import {m} from "@/paraglide/messages";
 
 /** A hunt website: empty, or a web address (https:// is added for you). */
 const HUNT_WEBSITE_SCHEMA = z.union([
   z.literal(""),
-  z.url({protocol: /^https?$/, error: "Enter a web address, like https://hunt.example."}),
+  z.url({protocol: /^https?$/, error: () => m.pub_create_website_invalid()}),
 ]);
 
-const TEAM_NAME_SCHEMA = z.string().trim().min(1, "Enter your team's name.");
+const TEAM_NAME_SCHEMA = z
+  .string()
+  .trim()
+  .min(1, {error: () => m.pub_create_team_name_required()});
 
 export const Route = createFileRoute("/_workspace/_app/workspaces/create/")({
   component: RouteComponent,
   pendingComponent: CreateWorkspaceSkeleton,
   // From a hunt shortcut (My workspaces): the hunt listing, and its name to start the form with.
   validateSearch: z.object({hunt: z.string().optional(), event: z.string().optional()}),
-  head: () => ({meta: [{title: "Create workspace | WOW"}]}),
+  head: () => ({meta: [{title: m.pub_create_head_title()}]}),
 });
 
 /** "The Night Owls" → "the-night-owls": the shape of a workspace ID. */
@@ -72,7 +76,7 @@ function RouteComponent() {
       if (creating.current) return;
       creating.current = true;
       const description = `${value.teamName} · ${value.eventName}`;
-      const toastId = toast.loading("Creating workspace…", {description});
+      const toastId = toast.loading(m.pub_create_loading(), {description});
       try {
         await authClient.organization.create(
           {
@@ -88,10 +92,7 @@ function RouteComponent() {
         );
       } catch (error) {
         creating.current = false;
-        toast.error(errorMessage(error, "Could not create the workspace. Try again."), {
-          id: toastId,
-          description,
-        });
+        toast.error(errorMessage(error, m.pub_create_failed()), {id: toastId, description});
         return;
       }
       // It exists from here on: a problem with the dates is reported as just that.
@@ -109,11 +110,11 @@ function RouteComponent() {
         }
       }
       if (datesSaved) {
-        toast.success("Workspace created.", {id: toastId, description});
+        toast.success(m.pub_create_success(), {id: toastId, description});
       } else {
-        toast.warning("Workspace created. The hunt dates were not saved.", {
+        toast.warning(m.pub_create_dates_not_saved(), {
           id: toastId,
-          description: "Add them in the workspace settings.",
+          description: m.pub_create_dates_not_saved_description(),
         });
       }
       void queryClient.invalidateQueries();
@@ -155,11 +156,9 @@ function RouteComponent() {
   }
 
   return (
-    <Page title="Create workspace">
+    <Page title={m.pub_create_title()}>
       <div className={cn(READING_WIDTH, "flex flex-col gap-4")}>
-        <p className="text-muted text-sm">
-          Enter your team and the hunt. Then invite your teammates.
-        </p>
+        <p className="text-muted text-sm">{m.pub_create_intro()}</p>
         <form.AppForm>
           <form.Form>
             <form.AppField
@@ -167,21 +166,23 @@ function RouteComponent() {
               validators={{onBlur: TEAM_NAME_SCHEMA, onSubmit: TEAM_NAME_SCHEMA}}
               listeners={{onChange: suggestId}}
               children={field => (
-                <field.TextField variant="secondary" label="Team name" isRequired />
+                <field.TextField
+                  variant="secondary"
+                  label={m.pub_create_team_name_label()}
+                  isRequired
+                />
               )}
             />
             <form.AppField
               name="eventName"
-              validators={{
-                onSubmit: z.string().trim().min(1, "Enter the hunt name, or select one."),
-              }}
+              validators={{onSubmit: z.string().trim().min(1, m.pub_create_event_name_required())}}
               children={field => (
                 <field.SuggestField
                   variant="secondary"
-                  label="Event name"
+                  label={m.pub_create_event_name_label()}
                   isRequired
-                  placeholder="MIT Mystery Hunt 2027"
-                  description="Type to find an upcoming hunt and fill in its details, or enter any name."
+                  placeholder={m.pub_create_event_name_placeholder()}
+                  description={m.pub_create_event_name_description()}
                   suggestions={huntSuggestions}
                   onPick={fillFrom}
                 />
@@ -191,7 +192,11 @@ function RouteComponent() {
               <form.AppField
                 name="huntStartsAt"
                 children={field => (
-                  <field.TextField variant="secondary" label="Starts" type="datetime-local" />
+                  <field.TextField
+                    variant="secondary"
+                    label={m.pub_create_starts_label()}
+                    type="datetime-local"
+                  />
                 )}
               />
               <form.AppField
@@ -201,12 +206,16 @@ function RouteComponent() {
                     const starts = fromLocalInput(fieldApi.form.getFieldValue("huntStartsAt"));
                     const ends = fromLocalInput(value);
                     return starts && ends && ends <= starts
-                      ? {message: "The end must be after the start."}
+                      ? {message: m.pub_create_end_after_start()}
                       : undefined;
                   },
                 }}
                 children={field => (
-                  <field.TextField variant="secondary" label="Ends" type="datetime-local" />
+                  <field.TextField
+                    variant="secondary"
+                    label={m.pub_create_ends_label()}
+                    type="datetime-local"
+                  />
                 )}
               />
             </div>
@@ -215,8 +224,8 @@ function RouteComponent() {
               children={field => (
                 <field.TextField
                   variant="secondary"
-                  label="Location"
-                  placeholder="Online, or a city"
+                  label={m.pub_create_location_label()}
+                  placeholder={m.pub_create_location_placeholder()}
                 />
               )}
             />
@@ -226,10 +235,10 @@ function RouteComponent() {
               children={field => (
                 <field.TextField
                   variant="secondary"
-                  label="Hunt website"
+                  label={m.pub_create_website_label()}
                   type="url"
                   placeholder="https://"
-                  description="Shows as a link in the workspace header."
+                  description={m.pub_create_website_description()}
                 />
               )}
             />
@@ -243,7 +252,7 @@ function RouteComponent() {
                 onSubmitAsync: async ({value}) =>
                   (await authClient.organization.checkSlug({slug: value})).data
                     ? undefined
-                    : {message: "That ID is taken. Choose another one."},
+                    : {message: m.pub_create_slug_taken()},
               }}
               listeners={{
                 onChange: () => {
@@ -253,32 +262,32 @@ function RouteComponent() {
               children={field => (
                 <field.TextField
                   variant="secondary"
-                  label="Workspace ID"
+                  label={m.pub_create_slug_label()}
                   isRequired
                   placeholder="myteam2027"
                   autoComplete="off"
                   autoCapitalize="off"
                   autoCorrect="off"
-                  description="The web address (www.wafflehaus.io/…) that teammates use to find the workspace."
+                  description={m.pub_create_slug_description()}
                 />
               )}
             />
             <form.AppField
               name="password"
               // The same rule as changing it later (Settings › Administration).
-              validators={{onSubmit: z.string().min(8, "Use at least 8 characters.")}}
+              validators={{onSubmit: z.string().min(8, m.pub_auth_password_too_short())}}
               children={field => (
                 <field.PasswordField
                   variant="secondary"
-                  label="Workspace password"
+                  label={m.pub_join_password_label()}
                   isRequired
-                  description="At least 8 characters. Teammates use it to join."
+                  description={m.pub_create_password_description()}
                 />
               )}
             />
           </form.Form>
           <div className="mt-4">
-            <form.SubmitButton>Create</form.SubmitButton>
+            <form.SubmitButton>{m.pub_create_submit()}</form.SubmitButton>
           </div>
         </form.AppForm>
       </div>

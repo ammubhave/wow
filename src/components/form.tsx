@@ -25,6 +25,7 @@ import React, {useState} from "react";
 import {cn} from "tailwind-variants";
 
 import {IconButton} from "@/components/icon-button";
+import {m} from "@/paraglide/messages";
 
 const {fieldContext, formContext, useFieldContext, useFormContext} = createFormHookContexts();
 
@@ -86,7 +87,7 @@ function PasswordField({
           <IconButton
             size="sm"
             variant="ghost"
-            label={isVisible ? "Hide password" : "Show password"}
+            label={isVisible ? m.ca_form_hide_password() : m.ca_form_show_password()}
             onPress={() => setIsVisible(visible => !visible)}>
             {isVisible ? <EyeOffIcon /> : <EyeIcon />}
           </IconButton>
@@ -284,8 +285,8 @@ function ComboboxMultipleField({
     <Autocomplete
       variant={variant}
       selectionMode="multiple"
-      placeholder="Select tags"
-      aria-label={label ? undefined : "Tags"}
+      placeholder={m.ca_form_select_tags()}
+      aria-label={label ? undefined : m.ca_common_tags()}
       defaultOpen={defaultOpen}
       onOpenChange={onOpenChange}
       value={field.state.value}
@@ -299,7 +300,7 @@ function ComboboxMultipleField({
               return defaultChildren;
             }
             return (
-              <TagGroup size="sm" aria-label="Selected tags" onRemove={onRemoveTags}>
+              <TagGroup size="sm" aria-label={m.ca_form_selected_tags()} onRemove={onRemoveTags}>
                 <TagGroup.List>
                   {state.selectedItems.map(item => (
                     <Tag key={item.key} id={item.key}>
@@ -315,14 +316,18 @@ function ComboboxMultipleField({
       </Autocomplete.Trigger>
       <Autocomplete.Popover>
         <Autocomplete.Filter filter={contains}>
-          <SearchField autoFocus aria-label="Search tags" name="search" variant="secondary">
+          <SearchField
+            autoFocus
+            aria-label={m.ca_form_search_tags()}
+            name="search"
+            variant="secondary">
             <SearchField.Group>
               <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Search tags..." />
+              <SearchField.Input placeholder={m.ca_form_search_tags_placeholder()} />
               <SearchField.ClearButton />
             </SearchField.Group>
           </SearchField>
-          <ListBox renderEmptyState={() => <EmptyState>No tags found</EmptyState>}>
+          <ListBox renderEmptyState={() => <EmptyState>{m.ca_form_no_tags()}</EmptyState>}>
             {options.map(item => (
               <ListBox.Item key={item} id={item} textValue={item}>
                 {item}
@@ -477,7 +482,7 @@ function SaveChangesButton({
       {justSaved && !isDirty ? (
         <>
           <CheckIcon />
-          Saved
+          {m.ca_form_saved()}
         </>
       ) : (
         children

@@ -20,6 +20,7 @@ import {IconTooltip} from "@/components/icon-button";
 import {UserHoverCard, userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {AwardBadges} from "@/features/awards/awards-provider";
 import {useWorkspace, voiceRoomsQueryKey, voiceSpeakingQueryKey} from "@/hooks/use-workspace";
+import {m} from "@/paraglide/messages";
 import {VOICE_LOBBY, type VoiceParticipant, type VoiceTrack, type VoiceUser} from "@/server/voice";
 
 import {RemoteAudio, Video} from "./media";
@@ -61,12 +62,12 @@ function IconButton({
 
 function useRoomLabel(room: string | null) {
   const workspace = useWorkspace();
-  if (room === null || room === VOICE_LOBBY) return "Lobby";
+  if (room === null || room === VOICE_LOBBY) return m.core_voice_room_lobby();
   for (const round of workspace.rounds) {
     const puzzle = round.puzzles.find(p => p.id === room);
     if (puzzle) return puzzle.name;
   }
-  return "Voice";
+  return m.core_voice_room_voice();
 }
 
 /** Your call controls: mic, camera, screen, and leave. */
@@ -76,10 +77,10 @@ function CallControls({room}: {room: string}) {
     // Not in this room: listen in, or jump straight to talking (which moves you here).
     return (
       <div className="flex shrink-0 items-center gap-0.5">
-        <IconButton label="Listen in" onPress={() => void voice.join(room)}>
+        <IconButton label={m.core_voice_listen_in()} onPress={() => void voice.join(room)}>
           <HeadphonesIcon />
         </IconButton>
-        <IconButton label="Join and talk" onPress={() => void voice.unmute(room)}>
+        <IconButton label={m.core_voice_join_and_talk()} onPress={() => void voice.unmute(room)}>
           <MicOffIcon />
         </IconButton>
       </div>
@@ -88,24 +89,24 @@ function CallControls({room}: {room: string}) {
   return (
     <div className="flex shrink-0 items-center gap-0.5">
       <IconButton
-        label={voice.muted ? "Unmute" : "Mute"}
+        label={voice.muted ? m.core_voice_unmute() : m.core_voice_mute()}
         onPress={voice.muted ? () => void voice.unmute(room) : voice.mute}
         isActive={!voice.muted}>
         {voice.muted ? <MicOffIcon /> : <MicIcon className="text-success" />}
       </IconButton>
       <IconButton
-        label={voice.camera ? "Turn off camera" : "Turn on camera"}
+        label={voice.camera ? m.core_voice_camera_off() : m.core_voice_camera_on()}
         onPress={voice.toggleCamera}
         isActive={voice.camera}>
         {voice.camera ? <VideoIcon className="text-success" /> : <VideoOffIcon />}
       </IconButton>
       <IconButton
-        label={voice.screen ? "Stop sharing" : "Share screen"}
+        label={voice.screen ? m.core_voice_stop_sharing() : m.core_voice_share_screen()}
         onPress={voice.toggleScreen}
         isActive={voice.screen}>
         <MonitorUpIcon className={cn(voice.screen && "text-success")} />
       </IconButton>
-      <IconButton label="Leave call" onPress={voice.leave} variant="danger">
+      <IconButton label={m.core_voice_leave_call()} onPress={voice.leave} variant="danger">
         <PhoneOffIcon />
       </IconButton>
     </div>
@@ -127,10 +128,10 @@ function PersonChip({
 }) {
   const state = call
     ? [
-        call.muted ? "muted" : "unmuted",
-        call.camera && "camera on",
-        call.screen && "sharing screen",
-        isSpeaking && "speaking",
+        call.muted ? m.core_voice_state_muted() : m.core_voice_state_unmuted(),
+        call.camera && m.core_voice_state_camera_on(),
+        call.screen && m.core_voice_state_sharing_screen(),
+        isSpeaking && m.core_voice_state_speaking(),
       ]
         .filter(Boolean)
         .join(", ")
@@ -142,7 +143,7 @@ function PersonChip({
         variant="soft"
         size="sm"
         className="cursor-default gap-1 ps-0.5"
-        aria-label={state ? `${user.name}: ${state}` : user.name}>
+        aria-label={state ? m.core_voice_person_state({name: user.name, state}) : user.name}>
         <Avatar
           size="sm"
           className={cn(
@@ -219,10 +220,10 @@ export function LobbyButton() {
   const anyoneTalking = participants.some(p => voice.speaking.has(p.connectionId));
   const names = participants.map(p => p.user.name).join(", ");
   const tooltip = isHere
-    ? "Leave the lobby"
+    ? m.core_voice_leave_lobby()
     : participants.length > 0
-      ? `Listen to the lobby · ${names}`
-      : "Listen to the lobby";
+      ? m.core_voice_listen_lobby_names({names})
+      : m.core_voice_listen_lobby();
   return (
     <Badge.Anchor>
       <Tooltip delay={300}>
@@ -276,7 +277,7 @@ export function VoiceRoomBadge({room}: {room: string}) {
             "text-success inline-flex shrink-0 items-center gap-0.5",
             anyoneTalking && "animate-pulse"
           )}
-          aria-label={`In the call: ${names}`}>
+          aria-label={m.core_voice_in_call({names})}>
           <HeadphonesIcon className="size-3.5" />
           <span className="text-xs tabular-nums">{participants.length}</span>
         </span>
@@ -315,12 +316,12 @@ function RemoteVideo({
         {label}
       </span>
       {isScreen && (
-        <IconTooltip label={`Show ${label} fullscreen`}>
+        <IconTooltip label={m.core_voice_fullscreen({label})}>
           <Button
             isIconOnly
             size="sm"
             variant="secondary"
-            aria-label={`Show ${label} fullscreen`}
+            aria-label={m.core_voice_fullscreen({label})}
             // Always shown on touch screens, which can't hover.
             className="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
             onPress={() => void containerRef.current?.requestFullscreen()}>
@@ -371,7 +372,7 @@ export function CallBar() {
                 key={v.key}
                 track={v.track}
                 isScreen={v.isScreen}
-                label={v.isScreen ? `${v.p.user.name}'s screen` : v.p.user.name}
+                label={v.isScreen ? m.core_voice_screen_of({name: v.p.user.name}) : v.p.user.name}
               />
             ))}
             {voice.camera && (
@@ -382,7 +383,7 @@ export function CallBar() {
                   mirrored
                 />
                 <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
-                  You
+                  {m.core_voice_you()}
                 </span>
               </div>
             )}
@@ -390,7 +391,7 @@ export function CallBar() {
         )}
         {voice.talkingWhileMuted && (
           <output className="bg-overlay text-warning pointer-events-auto rounded-full px-3 py-1 text-xs shadow-md">
-            You are muted
+            {m.core_voice_you_are_muted()}
           </output>
         )}
         {(showControls || hasMedia) && (
@@ -421,7 +422,7 @@ export function CallBar() {
             {showControls && <CallControls room={room} />}
             {hasMedia && (
               <IconButton
-                label={isPanelOpen ? "Hide video" : "Show video"}
+                label={isPanelOpen ? m.core_voice_hide_video() : m.core_voice_show_video()}
                 onPress={() => setIsPanelOpen(open => !open)}>
                 {isPanelOpen ? <PanelBottomCloseIcon /> : <PanelBottomOpenIcon />}
               </IconButton>

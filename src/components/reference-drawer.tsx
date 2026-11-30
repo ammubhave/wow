@@ -7,13 +7,54 @@ import {CopiedIcon, useCopied} from "@/components/copy-feedback";
 import {IconButton, IconTooltip} from "@/components/icon-button";
 import {track} from "@/lib/analytics";
 import {REFERENCE_TABLES, type ReferenceTable, SEMAPHORE, tableAsTsv} from "@/lib/reference-tables";
+import {m} from "@/paraglide/messages";
+
+/** A table's title, by its id (the title in the data is the fallback). */
+function tableTitle(table: ReferenceTable): string {
+  const titles: Record<string, () => string> = {
+    alphabet: m.cn_reference_title_alphabet,
+    numbers: m.cn_reference_title_numbers,
+    elements: m.cn_reference_title_elements,
+    states: m.cn_reference_title_states,
+    roman: m.cn_reference_title_roman,
+    frequency: m.cn_reference_title_frequency,
+  };
+  return titles[table.id]?.() ?? table.title;
+}
+
+/** A column's header, by its name in the data (which is the fallback). */
+function columnLabel(column: string): string {
+  const labels: Record<string, () => string> = {
+    Letter: m.cn_reference_column_letter,
+    Number: m.cn_reference_column_number,
+    Binary: m.cn_reference_column_binary,
+    NATO: m.cn_reference_column_nato,
+    Morse: m.cn_reference_column_morse,
+    Braille: m.cn_reference_column_braille,
+    Semaphore: m.cn_reference_column_semaphore,
+    Phone: m.cn_reference_column_phone,
+    Digit: m.cn_reference_column_digit,
+    Symbol: m.cn_reference_column_symbol,
+    Name: m.cn_reference_column_name,
+    Code: m.cn_reference_column_code,
+    State: m.cn_reference_column_state,
+    Numeral: m.cn_reference_column_numeral,
+    Value: m.cn_reference_column_value,
+    Percent: m.cn_reference_column_percent,
+  };
+  return labels[column]?.() ?? column;
+}
 
 /** A letter's semaphore: the two arms as the reader sees them. */
 function SemaphoreFigure({letter}: {letter: string}) {
   const arms = SEMAPHORE[letter];
   if (!arms) return null;
   return (
-    <svg viewBox="-12 -12 24 24" className="size-6" aria-label={`Semaphore ${letter}`} role="img">
+    <svg
+      viewBox="-12 -12 24 24"
+      className="size-6"
+      aria-label={m.cn_reference_semaphore_aria({letter})}
+      role="img">
       <circle r="2" fill="currentColor" opacity="0.5" />
       {arms.map(position => {
         // 0 is down, going clockwise (as the reader sees it).
@@ -52,11 +93,11 @@ function TablePanel({table}: {table: ReferenceTable}) {
                 track("reference_table_copied", {table: table.id});
                 return undefined;
               },
-              () => toast.error("Could not copy. Select the table and copy it.")
+              () => toast.error(m.cn_reference_copy_error())
             )
           }>
           <CopiedIcon copied={copied} icon={<ClipboardCopyIcon />} />
-          {copied ? "Copied" : "Copy table"}
+          {copied ? m.cn_reference_copied() : m.cn_reference_copy_table()}
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
@@ -65,7 +106,7 @@ function TablePanel({table}: {table: ReferenceTable}) {
             <tr className="text-muted text-left text-xs">
               {table.columns.map(column => (
                 <th key={column} className="py-1.5 pe-3 font-medium whitespace-nowrap">
-                  {column}
+                  {columnLabel(column)}
                 </th>
               ))}
             </tr>
@@ -103,28 +144,28 @@ function TablePanel({table}: {table: ReferenceTable}) {
 export function ReferenceDrawer() {
   return (
     <Drawer>
-      <IconButton size="sm" variant="ghost" label="Reference tables">
+      <IconButton size="sm" variant="ghost" label={m.cn_reference_tables()}>
         <BookOpenIcon />
       </IconButton>
       <Drawer.Backdrop>
         <Drawer.Content placement="right">
           <Drawer.Dialog className="flex h-full w-[min(32rem,95vw)] flex-col">
-            <IconTooltip label="Close">
+            <IconTooltip label={m.cn_common_close()}>
               <Drawer.CloseTrigger />
             </IconTooltip>
             <Drawer.Header>
-              <Drawer.Heading>Reference</Drawer.Heading>
+              <Drawer.Heading>{m.cn_reference_heading()}</Drawer.Heading>
             </Drawer.Header>
             <Drawer.Body className="flex min-h-0 flex-1 flex-col">
               <Tabs className="flex min-h-0 flex-1 flex-col">
                 <Tabs.ListContainer className="overflow-x-auto">
-                  <Tabs.List aria-label="Reference tables" className="w-fit">
+                  <Tabs.List aria-label={m.cn_reference_tables()} className="w-fit">
                     {REFERENCE_TABLES.map(table => (
                       <Tabs.Tab
                         key={table.id}
                         id={table.id}
                         className="h-7 px-3 text-xs whitespace-nowrap">
-                        {table.title}
+                        {tableTitle(table)}
                         <Tabs.Indicator />
                       </Tabs.Tab>
                     ))}

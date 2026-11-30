@@ -2,6 +2,7 @@ import {existsSync, readdirSync, readFileSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
 import {cloudflare} from "@cloudflare/vite-plugin";
+import {paraglideVitePlugin} from "@inlang/paraglide-js";
 import mdx from "@mdx-js/rollup";
 import posthogSourcemaps from "@posthog/rollup-plugin";
 import tailwindcss from "@tailwindcss/vite";
@@ -276,6 +277,8 @@ const config = defineConfig({
   },
   resolve: {tsconfigPaths: true},
   plugins: [
+    // Messages compiled to typed functions in src/paraglide (settings: project.inlang).
+    paraglideVitePlugin({project: "./project.inlang"}),
     devtools(),
     stubBrowserOnlyInWorker,
     cloudflare({viteEnvironment: {name: "ssr"}}),

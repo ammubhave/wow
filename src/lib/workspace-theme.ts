@@ -1,18 +1,76 @@
 import {z} from "zod";
 
+import {m} from "@/paraglide/messages";
+
 /**
  * A workspace's look: an accent color (tints buttons, progress bars, highlights) and an emoji
  * (beside the team name, and in solve celebrations), plus the team's custom reaction emoji.
  */
 export const ACCENTS = [
-  {id: "default", label: "Waffle (default)", color: null, hex: "#f49f1e"},
-  {id: "red", label: "Red", color: "oklch(63% 0.21 25)", hex: "#ed4042"},
-  {id: "pink", label: "Pink", color: "oklch(66% 0.2 350)", hex: "#e652a3"},
-  {id: "violet", label: "Violet", color: "oklch(62% 0.2 295)", hex: "#9264ef"},
-  {id: "blue", label: "Blue", color: "oklch(62% 0.18 255)", hex: "#2885ef"},
-  {id: "teal", label: "Teal", color: "oklch(68% 0.12 190)", hex: "#00afa9"},
-  {id: "green", label: "Green", color: "oklch(68% 0.17 145)", hex: "#46b250"},
-  {id: "gold", label: "Gold", color: "oklch(78% 0.15 85)", hex: "#e3ae28"},
+  {
+    id: "default",
+    get label() {
+      return m.core_lib_accent_default();
+    },
+    color: null,
+    hex: "#f49f1e",
+  },
+  {
+    id: "red",
+    get label() {
+      return m.core_lib_accent_red();
+    },
+    color: "oklch(63% 0.21 25)",
+    hex: "#ed4042",
+  },
+  {
+    id: "pink",
+    get label() {
+      return m.core_lib_accent_pink();
+    },
+    color: "oklch(66% 0.2 350)",
+    hex: "#e652a3",
+  },
+  {
+    id: "violet",
+    get label() {
+      return m.core_lib_accent_violet();
+    },
+    color: "oklch(62% 0.2 295)",
+    hex: "#9264ef",
+  },
+  {
+    id: "blue",
+    get label() {
+      return m.core_lib_accent_blue();
+    },
+    color: "oklch(62% 0.18 255)",
+    hex: "#2885ef",
+  },
+  {
+    id: "teal",
+    get label() {
+      return m.core_lib_accent_teal();
+    },
+    color: "oklch(68% 0.12 190)",
+    hex: "#00afa9",
+  },
+  {
+    id: "green",
+    get label() {
+      return m.core_lib_accent_green();
+    },
+    color: "oklch(68% 0.17 145)",
+    hex: "#46b250",
+  },
+  {
+    id: "gold",
+    get label() {
+      return m.core_lib_accent_gold();
+    },
+    color: "oklch(78% 0.15 85)",
+    hex: "#e3ae28",
+  },
 ] as const;
 export type AccentId = (typeof ACCENTS)[number]["id"];
 /** The accent as hex, for canvas and WebGL effects that can't read oklch (same color). */

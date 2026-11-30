@@ -4,6 +4,8 @@ import GithubSlugger from "github-slugger";
 import {FileTextIcon, HashIcon} from "lucide-react";
 import {useEffect, useState} from "react";
 
+import {m} from "@/paraglide/messages";
+
 import {DOC_PAGES, DOC_SECTIONS, RAW_CONTENT, contentPath} from "../registry";
 import {useDocHref} from "./docs-base";
 
@@ -67,13 +69,13 @@ export function DocsSearch({
         <Command.Container>
           <Command.Dialog>
             <Command.InputGroup>
-              <Command.InputGroup.Input placeholder="Search the docs…" />
+              <Command.InputGroup.Input placeholder={m.pub_docs_search_placeholder()} />
               <Command.InputGroup.ClearButton />
             </Command.InputGroup>
             <Command.List
               renderEmptyState={() => (
                 <div className="text-muted flex h-12 items-center justify-center text-sm">
-                  Nothing found. Try another word, or browse the sidebar.
+                  {m.pub_docs_search_empty()}
                 </div>
               )}>
               {DOC_SECTIONS.map(section => (
@@ -93,7 +95,7 @@ export function DocsSearch({
                 </Command.Group>
               ))}
               {headings.length > 0 && (
-                <Command.Group heading="Sections">
+                <Command.Group heading={m.pub_docs_search_sections()}>
                   {headings.map(heading => (
                     <Command.Item
                       key={`${heading.slug}#${heading.id}`}

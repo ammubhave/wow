@@ -9,6 +9,7 @@ import {tanstackStartCookies} from "better-auth/tanstack-start";
 import {and, eq, isNotNull, sql} from "drizzle-orm";
 import {z} from "zod";
 
+import {m} from "../paraglide/messages";
 import {startDriveAccess} from "../server/drive-access";
 import {sendActionEmail} from "../server/email";
 import {trackServerEvent} from "../server/posthog";
@@ -60,10 +61,10 @@ export const auth = betterAuth({
     sendResetPassword: async ({user, url}) => {
       sendActionEmail({
         to: user.email,
-        subject: "Reset your WOW password",
-        intro: [`Someone asked to reset the password for ${user.email}.`],
-        action: {label: "Reset password", url},
-        outro: ["If you did not ask for this, ignore this email. Your password does not change."],
+        subject: m.core_lib_auth_reset_subject(),
+        intro: [m.core_lib_auth_reset_intro({email: user.email})],
+        action: {label: m.core_lib_auth_reset_action(), url},
+        outro: [m.core_lib_auth_reset_outro()],
       });
     },
   },
@@ -79,12 +80,10 @@ export const auth = betterAuth({
     sendVerificationEmail: async ({user, url}) => {
       sendActionEmail({
         to: user.email,
-        subject: "Verify your email for WOW",
-        intro: [`Confirm that ${user.email} is your email address for WOW.`],
-        action: {label: "Verify email", url},
-        outro: [
-          "If you did not sign up for WOW or change your email to this address, ignore this email.",
-        ],
+        subject: m.core_lib_auth_verify_subject(),
+        intro: [m.core_lib_auth_verify_intro({email: user.email})],
+        action: {label: m.core_lib_auth_verify_action(), url},
+        outro: [m.core_lib_auth_verify_outro()],
       });
     },
   },
@@ -193,17 +192,19 @@ export const auth = betterAuth({
         const inviterName = clip(inviter.user.name, WORKSPACE_NAME_MAX);
         sendActionEmail({
           to: email,
-          subject: `${inviterName} invited you to ${team} on WOW`,
+          subject: m.core_lib_auth_invite_subject({inviter: inviterName, team}),
           intro: [
-            `${inviterName} invited you to join ${team}${event ? ` for ${event}` : ""} on WOW. WOW is the workspace where the team solves the hunt.`,
+            event
+              ? m.core_lib_auth_invite_intro_event({inviter: inviterName, team, event})
+              : m.core_lib_auth_invite_intro({inviter: inviterName, team}),
           ],
           action: {
-            label: "Join the team",
+            label: m.core_lib_auth_invite_action(),
             url: `${process.env.BETTER_AUTH_URL ?? "https://www.wafflehaus.io"}/workspaces/invite/${id}`,
           },
           outro: [
-            `To accept, sign in or sign up with ${email}. The invitation expires in ${INVITATION_DAYS} days.`,
-            "If you did not expect this invitation, ignore this email.",
+            m.core_lib_auth_invite_outro_accept({email, days: INVITATION_DAYS}),
+            m.core_lib_auth_invite_outro_ignore(),
           ],
         });
       },
@@ -222,10 +223,10 @@ export const auth = betterAuth({
             )
             .get();
           if (member?.role !== "owner") {
-            throw new APIError("FORBIDDEN", {message: "Only owners can invite people."});
+            throw new APIError("FORBIDDEN", {message: m.core_lib_auth_only_owners_invite()});
           }
           if (invitation.role !== "member") {
-            throw new APIError("BAD_REQUEST", {message: "Invite people as members."});
+            throw new APIError("BAD_REQUEST", {message: m.core_lib_auth_invite_as_members()});
           }
         },
         beforeCreateOrganization: async ({organization: org}) => {
@@ -240,21 +241,19 @@ export const auth = betterAuth({
             .where(sql`lower(${schema.organization.slug}) = ${org.slug?.toLowerCase() ?? ""}`)
             .get();
           if (sameAddress) {
-            throw new APIError("BAD_REQUEST", {message: "That ID is taken. Choose another one."});
+            throw new APIError("BAD_REQUEST", {message: m.core_lib_auth_slug_taken()});
           }
           // The same limits as changing them later (workspaces.update).
           const fields: Record<string, unknown> = org;
           for (const name of [org.name, fields.teamName, fields.eventName]) {
             if (typeof name === "string" && name.length > WORKSPACE_NAME_MAX) {
               throw new APIError("BAD_REQUEST", {
-                message: `Use fewer than ${WORKSPACE_NAME_MAX} characters for the team and event names.`,
+                message: m.core_lib_auth_name_too_long({max: WORKSPACE_NAME_MAX}),
               });
             }
           }
           if (typeof org.password !== "string" || org.password.length < 8) {
-            throw new APIError("BAD_REQUEST", {
-              message: "The workspace password needs at least 8 characters.",
-            });
+            throw new APIError("BAD_REQUEST", {message: m.core_lib_auth_password_too_short()});
           }
         },
         afterCreateOrganization: async ({organization: org, user}) => {

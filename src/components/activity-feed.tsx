@@ -11,6 +11,7 @@ import {
   Spinner,
   Tooltip,
 } from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useSuspenseInfiniteQuery} from "@tanstack/react-query";
 import {Link, useParams} from "@tanstack/react-router";
 import {
@@ -44,6 +45,7 @@ import {ARRIVE_FROM_TOP, useMountedAt} from "@/lib/arrivals";
 import {orpc} from "@/lib/orpc";
 import {getPuzzleImportance} from "@/lib/puzzleImportances";
 import {getPuzzleStatusGroups, getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
+import {m} from "@/paraglide/messages";
 import type {ActivityLogCursor, WorkspaceRoomState} from "@/server/do/workspace";
 
 import {RelativeTime} from "./activity-log";
@@ -55,11 +57,11 @@ type Entry = WorkspaceRoomState["activityLogEntries"][number];
 type TimelineStatus = "default" | "current" | "success" | "warning" | "danger" | "muted";
 
 const EVENT_TYPES = [
-  {id: "solves", label: "Solves"},
-  {id: "status", label: "Status & importance changes"},
-  {id: "answers", label: "Answers"},
-  {id: "board", label: "Puzzles & rounds"},
-  {id: "members", label: "New members"},
+  {id: "solves", label: () => m.ca_feed_type_solves()},
+  {id: "status", label: () => m.ca_feed_type_status()},
+  {id: "answers", label: () => m.ca_feed_type_answers()},
+  {id: "board", label: () => m.ca_feed_type_board()},
+  {id: "members", label: () => m.ca_feed_type_members()},
 ] as const;
 type Filter = "all" | (typeof EVENT_TYPES)[number]["id"];
 
@@ -67,7 +69,10 @@ const isSolved = (status: string | null | undefined) =>
   status === "solved" || status === "backsolved";
 
 function statusLabel(status: string | null) {
-  return getPuzzleStatusOptions().find(option => option.value === status)?.label ?? "None";
+  return (
+    getPuzzleStatusOptions().find(option => option.value === status)?.label ??
+    m.ca_feed_status_none()
+  );
 }
 
 /** Timeline/Chip tone for a puzzle status, following the board's status groups. */
@@ -143,63 +148,117 @@ function PuzzleName({workspaceSlug, entry}: {workspaceSlug: string; entry: Entry
 function EventText({workspaceSlug, entry}: {workspaceSlug: string; entry: Entry}) {
   const puzzle = entry.puzzle_activity_log_entry;
   const round = entry.round_activity_log_entry;
-  if (entry.workspace_activity_log_entry) return <>joined the workspace</>;
+  if (entry.workspace_activity_log_entry) return <>{m.ca_feed_joined()}</>;
   if (round) {
     return (
-      <>
-        {round.subType === "delete" ? "deleted round" : "created round"}{" "}
-        <span className="text-foreground font-medium">{round.roundName}</span>
-      </>
+      <ParaglideMessage
+        message={round.subType === "delete" ? m.ca_feed_round_deleted : m.ca_feed_round_created}
+        inputs={{roundName: round.roundName}}
+        markup={{
+          round: ({children}) => <span className="text-foreground font-medium">{children}</span>,
+        }}
+      />
     );
   }
   if (!puzzle) return null;
-  const name = <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />;
+  const puzzleName = puzzle.puzzleName;
+  const name = () => <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />;
   switch (puzzle.subType) {
     case "create":
-      return <>added {name}</>;
+      return (
+        <ParaglideMessage
+          message={m.ca_feed_puzzle_added}
+          inputs={{puzzleName}}
+          markup={{puzzle: name}}
+        />
+      );
     case "delete":
-      return <>deleted {name}</>;
+      return (
+        <ParaglideMessage
+          message={m.ca_feed_puzzle_deleted}
+          inputs={{puzzleName}}
+          markup={{puzzle: name}}
+        />
+      );
     case "updateAnswer":
       return (
-        <>
-          set the answer of {name} to{" "}
-          <Chip size="sm" variant="secondary" className="font-mono uppercase">
-            {formatAnswers(puzzle.field)}
-          </Chip>
-        </>
+        <ParaglideMessage
+          message={m.ca_feed_answer_set}
+          inputs={{puzzleName, answer: formatAnswers(puzzle.field)}}
+          markup={{
+            puzzle: name,
+            chip: ({children}) => (
+              <Chip size="sm" variant="secondary" className="font-mono uppercase">
+                {children}
+              </Chip>
+            ),
+          }}
+        />
       );
     case "updateImportance":
-      return (
-        <>
-          marked {name} {/* Back to normal is the quiet default: words, not a chip. */}
-          {puzzle.field && puzzle.field !== "normal" ? (
-            <Chip size="sm" variant="secondary">
-              {getPuzzleImportance(puzzle.field)?.label ?? puzzle.field}
-            </Chip>
-          ) : (
-            "normal"
-          )}
-        </>
+      // Back to normal is the quiet default: words, not a chip.
+      return puzzle.field && puzzle.field !== "normal" ? (
+        <ParaglideMessage
+          message={m.ca_feed_importance_marked}
+          inputs={{
+            puzzleName,
+            importance: getPuzzleImportance(puzzle.field)?.label ?? puzzle.field,
+          }}
+          markup={{
+            puzzle: name,
+            chip: ({children}) => (
+              <Chip size="sm" variant="secondary">
+                {children}
+              </Chip>
+            ),
+          }}
+        />
+      ) : (
+        <ParaglideMessage
+          message={m.ca_feed_importance_normal}
+          inputs={{puzzleName}}
+          markup={{puzzle: name}}
+        />
       );
     case "updateStatus":
-      return isSolved(puzzle.field) ? (
-        <>
-          {puzzle.field === "backsolved" ? "backsolved" : "solved"} {name}
-        </>
+      if (isSolved(puzzle.field)) {
+        return (
+          <ParaglideMessage
+            message={puzzle.field === "backsolved" ? m.ca_feed_backsolved : m.ca_feed_solved}
+            inputs={{puzzleName}}
+            markup={{puzzle: name}}
+          />
+        );
+      }
+      // No status is the quiet default: words, not a chip.
+      return puzzle.field ? (
+        <ParaglideMessage
+          message={m.ca_feed_status_moved}
+          inputs={{puzzleName, status: statusLabel(puzzle.field)}}
+          markup={{
+            puzzle: name,
+            chip: ({children}) => (
+              <Chip size="sm" variant="soft" color={statusTone(puzzle.field)}>
+                {children}
+              </Chip>
+            ),
+          }}
+        />
       ) : (
-        <>
-          moved {name} to {/* No status is the quiet default: words, not a chip. */}
-          {puzzle.field ? (
-            <Chip size="sm" variant="soft" color={statusTone(puzzle.field)}>
-              {statusLabel(puzzle.field)}
-            </Chip>
-          ) : (
-            statusLabel(puzzle.field)
-          )}
-        </>
+        <ParaglideMessage
+          message={m.ca_feed_status_moved_plain}
+          inputs={{puzzleName, status: statusLabel(puzzle.field)}}
+          markup={{puzzle: name}}
+        />
       );
     default:
-      return <>updated {name}</>;
+      return (
+        <ParaglideMessage
+          message={m.ca_feed_updated}
+          inputs={{puzzleName}}
+          markup={{puzzle: name}}
+        />
+      );
   }
 }
 
@@ -219,11 +278,16 @@ function SolveText({
   const puzzle = entry.puzzle_activity_log_entry!;
   return (
     <>
-      <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />
-      {puzzle.field === "backsolved" ? " backsolved" : " solved"}
+      <ParaglideMessage
+        message={
+          puzzle.field === "backsolved" ? m.ca_feed_solve_backsolved : m.ca_feed_solve_solved
+        }
+        inputs={{puzzleName: puzzle.puzzleName}}
+        markup={{puzzle: () => <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />}}
+      />
       {contributorIds.length > 0 && (
         <span className="inline-flex items-center gap-1.5">
-          with
+          {m.ca_feed_solve_with()}
           <PuzzleContributorAvatars
             workspaceSlug={workspaceSlug}
             contributorIds={contributorIds}
@@ -231,7 +295,9 @@ function SolveText({
           />
         </span>
       )}
-      {entry.user && <span className="text-xs">· marked by {entry.user.name}</span>}
+      {entry.user && (
+        <span className="text-xs">{m.ca_feed_solve_marked_by({name: entry.user.name})}</span>
+      )}
     </>
   );
 }
@@ -336,8 +402,8 @@ function useDayLabel() {
   const now = useNow({updateInterval: 60_000});
   return (date: Date) => {
     const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
-    if (daysAgo === 0) return "Today";
-    if (daysAgo === 1) return "Yesterday";
+    if (daysAgo === 0) return m.ca_feed_today();
+    if (daysAgo === 1) return m.ca_feed_yesterday();
     return format.dateTime(date, {weekday: "long", month: "short", day: "numeric"});
   };
 }
@@ -404,7 +470,7 @@ function ActivityToc({
   return (
     <div className="fixed top-1/2 right-6 z-20 hidden -translate-y-1/2 md:block">
       <FloatingToc>
-        <FloatingToc.Trigger aria-label="Jump to a day">
+        <FloatingToc.Trigger aria-label={m.ca_feed_jump_to_day()}>
           {days.map((day, i) => (
             <FloatingToc.Bar key={day} active={i === active} />
           ))}
@@ -412,7 +478,7 @@ function ActivityToc({
         </FloatingToc.Trigger>
         <FloatingToc.Content>
           <span className="text-muted mb-1 block px-3 py-1 text-[10px] font-semibold tracking-wider uppercase">
-            Jump to
+            {m.ca_feed_jump_to()}
           </span>
           {days.map((day, i) => (
             <FloatingToc.Item
@@ -433,10 +499,10 @@ function ActivityToc({
             <span className="flex items-center gap-2">
               {isLoadingAll ? <Spinner size="sm" /> : <ArrowDownToLineIcon className="size-3.5" />}
               {isLoadingAll
-                ? "Loading older activity…"
+                ? m.ca_feed_loading_older()
                 : hasNextPage
-                  ? "Beginning (load all)"
-                  : "Beginning"}
+                  ? m.ca_feed_beginning_load_all()
+                  : m.ca_feed_beginning()}
             </span>
           </FloatingToc.Item>
         </FloatingToc.Content>
@@ -448,7 +514,10 @@ function ActivityToc({
 /** Shown only when the first page is slow (the route loader usually has it ready). */
 export function ActivityFeedSkeleton() {
   return (
-    <div className={cn(READING_WIDTH, "flex flex-col gap-6")} aria-busy="true" aria-label="Loading">
+    <div
+      className={cn(READING_WIDTH, "flex flex-col gap-6")}
+      aria-busy="true"
+      aria-label={m.ca_feed_loading()}>
       <div className="flex items-center justify-between">
         <Skeleton className="h-8 w-32" />
         <Skeleton className="h-9 w-24" />
@@ -518,19 +587,19 @@ export function ActivityFeed() {
   return (
     <div className={cn(READING_WIDTH, "flex flex-col gap-6")}>
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-4">
-        <PageTitle>Activity log</PageTitle>
+        <PageTitle>{m.ca_feed_title()}</PageTitle>
         <div className="flex items-center gap-2">
           <Link
             to="/$workspaceSlug/recap"
             params={{workspaceSlug}}
             className={buttonVariants({variant: "outline"})}>
             <ChartColumnIcon />
-            Stats
+            {m.ca_feed_stats()}
           </Link>
           <Dropdown>
             <Button variant="outline">
               <FunnelIcon />
-              Filter
+              {m.ca_feed_filter()}
               {filterCount > 0 && (
                 <Chip className="ml-1 rounded-full" size="sm" variant="secondary">
                   {filterCount}
@@ -546,7 +615,7 @@ export function ActivityFeed() {
                   }
                 }}>
                 <Dropdown.Section
-                  aria-label="Event types"
+                  aria-label={m.ca_feed_event_types()}
                   selectionMode="multiple"
                   selectedKeys={new Set<Key>(types)}
                   onSelectionChange={keys =>
@@ -558,22 +627,22 @@ export function ActivityFeed() {
                     )
                   }>
                   {EVENT_TYPES.map(type => (
-                    <Dropdown.Item key={type.id} id={type.id} textValue={type.label}>
+                    <Dropdown.Item key={type.id} id={type.id} textValue={type.label()}>
                       <Dropdown.ItemIndicator />
-                      <Label>{type.label}</Label>
+                      <Label>{type.label()}</Label>
                     </Dropdown.Item>
                   ))}
                 </Dropdown.Section>
                 <Separator />
                 <Dropdown.SubmenuTrigger>
-                  <Dropdown.Item id="people-submenu" textValue="People">
+                  <Dropdown.Item id="people-submenu" textValue={m.ca_feed_people()}>
                     <UsersIcon />
-                    <Label>People</Label>
+                    <Label>{m.ca_feed_people()}</Label>
                     <Dropdown.SubmenuIndicator />
                   </Dropdown.Item>
                   <Dropdown.Popover>
                     <Dropdown.Menu
-                      aria-label="People"
+                      aria-label={m.ca_feed_people()}
                       selectionMode="multiple"
                       selectedKeys={new Set<Key>(people)}
                       onSelectionChange={keys =>
@@ -594,8 +663,8 @@ export function ActivityFeed() {
                   </Dropdown.Popover>
                 </Dropdown.SubmenuTrigger>
                 <Separator />
-                <Dropdown.Item id="reset" textValue="Reset filters">
-                  <Label>Reset filters</Label>
+                <Dropdown.Item id="reset" textValue={m.ca_feed_reset_filters()}>
+                  <Label>{m.ca_feed_reset_filters()}</Label>
                 </Dropdown.Item>
               </Dropdown.Menu>
             </Dropdown.Popover>
@@ -645,7 +714,7 @@ export function ActivityFeed() {
         {isFetchingNextPage && <Spinner size="sm" />}
         {!isFetchingNextPage && !hasNextPage && days.length === 0 && (
           <span className="text-muted text-sm">
-            {filterCount === 0 ? "No activity yet." : "No activity matches the filters."}
+            {filterCount === 0 ? m.ca_feed_empty() : m.ca_feed_empty_filtered()}
           </span>
         )}
       </div>
