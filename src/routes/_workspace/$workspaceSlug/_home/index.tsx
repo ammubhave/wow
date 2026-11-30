@@ -68,7 +68,7 @@ import {MovePuzzleDialog} from "@/components/move-puzzle-dialog";
 import {BoardSkeleton} from "@/components/page-skeletons";
 import {PuzzleName} from "@/components/page-transition";
 import {SavedGlow} from "@/components/saved-flash";
-import {SetupChecklist} from "@/components/setup-checklist";
+import {SetupChecklist, useSetupDone} from "@/components/setup-checklist";
 import {SolveSpark} from "@/components/solve-spark";
 import {BoardOpenedAtContext, TeammateChangeFlash} from "@/components/teammate-change-flash";
 import {UserPresenceAvatars} from "@/components/user-hover-card";
@@ -1264,8 +1264,10 @@ function BlackboardPage() {
   // re-render whenever the page did, e.g. when collapsing a round.
   const favoriteSet = useMemo(() => new Set(toStringArray(favoritesData)), [favoritesData]);
   // From the unfiltered rounds, so "Hide solved" doesn't change a round's progress.
-  // The owner sees the setup steps on a new workspace's empty board.
+  // The owner sees the setup steps on a new workspace's empty board, until they're all done.
   const isOwner = useIsWorkspaceOwner();
+  const setupDone = useSetupDone(workspaceSlug).all;
+  const showSetup = isOwner && !isReadOnly && !setupDone;
   // Teammates' changes after this flash on their rows (TeammateChangeFlash).
   const boardOpenedAt = useMountedAt();
   const roundProgress = useMemo(
@@ -1924,21 +1926,21 @@ function BlackboardPage() {
                     </EmptyState.Content>
                   </EmptyState>
                 )}
-                {workspace.rounds.length === 0 && (
-                  // A new workspace: say what goes here, with the first step one click away (and,
-                  // for its owner, the setup steps under it). In the middle of the board.
-                  <div
-                    className={cn(
-                      "flex min-h-0 flex-1 flex-col items-center",
-                      isOwner && !isReadOnly
-                        ? "gap-10 overflow-y-auto px-4 py-10"
-                        : "justify-center"
-                    )}>
-                    <EmptyState
-                      className={cn(
-                        "justify-center",
-                        isOwner && !isReadOnly ? "py-0" : "flex-1 py-16"
-                      )}>
+                {workspace.rounds.length === 0 &&
+                  (showSetup ? (
+                    // A new workspace's owner, setup not finished: the steps (and the hunt's
+                    // countdown above them), ending with the first round.
+                    <div className="flex min-h-0 flex-1 flex-col items-center gap-10 overflow-y-auto px-4 py-10">
+                      <HuntCountdown />
+                      <SetupChecklist
+                        workspaceSlug={workspaceSlug}
+                        onAddRound={() => openDialog({kind: "add-round"})}
+                      />
+                    </div>
+                  ) : (
+                    // Say what goes here, with the first step one click away. In the middle of
+                    // the board.
+                    <EmptyState className="min-h-0 flex-1 justify-center py-16">
                       <EmptyState.Header>
                         {/* Before the hunt starts, a countdown to it in place of the icon. */}
                         <HuntCountdown
@@ -1967,9 +1969,7 @@ function BlackboardPage() {
                         </EmptyState.Content>
                       )}
                     </EmptyState>
-                    {isOwner && !isReadOnly && <SetupChecklist workspaceSlug={workspaceSlug} />}
-                  </div>
-                )}
+                  ))}
               </div>
             </div>
           </div>

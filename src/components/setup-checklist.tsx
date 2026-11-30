@@ -1,7 +1,7 @@
 import {Button, buttonVariants, Card, ProgressBar} from "@heroui/react";
 import {useQuery} from "@tanstack/react-query";
 import {Link} from "@tanstack/react-router";
-import {CalendarClockIcon, CheckIcon, LinkIcon, MailIcon} from "lucide-react";
+import {CalendarClockIcon, CheckIcon, LinkIcon, MailIcon, PlusIcon} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 
@@ -11,23 +11,42 @@ import {useWorkspace} from "@/hooks/use-workspace";
 import {joinLinkWithPassword} from "@/lib/join-password";
 import {orpc} from "@/lib/orpc";
 
-/**
- * A new workspace's board, for its owner: the setup steps, each ticking itself off as it's done.
- * Sheets (built-in or Google) and calls (built-in or Discord) are chosen and connected right here,
- * so creating a workspace goes straight to the board. Gone once the first round is added.
- */
-export function SetupChecklist({workspaceSlug}: {workspaceSlug: string}) {
+/** Which setup steps are done (the checklist ticks, and the board shows it until all are). */
+export function useSetupDone(workspaceSlug: string) {
   const workspace = useWorkspace();
   const memberCount =
     useQuery(orpc.workspaces.members.list.queryOptions({input: {workspaceSlug}})).data?.members
       .length ?? 1;
+  const sheets =
+    workspace.sheetsTool === "builtin" ||
+    (workspace.googleConnected && workspace.googleFolderId !== null);
+  const voice = workspace.voiceTool === "builtin" || workspace.discordGuildId !== null;
+  const team = memberCount > 1;
+  const time = workspace.huntStartsAt !== null;
+  return {sheets, voice, team, time, memberCount, all: sheets && voice && team && time};
+}
+
+/**
+ * A new workspace's board, for its owner: the setup steps, each ticking itself off as it's done.
+ * Sheets (built-in or Google) and calls (built-in or Discord) are chosen and connected right here,
+ * so creating a workspace goes straight to the board. Then the first round (`onAddRound`). Shown
+ * until every step is done (and the board has no round).
+ */
+export function SetupChecklist({
+  workspaceSlug,
+  onAddRound,
+}: {
+  workspaceSlug: string;
+  onAddRound?: () => void;
+}) {
+  const workspace = useWorkspace();
+  const done = useSetupDone(workspaceSlug);
+  const {memberCount} = done;
   const [copied, markCopied] = useCopied();
 
   const steps = [
     {
-      done:
-        workspace.sheetsTool === "builtin" ||
-        (workspace.googleConnected && workspace.googleFolderId !== null),
+      done: done.sheets,
       title: "Choose puzzle sheets",
       status:
         workspace.sheetsTool === "builtin"
@@ -46,7 +65,7 @@ export function SetupChecklist({workspaceSlug}: {workspaceSlug: string}) {
       ),
     },
     {
-      done: workspace.voiceTool === "builtin" || workspace.discordGuildId !== null,
+      done: done.voice,
       title: "Choose voice calls",
       status:
         workspace.voiceTool === "builtin"
@@ -61,7 +80,7 @@ export function SetupChecklist({workspaceSlug}: {workspaceSlug: string}) {
       ),
     },
     {
-      done: memberCount > 1,
+      done: done.team,
       title: "Invite your team",
       status:
         memberCount > 1
@@ -93,7 +112,7 @@ export function SetupChecklist({workspaceSlug}: {workspaceSlug: string}) {
       ),
     },
     {
-      done: workspace.huntStartsAt !== null,
+      done: done.time,
       title: "Set the hunt's start time",
       status: workspace.huntStartsAt
         ? new Date(workspace.huntStartsAt).toLocaleString(undefined, {
@@ -160,6 +179,16 @@ export function SetupChecklist({workspaceSlug}: {workspaceSlug: string}) {
           </li>
         ))}
       </ol>
+      {onAddRound && (
+        // The last step: the hunt's first round (setup can wait if the hunt has started).
+        <div className="border-separator flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          <span className="text-muted text-sm">Add a round when the hunt unlocks one.</span>
+          <Button data-tour="add-first-round" onPress={onAddRound}>
+            <PlusIcon />
+            Add a round
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
