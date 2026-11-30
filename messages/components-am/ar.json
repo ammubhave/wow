@@ -462,5 +462,7 @@
   "ca_language_title": "اللغة",
   "ca_language_description": "لغة WOW على هذا الجهاز.",
   "ca_language_label": "اللغة",
-  "ca_language_automatic": "لغة المتصفح ({language})"
+  "ca_language_automatic": "لغة المتصفح ({language})",
+  "ca_link_hunt_website": "موقع المسابقة",
+  "ca_status_clear_keep": "كما هو (حتى {time})"
 }

@@ -53,8 +53,18 @@ export function huntDetails(listing: Listing) {
   };
 }
 
+/**
+ * The name the hunt's link is kept under. It identifies that link (settings edits it), so it stays
+ * in English; `linkLabel` shows it in the reader's language.
+ */
+export const HUNT_WEBSITE_LINK_NAME = "Hunt website";
+
 /** A hunt's link, as a workspace link (shown in the workspace's header). */
-export const huntWebsiteLink = (url: string) => ({name: "Hunt website", url});
+export const huntWebsiteLink = (url: string) => ({name: HUNT_WEBSITE_LINK_NAME, url});
+
+/** A workspace link's name as shown: the built-in hunt link's translated, others as typed. */
+export const linkLabel = (name: string) =>
+  name === HUNT_WEBSITE_LINK_NAME ? m.ca_link_hunt_website() : name;
 
 /**
  * Ongoing and upcoming puzzle hunts (from the hunt calendars), as suggestions for an event name,

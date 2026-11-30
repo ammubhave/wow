@@ -6,9 +6,9 @@ import {z} from "zod";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import {m as msg} from "@/paraglide/messages";
 import {authMiddleware} from "@/server/auth";
 import {type HonoEnv} from "@/server/context";
+import {closeRemoved, openSockets} from "@/server/do/sockets";
 import {MENTION_PATTERN, plainMentions} from "@/server/notifications";
 import {deletePuzzleFiles, puzzleFilesPrefix} from "@/server/puzzle-files";
 import {isReadOnlyRequest} from "@/server/workspace-access";
@@ -303,7 +303,7 @@ export class ChatRoom extends DurableObject<Env> {
         name: attachment.name,
       };
       // Everyone else (not the typist's own tabs).
-      for (const other of this.ctx.getWebSockets()) {
+      for (const other of openSockets(this.ctx)) {
         if (getAttachment(other).userId !== attachment.userId) send(other, typing);
       }
       return;
@@ -410,7 +410,7 @@ export class ChatRoom extends DurableObject<Env> {
     // "@here" in a puzzle's chat: everyone with this puzzle's chat open now (once, not again when
     // the message is edited).
     if (sender.puzzleId && mentionsHere(text) && !mentionsHere(previousText)) {
-      for (const ws of this.ctx.getWebSockets()) {
+      for (const ws of openSockets(this.ctx)) {
         const userId = getAttachment(ws)?.userId;
         if (userId && !named.includes(userId)) named.push(userId);
       }
@@ -436,16 +436,19 @@ export class ChatRoom extends DurableObject<Env> {
         toUserIds,
         from: {id: sender.userId, name: sender.name},
         puzzleId: puzzle ? sender.puzzleId : null,
-        puzzleName: puzzle?.name ?? msg.core_server_team_chat(),
+        puzzleName: puzzle?.name ?? null,
         text: plainMentions(text).slice(0, 280),
       }
     );
   }
 
   broadcast(data: ChatRoomReceivedMessage) {
-    this.ctx.getWebSockets().forEach(ws => {
-      send(ws, data);
-    });
+    for (const ws of openSockets(this.ctx)) send(ws, data);
+  }
+
+  /** Cuts off someone no longer in the workspace (see disconnectFromWorkspace). */
+  async disconnectUser(userId: string) {
+    closeRemoved(openSockets(this.ctx).filter(ws => getAttachment(ws).userId === userId));
   }
 
   /**

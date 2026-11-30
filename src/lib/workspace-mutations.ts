@@ -26,7 +26,7 @@ import {
 import {toast} from "sonner";
 import {v7 as uuid7} from "uuid";
 
-import {isWithin, placeAmong} from "@/lib/board-order";
+import {feedersUnder, isWithin, placeAmong} from "@/lib/board-order";
 import {client as rpcClient, orpc} from "@/lib/orpc";
 import {applyTagChanges} from "@/lib/tag-changes";
 import {socketStates} from "@/lib/workspace-socket";
@@ -138,13 +138,41 @@ const mapPuzzles = (wire: Wire, fn: (puzzle: WirePuzzle) => WirePuzzle): Wire =>
 export const findPuzzle = (wire: Wire, id: string) =>
   wire.rounds.flatMap(round => round.puzzles).find(puzzle => puzzle.id === id);
 
+/**
+ * `wire` with these puzzles in their new versions: in place if they stay in their round, else
+ * at the end of their new round. Unchanged when they already are (the recipe must be idempotent).
+ */
+function replacePuzzles(wire: Wire, changed: ReadonlyMap<string, WirePuzzle>): Wire {
+  if (changed.size === 0) return wire;
+  return mapRounds(wire, round => {
+    const kept = round.puzzles.flatMap(p => {
+      const next = changed.get(p.id);
+      if (!next) return [p];
+      return next.roundId === round.id ? [next] : [];
+    });
+    const arriving = [...changed.values()].filter(
+      p => p.roundId === round.id && !round.puzzles.some(q => q.id === p.id)
+    );
+    return {...round, puzzles: [...kept, ...arriving]};
+  });
+}
+
+/** Like the server: a meta's feeders (and theirs) go with it to round `roundId`. */
+function feedersMovedTo(wire: Wire, metaId: string, roundId: string) {
+  const all = wire.rounds.flatMap(round => round.puzzles);
+  const ids = new Set(feedersUnder(all, metaId));
+  return all
+    .filter(p => ids.has(p.id) && p.roundId !== roundId)
+    .map(p => [p.id, {...p, roundId}] as const);
+}
+
 /** Only the keys the caller actually set (`undefined` means "leave unchanged"). */
 function defined<T extends object>(value: T) {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- fromEntries loses the key types; only entries of `value` are kept.
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
-function updatePuzzle(wire: Wire, input: RouterInputs["puzzles"]["update"]): Wire {
+export function updatePuzzle(wire: Wire, input: RouterInputs["puzzles"]["update"]): Wire {
   const {workspaceSlug: _, id, parentPuzzleId, answer, comment, ...fields} = input;
   const patch: Partial<WirePuzzle> = defined({
     ...fields,
@@ -171,16 +199,14 @@ function updatePuzzle(wire: Wire, input: RouterInputs["puzzles"]["update"]): Wir
     wire = mapPuzzles(wire, p => (p.parentPuzzleId === id ? {...p, parentPuzzleId: null} : p));
   }
   const updated = {...puzzle, ...patch, roundId: roundId ?? puzzle.roundId};
-  if (updated.roundId === puzzle.roundId) {
-    return mapPuzzles(wire, p => (p.id === id ? updated : p));
-  }
-  return mapRounds(wire, round => {
-    if (round.id === puzzle.roundId) {
-      return {...round, puzzles: round.puzzles.filter(p => p.id !== id)};
-    }
-    if (round.id === updated.roundId) return {...round, puzzles: [...round.puzzles, updated]};
-    return round;
-  });
+  return replacePuzzles(
+    wire,
+    new Map([
+      [id, updated],
+      // Not when it stops being a meta: it let go of them above, and they stay put.
+      ...(fields.isMetaPuzzle === false ? [] : feedersMovedTo(wire, id, updated.roundId)),
+    ])
+  );
 }
 
 function setContributor(wire: Wire, input: RouterInputs["puzzles"]["setContributor"]): Wire {
@@ -293,7 +319,7 @@ function assignUnassignedPuzzles(
 }
 
 /** Mirrors `puzzles.move` on the server (same checks, same positions from board-order.ts). */
-function movePuzzle(wire: Wire, input: RouterInputs["puzzles"]["move"]): Wire {
+export function movePuzzle(wire: Wire, input: RouterInputs["puzzles"]["move"]): Wire {
   const all = wire.rounds.flatMap(round => round.puzzles);
   const byId = new Map(all.map(p => [p.id, p]));
   const puzzle = byId.get(input.id);
@@ -324,19 +350,15 @@ function movePuzzle(wire: Wire, input: RouterInputs["puzzles"]["move"]): Wire {
     parentPuzzleId,
     position: positions.get(puzzle.id) ?? null,
   };
-  const withPosition = (p: WirePuzzle): WirePuzzle => {
-    if (p.id === puzzle.id) return moved;
-    const position = positions.get(p.id);
-    return position === undefined || position === p.position ? p : {...p, position};
-  };
-  return mapRounds(wire, round => {
-    // Stays in its round: changed in place (so the recipe is a no-op once the server agrees).
-    if (round.id === puzzle.roundId && round.id === roundId) {
-      return {...round, puzzles: round.puzzles.map(withPosition)};
+  const changed = new Map<string, WirePuzzle>([[puzzle.id, moved]]);
+  for (const [id, position] of positions) {
+    const sibling = byId.get(id);
+    if (id !== puzzle.id && sibling && sibling.position !== position) {
+      changed.set(id, {...sibling, position});
     }
-    const puzzles = round.puzzles.filter(p => p.id !== puzzle.id).map(withPosition);
-    return {...round, puzzles: round.id === roundId ? [...puzzles, moved] : puzzles};
-  });
+  }
+  for (const [id, feeder] of feedersMovedTo(wire, puzzle.id, roundId)) changed.set(id, feeder);
+  return replacePuzzles(wire, changed);
 }
 
 function moveRound(wire: Wire, input: RouterInputs["rounds"]["move"]): Wire {

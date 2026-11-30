@@ -427,5 +427,7 @@
   "ca_language_title": "语言",
   "ca_language_description": "此设备上 WOW 的显示语言。",
   "ca_language_label": "语言",
-  "ca_language_automatic": "浏览器语言（{language}）"
+  "ca_language_automatic": "浏览器语言（{language}）",
+  "ca_link_hunt_website": "解谜活动网站",
+  "ca_status_clear_keep": "保持不变（至 {time}）"
 }

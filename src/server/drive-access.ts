@@ -3,9 +3,9 @@ import {and, eq, inArray, ne, sql} from "drizzle-orm";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import {m} from "@/paraglide/messages";
+import {type DriveShareReason, driveShareReasonText} from "@/lib/drive-share-reason";
 import {getWorkspaceRoom} from "@/server/do/workspace";
-import {driveDisconnectedDetail, shareDriveFolder, unshareDriveFolder} from "@/server/drive-share";
+import {shareDriveFolder, unshareDriveFolder} from "@/server/drive-share";
 import {GoogleService} from "@/server/router/services/google";
 
 /**
@@ -27,7 +27,7 @@ export type DriveAccessParams = {
 };
 
 type Access = "share" | "unshare";
-type Outcome = {ok: true} | {ok: false; detail: string; blockingFileId?: string};
+type Outcome = {ok: true} | {ok: false; reason: DriveShareReason; blockingFileId?: string};
 
 /** Membership can change while a run is under way; past this many passes, the next run settles it. */
 const MAX_PASSES = 3;
@@ -56,7 +56,7 @@ export class DriveAccessWorkflow extends WorkflowEntrypoint<Env, DriveAccessPara
       } catch (error) {
         // Google kept failing through every retry.
         const reason = error instanceof Error ? error.message : String(error);
-        outcome = {ok: false, detail: m.core_server_drive_kept_failing({reason})};
+        outcome = {ok: false, reason: {code: "keptFailing", reason}};
       }
       last = {access, folderId, outcome};
       // oxlint-disable-next-line no-await-in-loop -- as above.
@@ -105,8 +105,10 @@ async function applyAccess(
   email: string,
   access: Access
 ): Promise<Outcome> {
-  const token = await new GoogleService().getAccessToken(workspaceId).catch(() => null);
-  if (!token) return {ok: false, detail: driveDisconnectedDetail()};
+  // Throws (and the step retries) when Google can't refresh the token just now; null only when
+  // Drive really is disconnected.
+  const token = await new GoogleService().getAccessToken(workspaceId);
+  if (!token) return {ok: false, reason: {code: "disconnected"}};
   const room = getWorkspaceRoom(workspaceId);
   const current = email.toLowerCase();
   if (access === "share") {
@@ -157,10 +159,17 @@ function failure(
     {ok: false}
   >
 ): Outcome {
-  if (result.retryable) throw new Error(result.detail);
+  if (result.retryable) {
+    // Google's own words, for "kept failing" if every retry fails.
+    throw new Error(
+      result.reason.code === "refused"
+        ? `${result.reason.status}: ${result.reason.message}`
+        : result.detail
+    );
+  }
   return {
     ok: false,
-    detail: result.detail,
+    reason: result.reason,
     ...("blockingFileId" in result && result.blockingFileId
       ? {blockingFileId: result.blockingFileId}
       : {}),
@@ -188,7 +197,9 @@ async function tellOwners(
       toUserIds: owners.map(owner => owner.id),
       member: {id: userId, name, email},
       folderId,
-      detail: outcome.detail,
+      // Kept in words too, for apps open from before reasons were stored.
+      detail: driveShareReasonText(outcome.reason),
+      reason: outcome.reason,
       ...(outcome.blockingFileId ? {blockingFileId: outcome.blockingFileId} : {}),
     }
   );

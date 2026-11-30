@@ -17,6 +17,7 @@ import {GuessQueueButton} from "@/components/guess-queue";
 import {IconTooltip, NativeTooltip} from "@/components/icon-button";
 import {NotificationBell} from "@/features/notifications/notifications";
 import {LobbyButton} from "@/features/voice/voice-ui";
+import {linkLabel} from "@/hooks/use-hunt-suggestions";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {m} from "@/paraglide/messages";
 import {Route} from "@/routes/_workspace/$workspaceSlug";
@@ -200,7 +201,7 @@ export function WorkspaceHeader() {
               className="text-foreground wow-external-nudge hidden min-w-0 md:flex">
               {/* Long or many links give way (truncate) before the clock and buttons do. */}
               <Navbar.Label className="max-w-32 truncate">
-                <bdi>{link.name}</bdi>
+                <bdi>{linkLabel(link.name)}</bdi>
               </Navbar.Label>
               <ExternalLinkIcon data-slot="icon" />
             </Navbar.Item>
@@ -232,7 +233,7 @@ export function WorkspaceHeader() {
         ))}
         {workspace.links.map(link => (
           <Navbar.MenuItem key={`${link.name}\n${link.url}`} href={link.url} target="_blank">
-            {link.name}
+            {linkLabel(link.name)}
             <ExternalLinkIcon className="size-4" />
           </Navbar.MenuItem>
         ))}

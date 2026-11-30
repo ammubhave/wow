@@ -1,5 +1,7 @@
 import {z} from "zod";
 
+import type {DriveShareReason} from "@/lib/drive-share-reason";
+
 /**
  * Workspace notifications: what the bell lists, and what pops up as a toast or desktop notification.
  * Kept (the most recent ones) by the workspace's NotificationRoom, which also pushes them live.
@@ -28,9 +30,13 @@ export type MentionNotification = NotificationBase & {
   /** Who was mentioned (the bell shows a mention only to them). */
   toUserIds: string[];
   from: {id: string; name: string};
-  /** Where: a puzzle's chat, or null for the team chat (then `puzzleName` is "Team chat"). */
+  /** Where: a puzzle's chat, or null for the team chat. */
   puzzleId: string | null;
-  puzzleName: string;
+  /**
+   * The puzzle's name; null for the team chat, which is named in the reader's language (older
+   * ones say "Team chat", in the server's).
+   */
+  puzzleName: string | null;
   /** The message, as plain text (mentions as "@Name"). */
   text: string;
 };
@@ -88,8 +94,10 @@ export type DriveShareFailedNotification = NotificationBase & {
   toUserIds: string[];
   member: {id: string; name: string; email: string};
   folderId: string;
-  /** Why, in plain words. */
+  /** Why, in plain words, in the server's language (all older notifications have is this). */
   detail: string;
+  /** Why, as a code: shown in the reader's language when there. */
+  reason?: DriveShareReason;
   /** The file (added outside WOW) that stops the folder being shared, when Google names it. */
   blockingFileId?: string;
 };

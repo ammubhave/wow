@@ -13,6 +13,7 @@ import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {diffState, type Json, type Patch} from "@/lib/state-patch";
 import {parseTheme} from "@/lib/workspace-theme";
+import {closeRemoved, openSockets} from "@/server/do/sockets";
 import {
   type VoiceParticipant,
   type VoiceState,
@@ -366,7 +367,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
       // A patch only helps when it's smaller (a bulk change can touch nearly everything).
       if (patchMessage.length >= full.length) patchMessage = undefined;
     }
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of openSockets(this.ctx)) {
       if (this.#attachment(ws)?.patches) ws.send(patchMessage ?? full);
       else ws.send(message);
     }
@@ -413,7 +414,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
   /// Re-fetches the workspace data and re-broadcasts to all connected clients.
   /// Called by any procedure that modifies workspace data.
   async invalidate(workspaceId: string) {
-    if (this.ctx.getWebSockets().length === 0 && !this.#running) {
+    if (openSockets(this.ctx).length === 0 && !this.#running) {
       // Nobody to broadcast to: drop the cache instead of re-reading D1; the next connection
       // (`initialize`) reloads it.
       this.workspace = undefined;
@@ -475,7 +476,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
         speaking: update.speaking,
       };
       const payload = JSON.stringify(relay);
-      for (const socket of this.ctx.getWebSockets()) socket.send(payload);
+      for (const socket of openSockets(this.ctx)) socket.send(payload);
       return;
     }
     // Tracks can only be claimed from SFU sessions this person created (no posing as a teammate).
@@ -489,7 +490,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
     if (unmuting) {
       // You're unmuted in one place at a time: mute your other tabs and devices.
       const mute = JSON.stringify({type: "voiceMute"} satisfies VoiceMute);
-      for (const socket of this.ctx.getWebSockets()) {
+      for (const socket of openSockets(this.ctx)) {
         if (socket === ws) continue;
         const other = this.#attachment(socket);
         if (other?.user.id === attachment.user.id && other.voice && !other.voice.muted) {
@@ -511,6 +512,17 @@ export class WorkspaceRoom extends DurableObject<Env> {
 
   webSocketError(ws: WebSocket) {
     this.#leftCall(ws);
+  }
+
+  /// Cuts off someone no longer in the workspace (see disconnectFromWorkspace): no more board
+  /// updates (which include the join password), and out of any call, so they can't pull its
+  /// tracks either (see canPullVoiceTracks).
+  async disconnectUser(userId: string) {
+    const theirs = openSockets(this.ctx).filter(ws => this.#attachment(ws)?.user.id === userId);
+    if (theirs.length === 0) return;
+    const inCall = theirs.some(ws => this.#attachment(ws)?.voice);
+    closeRemoved(theirs);
+    if (inCall) this.#broadcastVoice();
   }
 
   /// A closed socket's person drops out of their call (if they were in one).
@@ -631,7 +643,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
   async canPullVoiceTracks(userId: string, tracks: {sessionId: string; trackName: string}[]) {
     const myRooms = new Set<string>();
     const trackRooms = new Map<string, string>();
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of openSockets(this.ctx)) {
       const attachment = this.#attachment(ws);
       const voice = attachment?.voice;
       if (!attachment || !voice?.room) continue;
@@ -656,7 +668,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
   /// Everyone in a call, grouped by room. `closing` is a socket that's going away.
   #voiceState(closing?: WebSocket): VoiceState {
     const rooms: Record<string, VoiceParticipant[]> = {};
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of openSockets(this.ctx)) {
       if (ws === closing) continue;
       const attachment = this.#attachment(ws);
       if (!attachment?.voice) continue;
@@ -698,7 +710,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
     const state = this.#voiceState(closing);
     this.#recordVoiceUsage(roomCounts(state));
     const message = JSON.stringify(state);
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of openSockets(this.ctx)) {
       if (ws !== closing) ws.send(message);
     }
   }

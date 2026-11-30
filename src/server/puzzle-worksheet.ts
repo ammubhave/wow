@@ -6,7 +6,7 @@ import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {m} from "@/paraglide/messages";
 import {invalidateWorkspace} from "@/server/do/workspace";
-import {driveDisconnectedDetail} from "@/server/drive-share";
+import {driveDisconnectedDetail, isRetryableGoogleError} from "@/server/drive-share";
 import {GoogleService} from "@/server/router/services/google";
 
 /**
@@ -71,7 +71,8 @@ async function makeFile(puzzleId: string): Promise<Made> {
   // The team switched to built-in sheets, or Drive isn't set up or connected any more: the puzzle
   // uses the built-in sheet, as one made then would.
   if (puzzle.sheetsTool !== "google" || !puzzle.folderId) return {skip: true};
-  const token = await new GoogleService().getAccessToken(puzzle.workspaceId).catch(() => null);
+  // Throws (so the step retries) when Google can't refresh the token just now.
+  const token = await new GoogleService().getAccessToken(puzzle.workspaceId);
   if (!token) return {skip: true};
   const headers = {Authorization: `Bearer ${token}`, "Content-Type": "application/json"};
   // Its name ends in "[<puzzle id>]", which no other puzzle's file has.
@@ -118,19 +119,27 @@ async function check(
   if (response.ok) return undefined;
   const text = await response.text();
   let message = text.slice(0, 200);
+  let reason = "";
   try {
-    message = googleErrorSchema.parse(JSON.parse(text)).error.message;
+    const {error} = googleErrorSchema.parse(JSON.parse(text));
+    message = error.message;
+    reason = error.errors?.[0]?.reason ?? "";
   } catch {
     // Not Google's usual error body: the start of the text will do.
   }
   // Google no longer accepts WOW's sign-in: retrying won't help until an owner reconnects Drive.
   if (response.status === 401) return driveDisconnectedDetail();
   const detail = describe({status: response.status, message});
-  if (response.status === 429 || response.status >= 500) throw new Error(detail);
+  if (isRetryableGoogleError(response.status, reason)) throw new Error(detail);
   return detail;
 }
 
-const googleErrorSchema = z.object({error: z.object({message: z.string()})});
+const googleErrorSchema = z.object({
+  error: z.object({
+    message: z.string(),
+    errors: z.array(z.object({reason: z.string().optional()})).optional(),
+  }),
+});
 
 /** Records the outcome on the puzzle, and the room tells everyone. */
 async function save(puzzleId: string, made: Made) {
@@ -175,10 +184,15 @@ async function save(puzzleId: string, made: Made) {
     const token =
       deleted && (await new GoogleService().getAccessToken(deleted.workspaceId).catch(() => null));
     if (token) {
-      await fetch(`https://www.googleapis.com/drive/v3/files/${made.fileId}`, {
-        method: "DELETE",
-        headers: {Authorization: `Bearer ${token}`},
-      });
+      // To the bin, not deleted for good, as cleanup does.
+      await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(made.fileId)}?supportsAllDrives=true`,
+        {
+          method: "PATCH",
+          headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
+          body: JSON.stringify({trashed: true}),
+        }
+      );
     }
   }
 }

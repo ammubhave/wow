@@ -20,7 +20,7 @@ import {
   TrashIcon,
   SirenIcon,
 } from "lucide-react";
-import {type ReactNode, useState} from "react";
+import {type ReactNode, useEffect, useRef, useState} from "react";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 
@@ -52,8 +52,13 @@ import {
   getPuzzleStatusOptions,
   StatusDot,
 } from "@/lib/puzzleStatuses";
+import {applyTagEdit} from "@/lib/tag-changes";
 import {workspaceMutations} from "@/lib/workspace-mutations";
 import {m} from "@/paraglide/messages";
+import type {RouterInputs} from "@/server/router";
+
+/** Sets a field's value without counting as an edit (no listeners, no touched/dirty state). */
+const QUIETLY = {dontRunListeners: true, dontUpdateMeta: true, dontValidate: true} as const;
 
 /**
  * A puzzle's details beside its sheet: answer, status, importance, tags, who helped, guesses, notes,
@@ -104,9 +109,12 @@ export function PuzzleInfoPanel({
   // Archived: the fields show the puzzle as it was left, and can't be changed.
   const isReadOnly = useIsReadOnly();
   const puzzleUpdateMutation = useMutation(workspaceMutations.puzzles.update());
-  // Each field commits as soon as it's edited. In between, the form is reset (untouched) so it
-  // keeps following `puzzle` — this change's overlay, then the server and other solvers' edits —
-  // and only a field that is actually being typed into holds on to its own value.
+  const update = (fields: Omit<RouterInputs["puzzles"]["update"], "workspaceSlug" | "id">) =>
+    puzzleUpdateMutation.mutate({workspaceSlug, id: puzzle.id, ...fields});
+  // Each field commits as soon as it's edited, and sends only its own change: sending them all
+  // would put back whatever a teammate changed in the others meanwhile. Otherwise the fields follow
+  // `puzzle` (this change's overlay, then the server and other solvers' edits, see the effect
+  // below); only the answer, while it's being typed into, holds on to its own value.
   // The answer you last saved here, so it doesn't decrypt back at you; a teammate's does.
   const [committedAnswer, setCommittedAnswer] = useState<string | null>(null);
   // When you last saved an answer here: the field glows green with a check (saved-flash.tsx).
@@ -120,19 +128,28 @@ export function PuzzleInfoPanel({
       importance: puzzle.importance,
       tags: puzzle.tags,
     },
-    onSubmit: ({value}) => {
-      setCommittedAnswer(value.answer.toUpperCase());
-      puzzleUpdateMutation.mutate({
-        workspaceSlug,
-        id: puzzle.id,
-        answer: value.answer,
-        status: value.status || null,
-        importance: value.importance,
-        tags: value.tags,
-      });
-      form.reset(value);
-    },
   });
+  // The answer when its field was focused, while it is (null otherwise): typing holds it there.
+  const answerAtFocus = useRef<string | null>(null);
+  // The tags the picker shows, to tell which tag a change added or removed.
+  const tagsShown = useRef(puzzle.tags);
+  // Once a field has been edited the form stops taking new `defaultValues`, so keep each field in
+  // step with the puzzle by hand.
+  useEffect(() => {
+    const answer = puzzle.answer ?? "";
+    if (answerAtFocus.current === null && form.getFieldValue("answer") !== answer) {
+      form.setFieldValue("answer", answer, QUIETLY);
+    }
+    const status = puzzle.status ?? "";
+    if (form.getFieldValue("status") !== status) form.setFieldValue("status", status, QUIETLY);
+    if (form.getFieldValue("importance") !== puzzle.importance) {
+      form.setFieldValue("importance", puzzle.importance, QUIETLY);
+    }
+    if (form.getFieldValue("tags").join("\n") !== puzzle.tags.join("\n")) {
+      form.setFieldValue("tags", puzzle.tags, QUIETLY);
+    }
+    tagsShown.current = puzzle.tags;
+  }, [form, puzzle.answer, puzzle.status, puzzle.importance, puzzle.tags]);
 
   const [isEditPuzzleDialogOpen, setIsEditPuzzleDialogOpen] = useState(false);
   const [isDeletePuzzleDialogOpen, setIsDeletePuzzleDialogOpen] = useState(false);
@@ -284,28 +301,22 @@ export function PuzzleInfoPanel({
             <form.AppField
               name="answer"
               listeners={{
-                onBlur: async ({fieldApi}) => {
-                  // onBlur is called whenever focus is lost. Only actually submit the form if the
-                  // field value changed. (A missing answer is shown as "", so compare against
-                  // that: otherwise tabbing through an empty answer marks the puzzle solved.)
-                  if (fieldApi.state.value === (puzzle.answer ?? "")) {
-                    // Blurring marks the field touched; untouch it so it follows `puzzle` again.
-                    form.reset();
+                onBlur: ({fieldApi}) => {
+                  const atFocus = answerAtFocus.current;
+                  answerAtFocus.current = null;
+                  const answer = fieldApi.state.value;
+                  // onBlur is called whenever focus is lost. Only save if the answer was changed.
+                  // (A missing answer is shown as "", so compare against that: otherwise tabbing
+                  // through an empty answer marks the puzzle solved.)
+                  if (answer === atFocus || answer === (puzzle.answer ?? "")) {
+                    // Show the current answer: a teammate may have changed it meanwhile.
+                    form.setFieldValue("answer", puzzle.answer ?? "", QUIETLY);
                     return;
                   }
-                  if (form.state.isValid) {
-                    const currentStatus = form.getFieldValue("status");
-                    setAnswerSavedAt(Date.now());
-                    if (
-                      fieldApi.state.value !== "" &&
-                      currentStatus !== "solved" &&
-                      currentStatus !== "backsolved"
-                    ) {
-                      form.setFieldValue("status", "solved");
-                    }
-
-                    await form.handleSubmit();
-                  }
+                  setCommittedAnswer(answer.toUpperCase());
+                  setAnswerSavedAt(Date.now());
+                  // One request: the answer, and "Solved" with it unless already solved.
+                  update({answer, ...solvedByAnswer(answer, puzzle)});
                 },
               }}
               children={field => (
@@ -317,6 +328,9 @@ export function PuzzleInfoPanel({
                       readOnly={isReadOnly || decryptingAnswer !== null}
                       {...(decryptingAnswer !== null && {value: decryptingAnswer})}
                       className="font-mono whitespace-pre uppercase placeholder:font-sans placeholder:normal-case"
+                      onFocus={() => {
+                        answerAtFocus.current = field.state.value;
+                      }}
                       onKeyDown={e => {
                         if (e.key === "Enter") e.currentTarget.blur();
                       }}
@@ -333,11 +347,7 @@ export function PuzzleInfoPanel({
             listeners={{
               // The answer stays whatever the status (as on the board): moving a puzzle back to,
               // say, Extraction shouldn't throw away an answer someone typed. Clear it by hand.
-              onChange: async () => {
-                if (form.state.isValid) {
-                  await form.handleSubmit();
-                }
-              },
+              onChange: ({value}) => update({status: value || null}),
             }}
             children={field => (
               <SolveSpark
@@ -375,13 +385,7 @@ export function PuzzleInfoPanel({
           <span className="text-muted text-xs">{m.cn_info_importance()}</span>
           <form.AppField
             name="importance"
-            listeners={{
-              onChange: async () => {
-                if (form.state.isValid) {
-                  await form.handleSubmit();
-                }
-              },
-            }}
+            listeners={{onChange: ({value}) => update({importance: value})}}
             children={field => (
               <div className="min-w-0">
                 <field.SelectField
@@ -431,10 +435,14 @@ export function PuzzleInfoPanel({
             <form.AppField
               name="tags"
               listeners={{
-                onChange: async () => {
-                  if (form.state.isValid) {
-                    await form.handleSubmit();
+                onChange: ({value: next}) => {
+                  // Just this add or remove, applied to the puzzle's latest tags.
+                  const tags = applyTagEdit(puzzle.tags, tagsShown.current, next);
+                  tagsShown.current = tags;
+                  if (tags.join("\n") !== next.join("\n")) {
+                    form.setFieldValue("tags", tags, QUIETLY);
                   }
+                  update({tags});
                 },
               }}
               children={field => (

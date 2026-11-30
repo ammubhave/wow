@@ -43,3 +43,14 @@ export function tagChangesFrom(
   }
   return changes;
 }
+
+/**
+ * A puzzle's tags after an edit in a tag picker that went from `before` to `after`, applied to its
+ * `latest` tags: only the tags this edit added or removed change, so a tag a teammate added or
+ * removed since the picker opened isn't undone.
+ */
+export function applyTagEdit(latest: string[], before: string[], after: string[]): string[] {
+  const removed = new Set(before.filter(tag => !after.includes(tag)));
+  const added = after.filter(tag => !before.includes(tag) && !latest.includes(tag));
+  return [...latest.filter(tag => !removed.has(tag)), ...added];
+}

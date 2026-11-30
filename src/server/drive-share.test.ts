@@ -68,5 +68,34 @@ describe("shareDriveFolder", () => {
     mockFetch(googleError(500, "Backend Error"));
     const result = await shareDriveFolder("token", "folder", "a@example.com");
     expect(!result.ok && result.detail).toBe("Google Drive refused (500): Backend Error");
+    expect(result).toMatchObject({
+      retryable: true,
+      reason: {code: "refused", status: 500, message: "Backend Error"},
+    });
+  });
+
+  it("retries Drive's rate limits, which can come as a 403", async () => {
+    for (const reason of [
+      "userRateLimitExceeded",
+      "rateLimitExceeded",
+      "sharingRateLimitExceeded",
+    ]) {
+      mockFetch(googleError(403, "Rate limit exceeded", reason));
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await shareDriveFolder("token", "folder", "a@example.com")).toMatchObject({
+        ok: false,
+        retryable: true,
+      });
+    }
+  });
+
+  it("doesn't retry other refusals", async () => {
+    mockFetch(
+      googleError(403, "The caller does not have permission", "insufficientFilePermissions")
+    );
+    expect(await shareDriveFolder("token", "folder", "a@example.com")).toMatchObject({
+      ok: false,
+      retryable: false,
+    });
   });
 });

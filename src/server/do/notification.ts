@@ -1,6 +1,7 @@
 import {DurableObject} from "cloudflare:workers";
 import {v7 as uuidv7} from "uuid";
 
+import {closeRemoved, openSockets} from "@/server/do/sockets";
 import {
   NOTIFICATION_PING,
   NOTIFICATION_PONG,
@@ -87,7 +88,7 @@ export class NotificationRoom extends DurableObject<Env> {
     const notification: WorkspaceNotification = {...data, id: uuidv7(), timestamp: Date.now()};
     this.save(notification);
     const payload = JSON.stringify(notification satisfies NotificationMessage);
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of openSockets(this.ctx)) {
       const attachment: SocketAttachment | null = ws.deserializeAttachment();
       if (attachment && isFor(notification, attachment.userId)) ws.send(payload);
     }
@@ -145,10 +146,20 @@ export class NotificationRoom extends DurableObject<Env> {
     this.saveReadState(attachment.userId, next);
     // Every one of this person's tabs and devices updates.
     const payload = JSON.stringify({type: "readState", ...next} satisfies NotificationMessage);
-    for (const socket of this.ctx.getWebSockets()) {
+    for (const socket of openSockets(this.ctx)) {
       const other: SocketAttachment | null = socket.deserializeAttachment();
       if (other?.userId === attachment.userId) socket.send(payload);
     }
+  }
+
+  /** Cuts off someone no longer in the workspace (see disconnectFromWorkspace). */
+  async disconnectUser(userId: string) {
+    closeRemoved(
+      openSockets(this.ctx).filter(ws => {
+        const attachment: SocketAttachment | null = ws.deserializeAttachment();
+        return attachment?.userId === userId;
+      })
+    );
   }
 
   /** What `userId` may see, newest first: the newest, or those older than `before`. */

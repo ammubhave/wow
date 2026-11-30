@@ -23,29 +23,6 @@ function tableTitle(table: ReferenceTable): string {
   return titles[table.id]?.() ?? table.title;
 }
 
-/** A column's header, by its name in the data (which is the fallback). */
-function columnLabel(column: string): string {
-  const labels: Record<string, () => string> = {
-    Letter: m.cn_reference_column_letter,
-    Number: m.cn_reference_column_number,
-    Binary: m.cn_reference_column_binary,
-    NATO: m.cn_reference_column_nato,
-    Morse: m.cn_reference_column_morse,
-    Braille: m.cn_reference_column_braille,
-    Semaphore: m.cn_reference_column_semaphore,
-    Phone: m.cn_reference_column_phone,
-    Digit: m.cn_reference_column_digit,
-    Symbol: m.cn_reference_column_symbol,
-    Name: m.cn_reference_column_name,
-    Code: m.cn_reference_column_code,
-    State: m.cn_reference_column_state,
-    Numeral: m.cn_reference_column_numeral,
-    Value: m.cn_reference_column_value,
-    Percent: m.cn_reference_column_percent,
-  };
-  return labels[column]?.() ?? column;
-}
-
 /** A letter's semaphore: the two arms as the reader sees them. */
 function SemaphoreFigure({letter}: {letter: string}) {
   const arms = SEMAPHORE[letter];
@@ -79,8 +56,9 @@ function SemaphoreFigure({letter}: {letter: string}) {
 
 function TablePanel({table}: {table: ReferenceTable}) {
   const [copied, markCopied] = useCopied();
-  const semaphoreColumn = table.columns.indexOf("Semaphore");
-  const brailleColumn = table.columns.indexOf("Braille");
+  // The columns come translated (as "Copy table" copies them), so find these by their names.
+  const semaphoreColumn = table.columns.indexOf(m.core_lib_ref_col_semaphore());
+  const brailleColumn = table.columns.indexOf(m.core_lib_ref_col_braille());
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex justify-end">
@@ -104,10 +82,10 @@ function TablePanel({table}: {table: ReferenceTable}) {
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full text-sm">
           <thead className="bg-surface sticky top-0">
-            <tr className="text-muted text-left text-xs">
+            <tr className="text-muted text-start text-xs">
               {table.columns.map(column => (
                 <th key={column} className="py-1.5 pe-3 font-medium whitespace-nowrap">
-                  {columnLabel(column)}
+                  {column}
                 </th>
               ))}
             </tr>

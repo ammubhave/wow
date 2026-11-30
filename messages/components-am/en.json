@@ -433,5 +433,7 @@
   "ca_language_title": "Language",
   "ca_language_description": "The language of WOW on this device.",
   "ca_language_label": "Language",
-  "ca_language_automatic": "Browser language ({language})"
+  "ca_language_automatic": "Browser language ({language})",
+  "ca_link_hunt_website": "Hunt website",
+  "ca_status_clear_keep": "As set (until {time})"
 }

@@ -92,6 +92,7 @@ import {
   StatusDot,
   statusDotColor,
 } from "@/lib/puzzleStatuses";
+import {applyTagEdit} from "@/lib/tag-changes";
 import {setFavoritesMutationOptions, workspaceMutations} from "@/lib/workspace-mutations";
 import {m} from "@/paraglide/messages";
 import {WorkspaceRoomState} from "@/server/do/workspace";
@@ -631,6 +632,8 @@ function TagsCell({
   const isReadOnly = useContext(ReadOnlyContext);
   const [isEditing, setIsEditing] = useState(false);
   const form = useAppForm({defaultValues: {tags: value}});
+  // What the editor showed before the latest change, to tell which tag that change added or removed.
+  const editorTags = useRef(value);
   if (isReadOnly) {
     return (
       <div className="flex h-full w-full items-center gap-1 overflow-hidden p-1">
@@ -655,6 +658,7 @@ function TagsCell({
         onClick={() => {
           // Start from the latest tags, which may have changed since the last edit.
           form.reset({tags: value});
+          editorTags.current = value;
           setIsEditing(true);
         }}
         className="hover:bg-accent-soft flex h-full w-full cursor-text items-center gap-1 overflow-hidden p-1">
@@ -669,7 +673,19 @@ function TagsCell({
   return (
     <form.AppField
       name="tags"
-      listeners={{onChange: ({value: next}) => onCommit(next), onBlur: () => setIsEditing(false)}}
+      listeners={{
+        onChange: ({value: next}) => {
+          // Apply just this add or remove to the latest tags (`value`), not the whole list the
+          // editor opened with: that would undo a teammate's tag change made meanwhile.
+          const tagsNow = applyTagEdit(value, editorTags.current, next);
+          editorTags.current = tagsNow;
+          if (tagsNow.join("\n") !== next.join("\n")) {
+            form.setFieldValue("tags", tagsNow, {dontRunListeners: true, dontUpdateMeta: true});
+          }
+          onCommit(tagsNow);
+        },
+        onBlur: () => setIsEditing(false),
+      }}
       children={field => (
         <field.ComboboxMultipleField
           defaultOpen
@@ -1079,7 +1095,9 @@ function getRowClassNamesForImportance(importance: string | null, status: string
     return "opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100";
   }
   if (importance === "important") {
-    return "font-medium [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-accent)]";
+    // Rows and cells are divs (role="row"/"gridcell"), not tr/td. The edge is on the start side,
+    // so it flips to the right in Arabic.
+    return "font-medium [&>:first-child]:shadow-[inset_2px_0_0_var(--color-accent)] rtl:[&>:first-child]:shadow-[inset_-2px_0_0_var(--color-accent)]";
   }
   return "";
 }
@@ -1495,7 +1513,9 @@ function BlackboardPage() {
   const nothingMatches =
     !isArranging &&
     workspace.rounds.some(r => r.puzzles.length > 0) &&
-    rounds.every(r => r.puzzles.length === 0);
+    // What the board shows, metas and unassigned puzzles: "Hide solved metas" drops a meta and its
+    // feeders there without taking them out of `puzzles`.
+    rounds.every(r => r.topLevelMetaPuzzles.length === 0 && r.unassignedPuzzles.length === 0);
 
   let filterCount = 0;
   if (tags.length > 0) filterCount += 1;

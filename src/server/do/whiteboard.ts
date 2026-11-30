@@ -6,6 +6,7 @@ import {z} from "zod";
 import {chunks} from "@/lib/chunks";
 import {authMiddleware} from "@/server/auth";
 import {type HonoEnv} from "@/server/context";
+import {closeRemoved, openSockets} from "@/server/do/sockets";
 import {deletePuzzleFiles, puzzleFilesPrefix} from "@/server/puzzle-files";
 import {isReadOnlyRequest} from "@/server/workspace-access";
 
@@ -51,8 +52,11 @@ export type WhiteboardReceivedMessage =
     }
   | {type: "leave"; id: string};
 
-/** `readOnly`: in an archived workspace, where the whiteboard can't change. */
-type Attachment = {id: string; name: string; readOnly?: boolean};
+/**
+ * `readOnly`: in an archived workspace, where the whiteboard can't change. `userId` is missing on
+ * sockets from before it was kept.
+ */
+type Attachment = {id: string; userId?: string; name: string; readOnly?: boolean};
 
 const ELEMENT_PREFIX = "el:";
 // Whiteboards are kept for good (for write-ups and old hunts), until their puzzle is deleted.
@@ -84,6 +88,7 @@ export class WhiteboardRoom extends DurableObject {
       this.ctx.acceptWebSocket(server);
       const attachment: Attachment = {
         id: uuidv7(),
+        userId: c.var.session?.user.id,
         name: c.var.session?.user.name || "User",
         readOnly: isReadOnlyRequest(c.req.raw),
       };
@@ -91,7 +96,7 @@ export class WhiteboardRoom extends DurableObject {
       const elements = [
         ...(await this.storage.list<StoredElement>({prefix: ELEMENT_PREFIX})).values(),
       ];
-      const peers = this.ctx.getWebSockets().length;
+      const peers = openSockets(this.ctx).length;
       this.send(server, {type: "snapshot", elements, you: attachment.id, peers});
       this.broadcast({type: "peers", peers}, server);
       return new Response(null, {status: 101, webSocket: client});
@@ -167,7 +172,7 @@ export class WhiteboardRoom extends DurableObject {
   /** Tells everyone else this person left: their cursor goes, and the peer count drops. */
   depart(ws: WebSocket) {
     this.broadcast({type: "leave", id: this.attachment(ws).id}, ws);
-    const peers = this.ctx.getWebSockets().filter(socket => socket !== ws).length;
+    const peers = openSockets(this.ctx).filter(socket => socket !== ws).length;
     this.broadcast({type: "peers", peers}, ws);
   }
 
@@ -183,9 +188,17 @@ export class WhiteboardRoom extends DurableObject {
   /** Sends to everyone except `except` (the sender, who already has the change). */
   broadcast(data: WhiteboardReceivedMessage, except?: WebSocket) {
     const payload = JSON.stringify(data);
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of openSockets(this.ctx)) {
       if (ws !== except) ws.send(payload);
     }
+  }
+
+  /** Cuts off someone no longer in the workspace (see disconnectFromWorkspace). */
+  async disconnectUser(userId: string) {
+    const theirs = openSockets(this.ctx).filter(ws => this.attachment(ws).userId === userId);
+    closeRemoved(theirs);
+    // Their cursor goes from everyone else's whiteboard now, not when (or if) their browser answers.
+    for (const ws of theirs) this.depart(ws);
   }
 
   /**

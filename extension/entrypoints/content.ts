@@ -1,8 +1,11 @@
+// oxlint-disable-next-line import/no-unassigned-import -- the extension's language, before any text.
+import "../lib/locale";
 import {findHuntSolve} from "@/lib/hunt-solve";
 import {m} from "@/paraglide/messages";
 
 import {
   ask,
+  errorResponse,
   type PageMessage,
   type PuzzleMatch,
   type SidebarMessage,
@@ -35,6 +38,8 @@ export default defineContentScript({
     /** What the page says it was solved as (undefined: not read yet). */
     let huntAnswer: string | null | undefined;
     let offering = false;
+    /** The sidebar takes messages only with this, which it's given in its URL (lib/messages.ts). */
+    const nonce = crypto.randomUUID();
 
     function render() {
       if (!host || !frame || !tab || !dot) return;
@@ -46,7 +51,10 @@ export default defineContentScript({
     }
 
     function tellSidebar(message: PageMessage) {
-      frame?.contentWindow?.postMessage(message, new URL(browser.runtime.getURL("/")).origin);
+      // Only to the extension's origin, so not to a page the hunt's site put in the frame. Not
+      // the origin of the frame's URL: that's the session's dynamic one (wxt.config.ts), while the
+      // page it loads has the extension's own.
+      frame?.contentWindow?.postMessage(message, `chrome-extension://${browser.runtime.id}`);
     }
 
     /** Reads the page again, and tells the sidebar if what it says changed (or `always`). */
@@ -55,7 +63,7 @@ export default defineContentScript({
       const answer = findHuntSolve(document.body?.innerText ?? "");
       if (!always && answer === huntAnswer) return;
       huntAnswer = answer;
-      tellSidebar({source: "wow-page", type: "huntSolve", answer});
+      tellSidebar({source: "wow-page", type: "huntSolve", nonce, answer});
     }
 
     // Hunt pages change as you guess: read again once they've settled for a moment.
@@ -138,7 +146,7 @@ export default defineContentScript({
         document.documentElement.appendChild(host);
       }
       if (shown?.puzzleId !== match.puzzleId || shown.workspaceSlug !== match.workspaceSlug) {
-        frame!.src = sidebarUrl(match);
+        frame!.src = sidebarUrl(match, nonce);
         offering = false;
       }
       if (!shown && document.body) {
@@ -185,13 +193,21 @@ export default defineContentScript({
       }
     });
 
-    browser.runtime.onMessage.addListener((message: TabMessage) => {
-      if (message.type === "pageInfo") {
-        return Promise.resolve({title: puzzleTitle(), url: location.href});
-      }
-      if (message.type === "sidebarShown") {
-        const open = !collapsed && document.visibilityState === "visible";
-        return Promise.resolve(shown && open ? {puzzleId: shown.puzzleId} : null);
+    // Answered with sendResponse (a failure as `{error}`): Chrome takes a returned promise as the
+    // answer only from 148.
+    browser.runtime.onMessage.addListener((message: TabMessage, _sender, sendResponse) => {
+      if (message.type === "pageInfo" || message.type === "sidebarShown") {
+        try {
+          if (message.type === "pageInfo") {
+            sendResponse({title: puzzleTitle(), url: location.href});
+          } else {
+            const open = !collapsed && document.visibilityState === "visible";
+            sendResponse(shown && open ? {puzzleId: shown.puzzleId} : null);
+          }
+        } catch (error) {
+          sendResponse(errorResponse(error));
+        }
+        return true;
       }
       if (message.type === "expand") setCollapsed(false);
       void check();
@@ -207,10 +223,12 @@ export default defineContentScript({
   },
 });
 
-function sidebarUrl(match: PuzzleMatch) {
+/** The sidebar's page, at the URL Chrome gives it this session (it changes; see wxt.config.ts). */
+function sidebarUrl(match: PuzzleMatch, nonce: string) {
   const url = new URL(browser.runtime.getURL("/sidebar.html"));
   url.searchParams.set("workspace", match.workspaceSlug);
   url.searchParams.set("puzzle", match.puzzleId);
+  url.searchParams.set("nonce", nonce);
   return url.toString();
 }
 

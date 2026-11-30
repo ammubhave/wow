@@ -14,6 +14,7 @@ import {EmojiPicker, type EmojiPickerListComponents} from "frimousse";
 import {useState} from "react";
 
 import {IconTooltip} from "@/components/icon-button";
+import {intlLocale} from "@/lib/direction";
 import {
   CLEAR_AFTER,
   type ClearAfter,
@@ -42,6 +43,19 @@ const PICKER_PARTS: Partial<EmojiPickerListComponents> = {
 };
 
 const DEFAULT_EMOJI = "💬";
+
+/** The "clear after" choice that keeps the status's current end time. */
+const KEEP = "keep";
+
+/** When a status ends: its time, with the day when that's not today. */
+function endTime(until: number) {
+  const sameDay = new Date(until).toDateString() === new Date().toDateString();
+  return new Intl.DateTimeFormat(intlLocale(), {
+    ...(sameDay ? {} : {weekday: "short"}),
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(until);
+}
 
 /**
  * Setting your status, like Slack: an emoji and a message (or a ready-made one), whether to show
@@ -94,7 +108,17 @@ function StatusForm({
   const [emoji, setEmoji] = useState(initial?.emoji ?? "");
   const [text, setText] = useState(initial?.text ?? "");
   const [away, setAway] = useState(initial?.away ?? false);
-  const [clearAfter, setClearAfter] = useState<ClearAfter>("never");
+  // A status that clears itself keeps its end time unless you pick another: re-saving it (say, to
+  // fix a typo) shouldn't make it last forever.
+  const [clearAfter, setClearAfter] = useState<ClearAfter | typeof KEEP>(
+    initial?.until ? KEEP : "never"
+  );
+  const clearOptions: {id: ClearAfter | typeof KEEP; label: string}[] = [
+    ...(initial?.until
+      ? [{id: KEEP, label: m.ca_status_clear_keep({time: endTime(initial.until)})} as const]
+      : []),
+    ...CLEAR_AFTER,
+  ];
   const [pickerOpen, setPickerOpen] = useState(false);
   const isEmpty = !emoji && !text.trim();
 
@@ -102,7 +126,12 @@ function StatusForm({
     onSave(
       isEmpty
         ? null
-        : {emoji: emoji || DEFAULT_EMOJI, text: text.trim(), away, until: clearTime(clearAfter)}
+        : {
+            emoji: emoji || DEFAULT_EMOJI,
+            text: text.trim(),
+            away,
+            until: clearAfter === KEEP ? (initial?.until ?? null) : clearTime(clearAfter),
+          }
     );
 
   return (
@@ -190,7 +219,7 @@ function StatusForm({
           variant="secondary"
           value={clearAfter}
           onChange={value => {
-            const option = CLEAR_AFTER.find(o => o.id === value);
+            const option = clearOptions.find(o => o.id === value);
             if (option) setClearAfter(option.id);
           }}>
           <Label>{m.cn_status_clear_after()}</Label>
@@ -200,7 +229,7 @@ function StatusForm({
           </Select.Trigger>
           <Select.Popover>
             <ListBox>
-              {CLEAR_AFTER.map(option => (
+              {clearOptions.map(option => (
                 <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
                   {option.label}
                   <ListBox.ItemIndicator />

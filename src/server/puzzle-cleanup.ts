@@ -4,6 +4,7 @@ import {and, eq, isNull, lt, sql} from "drizzle-orm";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {isRetryableGoogleError, readError} from "@/server/drive-share";
 import {GoogleService} from "@/server/router/services/google";
 
 /**
@@ -55,9 +56,9 @@ export class PuzzleCleanupWorkflow extends WorkflowEntrypoint<Env, PuzzleCleanup
     const {googleFileId} = record;
     if (googleFileId) {
       await step.do(
-        "delete the Google file",
+        "bin the Google file",
         {retries: {limit: 5, delay: "1 minute", backoff: "exponential"}, timeout: "1 minute"},
-        () => deleteGoogleFile(record.workspaceId, googleFileId)
+        () => trashGoogleFile(record.workspaceId, googleFileId)
       );
     }
     await step.do("mark it cleaned up", async () => {
@@ -70,25 +71,34 @@ export class PuzzleCleanupWorkflow extends WorkflowEntrypoint<Env, PuzzleCleanup
 }
 
 /**
- * Moves the puzzle's Google file to the bin. Throws (so the step retries) only when Google might
- * succeed later; a file that's gone, or a Drive that's disconnected or no longer allows it, is
- * left as it is.
+ * Moves the puzzle's Google file to the bin (not deleted for good: the team can still get it back
+ * from Drive for a while). Throws (so the step retries, and past its retries the hourly cron starts
+ * the cleanup again) only when Google might succeed later; a file that's gone, or a Drive that's
+ * disconnected or no longer allows it, is left as it is.
  */
-async function deleteGoogleFile(workspaceId: string, fileId: string) {
-  const token = await new GoogleService().getAccessToken(workspaceId).catch((error: unknown) => {
-    console.error(`Puzzle cleanup: no Google token for ${workspaceId}`, error);
-    return null;
-  });
-  if (!token) return;
-  const response = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
-    method: "DELETE",
-    headers: {Authorization: `Bearer ${token}`},
-  });
-  if (response.ok || response.status === 404) return;
-  if (response.status === 429 || response.status >= 500) {
-    throw new Error(`Google Drive answered ${response.status} deleting ${fileId}`);
+export async function trashGoogleFile(workspaceId: string, fileId: string) {
+  // Throws when Google can't refresh the token just now; null when Drive is disconnected.
+  const token = await new GoogleService().getAccessToken(workspaceId);
+  if (!token) {
+    console.error(`Puzzle cleanup: Drive is disconnected for ${workspaceId}`);
+    return;
   }
-  console.error(`Puzzle cleanup: couldn't delete Google file ${fileId}: ${response.status}`);
+  const response = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`,
+    {
+      method: "PATCH",
+      headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
+      body: JSON.stringify({trashed: true}),
+    }
+  );
+  if (response.ok || response.status === 404) return;
+  const error = await readError(response);
+  if (isRetryableGoogleError(response.status, error.reason)) {
+    throw new Error(`Google Drive answered ${response.status} binning ${fileId}: ${error.message}`);
+  }
+  console.error(
+    `Puzzle cleanup: couldn't bin Google file ${fileId}: ${response.status}: ${error.message}`
+  );
 }
 
 /** The puzzle's Google Sheet (an empty id counts as none). */

@@ -1,6 +1,6 @@
 import {z} from "zod";
 
-import {m} from "@/paraglide/messages";
+import {type DriveShareReason, driveShareReasonText} from "@/lib/drive-share-reason";
 
 /** A Google API error body. */
 const googleErrorSchema = z.object({
@@ -18,6 +18,8 @@ export type FolderShareResult =
       ok: false;
       /** Why, in plain words, with what to do about it. */
       detail: string;
+      /** Why, as a code, for words in the reader's language later. */
+      reason: DriveShareReason;
       /** A file added outside WOW stops the folder being shared with anyone. */
       blocked?: boolean;
       /** Google might well succeed if asked again (rate limited, or an error on its side). */
@@ -29,7 +31,8 @@ export type FolderShareResult =
       blockingFileId?: string;
     };
 
-async function readError(resp: Response) {
+/** Google's message and the first error's reason (e.g. "userRateLimitExceeded"). */
+export async function readError(resp: Response) {
   const text = await resp.text();
   try {
     const parsed = googleErrorSchema.safeParse(JSON.parse(text));
@@ -81,27 +84,33 @@ export async function shareDriveFolder(
     error.reason === "appNotAuthorizedToChild" ||
     error.message.includes("has not granted the app")
   ) {
-    return {
-      ok: false,
-      blocked: true,
-      blockingFileId,
-      detail: blockingFileId
-        ? m.core_server_drive_blocked_by_file()
-        : m.core_server_drive_blocked_by_files(),
-    };
+    const reason: DriveShareReason = {code: blockingFileId ? "blockedByFile" : "blockedByFiles"};
+    return {ok: false, blocked: true, blockingFileId, ...withReason(reason)};
   }
   return {
     ok: false,
-    detail: m.core_server_drive_refused({status: resp.status, message: error.message}),
-    retryable: isRetryable(resp.status),
+    ...refused(resp.status, error.message),
+    retryable: isRetryableGoogleError(resp.status, error.reason),
   };
 }
 
+const withReason = (reason: DriveShareReason) => ({reason, detail: driveShareReasonText(reason)});
+
+const refused = (status: number, message: string) => withReason({code: "refused", status, message});
+
+/** Drive's rate limits, which it can also answer with 403. */
+const RATE_LIMIT_REASONS = new Set([
+  "userRateLimitExceeded",
+  "rateLimitExceeded",
+  "sharingRateLimitExceeded",
+]);
+
 /** Rate limited, or an error on Google's side: worth asking again later. */
-const isRetryable = (status: number) => status === 429 || status >= 500;
+export const isRetryableGoogleError = (status: number, reason: string) =>
+  status === 429 || status >= 500 || (status === 403 && RATE_LIMIT_REASONS.has(reason));
 
 /** Said when WOW has no working Google connection to share with. */
-export const driveDisconnectedDetail = () => m.core_server_drive_disconnected();
+export const driveDisconnectedDetail = () => driveShareReasonText({code: "disconnected"});
 
 const permissionsSchema = z.object({
   permissions: z
@@ -118,7 +127,10 @@ export async function unshareDriveFolder(
   accessToken: string,
   folderId: string,
   email: string
-): Promise<{ok: true; removed: boolean} | {ok: false; detail: string; retryable: boolean}> {
+): Promise<
+  | {ok: true; removed: boolean}
+  | {ok: false; detail: string; reason: DriveShareReason; retryable: boolean}
+> {
   const headers = {Authorization: `Bearer ${accessToken}`};
   const base = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}/permissions`;
   let pageToken: string | undefined;
@@ -136,8 +148,8 @@ export async function unshareDriveFolder(
       const error = await readError(resp);
       return {
         ok: false,
-        detail: m.core_server_drive_refused({status: resp.status, message: error.message}),
-        retryable: isRetryable(resp.status),
+        ...refused(resp.status, error.message),
+        retryable: isRetryableGoogleError(resp.status, error.reason),
       };
     }
     // oxlint-disable-next-line no-await-in-loop -- pages come one after another.
@@ -155,8 +167,8 @@ export async function unshareDriveFolder(
         const error = await readError(deleted);
         return {
           ok: false,
-          detail: m.core_server_drive_refused({status: deleted.status, message: error.message}),
-          retryable: isRetryable(deleted.status),
+          ...refused(deleted.status, error.message),
+          retryable: isRetryableGoogleError(deleted.status, error.reason),
         };
       }
       removed = true;

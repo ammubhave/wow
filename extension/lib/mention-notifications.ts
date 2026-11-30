@@ -210,7 +210,9 @@ async function show(workspaceSlug: string, mentions: MentionNotification[]) {
         iconUrl: browser.runtime.getURL("/icon/128.png"),
         title: m.core_lib_notif_mention_title({
           name: mention.from.name,
-          puzzle: mention.puzzleName,
+          // The team chat in this browser's language (older ones stored the server's words).
+          puzzle:
+            mention.puzzleId === null ? m.core_lib_notif_team_chat() : (mention.puzzleName ?? ""),
         }),
         message: mention.text,
         eventTime: mention.timestamp,
@@ -229,7 +231,7 @@ async function lookingAt(workspaceSlug: string, puzzleId: string | null) {
   const tab = window.tabs?.find(t => t.active);
   if (tab?.id === undefined) return false;
   // Chrome tells the extension the URL of WOW's tabs (it has access to WOW's site).
-  if (tab.url?.startsWith(`${ORIGIN}/${workspaceSlug}`)) return true;
+  if (tab.url && isWorkspaceUrl(tab.url, workspaceSlug)) return true;
   if (puzzleId === null) return false;
   const answer: unknown = await browser.tabs
     .sendMessage(tab.id, {type: "sidebarShown"} satisfies TabMessage)
@@ -237,6 +239,12 @@ async function lookingAt(workspaceSlug: string, puzzleId: string | null) {
   return (
     z.object({puzzleId: z.string()}).nullable().catch(null).parse(answer)?.puzzleId === puzzleId
   );
+}
+
+/** Whether `url` is one of the workspace's pages in WOW (not another whose slug starts the same). */
+function isWorkspaceUrl(url: string, workspaceSlug: string) {
+  const prefix = `${ORIGIN}/${workspaceSlug}`;
+  return url.startsWith(prefix) && ["", "/", "?", "#"].includes(url.charAt(prefix.length));
 }
 
 /** Where a click goes, in the notification's id: "mention|<workspace>|<puzzle or empty>|<id>". */

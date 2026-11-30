@@ -106,3 +106,17 @@ export function isWithin(
   }
   return false;
 }
+
+/**
+ * The ids of the puzzles under meta `id`: its feeders, theirs (a meta feeding a meta), and so on.
+ * They go wherever it goes, so moving a meta to another round moves them too.
+ */
+export function feedersUnder(
+  puzzles: readonly {id: string; parentPuzzleId: string | null}[],
+  id: string
+) {
+  const parentOf = new Map(puzzles.map(p => [p.id, p.parentPuzzleId]));
+  return puzzles
+    .filter(p => p.id !== id && isWithin(at => parentOf.get(at), p.id, id))
+    .map(p => p.id);
+}

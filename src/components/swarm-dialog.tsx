@@ -32,15 +32,18 @@ export function SwarmDialog({
   const callSwarm = useMutation(orpc.puzzles.callSwarm.mutationOptions());
   const {mutate: updatePuzzle} = useMutation(workspaceMutations.puzzles.update());
 
-  const send = () =>
+  const send = () => {
+    // The box starts ticked, and hides once the puzzle is solved (say, by a teammate while this
+    // was open): then it stays solved rather than going back to "Needs eyes".
+    const markNeedsEyes = needsEyes && !isSolved && puzzle.status !== "needs_eyes";
     callSwarm.mutate(
       {workspaceSlug, id: puzzle.id, message},
       {
         onSuccess: () => {
-          if (needsEyes && puzzle.status !== "needs_eyes") {
+          if (markNeedsEyes) {
             updatePuzzle({workspaceSlug, id: puzzle.id, status: "needs_eyes"});
           }
-          track("swarm_called", {needsEyes, hasMessage: message.trim() !== ""});
+          track("swarm_called", {needsEyes: markNeedsEyes, hasMessage: message.trim() !== ""});
           toast.success(m.cn_swarm_called_toast({name: puzzle.name}));
           setMessage("");
           onOpenChange(false);
@@ -48,6 +51,7 @@ export function SwarmDialog({
         onError: () => toast.error(m.cn_swarm_error()),
       }
     );
+  };
 
   return (
     <ControlledModal isOpen={isOpen} onOpenChange={onOpenChange}>

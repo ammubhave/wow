@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vite-plus/test";
 
-import {applyTagChanges, tagChangesFrom} from "./tag-changes";
+import {applyTagChanges, applyTagEdit, tagChangesFrom} from "./tag-changes";
 
 const row = (name: string, from: string | null = name) => ({name, from});
 
@@ -35,5 +35,19 @@ describe("applyTagChanges", () => {
     expect(applyTagChanges(["a", "b", "c"], {a: "b", c: null})).toEqual(["b"]);
     expect(applyTagChanges(["x", "a"], {a: "b"})).toEqual(["x", "b"]);
     expect(applyTagChanges(["a", "b"], {a: "b", b: "c"})).toEqual(["b", "c"]);
+  });
+});
+
+describe("applyTagEdit", () => {
+  it("adds and removes only what the edit did, on top of the latest tags", () => {
+    // The picker opened on [a]; meanwhile a teammate added b. Adding c keeps b.
+    expect(applyTagEdit(["a", "b"], ["a"], ["a", "c"])).toEqual(["a", "b", "c"]);
+    // Removing a keeps b too.
+    expect(applyTagEdit(["a", "b"], ["a"], [])).toEqual(["b"]);
+  });
+
+  it("doesn't bring back a tag a teammate removed, or add one twice", () => {
+    expect(applyTagEdit(["c"], ["a", "b"], ["a", "b", "c"])).toEqual(["c"]);
+    expect(applyTagEdit(["b"], ["a"], ["a", "c"])).toEqual(["b", "c"]);
   });
 });

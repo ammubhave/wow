@@ -8,6 +8,7 @@ import {XIcon} from "lucide-react";
 import {startOAuthFlow} from "@/lib/oauth-state";
 import {orpc} from "@/lib/orpc";
 import {m} from "@/paraglide/messages";
+import type {DiscordSyncError} from "@/server/discord-sync-plan";
 
 import {DisconnectDiscordDialog} from "./disconnect-discord-dialog";
 
@@ -57,6 +58,24 @@ function DiscordForm({
   );
 }
 
+/** What went wrong in the last channel sync, in words. */
+function syncErrorText({kind, detail}: Pick<DiscordSyncError, "kind" | "detail">) {
+  switch (kind) {
+    case "permission":
+      return m.ws_discord_sync_error_permission({detail});
+    case "limit":
+      return m.ws_discord_sync_error_limit({detail});
+    case "rateLimited":
+      return m.ws_discord_sync_error_rate_limited({detail});
+    case "unavailable":
+      return m.ws_discord_sync_error_unavailable({detail});
+    case "other":
+      return m.ws_discord_sync_error_other({detail});
+    default:
+      return kind satisfies never;
+  }
+}
+
 /** The Discord setup: add the WOW bot to your server. */
 export function DiscordSetup({
   workspaceSlug,
@@ -72,6 +91,11 @@ export function DiscordSetup({
     orpc.workspaces.getDiscordInfo.queryOptions({input: {workspaceSlug}})
   );
   const serverId = discordInfo.data?.ok === true ? discordInfo.data.data?.id : undefined;
+  // Only owners can fix what it reports (reconnect, or make room in the server).
+  const syncError = useQuery({
+    ...orpc.workspaces.discord.syncError.queryOptions({input: {workspaceSlug}}),
+    enabled: !isDisabled && discordInfo.data?.ok === true,
+  });
   return (
     <div>
       {!discordInfo.isLoading ? (
@@ -117,6 +141,9 @@ export function DiscordSetup({
                   </span>
                 ) : (
                   m.ca_discord_add_bot()
+                )}
+                {discordInfo.data?.ok === true && syncError.data && (
+                  <span className="text-danger mt-1 block">{syncErrorText(syncError.data)}</span>
                 )}
               </Stepper.Description>
             </Stepper.Content>

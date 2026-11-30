@@ -6,13 +6,15 @@ import {betterAuth} from "better-auth/minimal";
 import {organization} from "better-auth/plugins";
 import {captcha, jwt, lastLoginMethod} from "better-auth/plugins";
 import {tanstackStartCookies} from "better-auth/tanstack-start";
-import {and, eq, isNotNull, sql} from "drizzle-orm";
+import {and, eq, inArray, ne, sql} from "drizzle-orm";
 import {z} from "zod";
 
 import {m} from "../paraglide/messages";
+import {getLocale} from "../paraglide/runtime";
 import {startDriveAccess} from "../server/drive-access";
 import {sendActionEmail} from "../server/email";
 import {trackServerEvent} from "../server/posthog";
+import {disconnectFromWorkspace} from "../server/removed-member";
 import {authRateLimit} from "./auth-rate-limit";
 import {db} from "./db";
 import * as schema from "./db/schema";
@@ -21,9 +23,103 @@ import {EXTENSION_CLIENT_ID, EXTENSION_ID} from "./extension";
 import {newTourState} from "./tour-state";
 import {workspaceSlugProblem} from "./workspace-slug";
 
-// Owns the activity of accounts that have been deleted (see `user.deleteUser` below).
-/** Workspaces with a Drive folder that an account being deleted was in, from before to after. */
-const driveFoldersOfDeletedUsers = new Map<string, string[]>();
+/** The workspaces an account being deleted was in, from before to after (see `user.deleteUser`). */
+const workspacesOfDeletedUsers = new Map<
+  string,
+  {id: string; slug: string; googleFolderId: string | null}[]
+>();
+
+/**
+ * The workspaces where `userId` is the only owner and someone else is still a member. Deleting
+ * their account would leave each with nobody who can manage it. (A workspace they're alone in
+ * is fine: nobody is left out.)
+ */
+export async function workspacesOnlyOwnedBy(userId: string) {
+  const owned = await db
+    .select({
+      id: schema.organization.id,
+      name: schema.organization.name,
+      teamName: schema.organization.teamName,
+    })
+    .from(schema.member)
+    .innerJoin(schema.organization, eq(schema.member.organizationId, schema.organization.id))
+    .where(and(eq(schema.member.userId, userId), eq(schema.member.role, "owner")));
+  if (owned.length === 0) return [];
+  const others = await db
+    .select({workspaceId: schema.member.organizationId, role: schema.member.role})
+    .from(schema.member)
+    .where(
+      and(
+        inArray(
+          schema.member.organizationId,
+          db
+            .select({id: schema.member.organizationId})
+            .from(schema.member)
+            .where(and(eq(schema.member.userId, userId), eq(schema.member.role, "owner")))
+        ),
+        ne(schema.member.userId, userId)
+      )
+    );
+  return owned.filter(
+    workspace =>
+      others.some(other => other.workspaceId === workspace.id) &&
+      !others.some(other => other.workspaceId === workspace.id && other.role === "owner")
+  );
+}
+
+/**
+ * Moves the team history `from` made (activity entries, guesses, "I helped", time on puzzles) to
+ * `to`, so it survives `from`'s account being deleted (those rows cascade with it).
+ */
+export async function reassignHistory(from: string, to: string) {
+  await db
+    .update(schema.activityLogEntry)
+    .set({userId: to})
+    .where(eq(schema.activityLogEntry.userId, from));
+  await db
+    .update(schema.puzzleGuess)
+    .set({createdBy: to})
+    .where(eq(schema.puzzleGuess.createdBy, from));
+  await db
+    .update(schema.puzzleGuess)
+    .set({updatedBy: to})
+    .where(eq(schema.puzzleGuess.updatedBy, from));
+  // Copied rather than moved: `to` may already have a row for the same puzzle (and hour), from
+  // someone deleted before. The originals then go with the account.
+  await db
+    .insert(schema.puzzleContributor)
+    .select(
+      db
+        .select({
+          puzzleId: schema.puzzleContributor.puzzleId,
+          userId: sql<string>`${to}`.as("userId"),
+          createdAt: schema.puzzleContributor.createdAt,
+        })
+        .from(schema.puzzleContributor)
+        .where(eq(schema.puzzleContributor.userId, from))
+    )
+    .onConflictDoNothing();
+  await db
+    .insert(schema.puzzleTime)
+    .select(
+      db
+        .select({
+          userId: sql<string>`${to}`.as("userId"),
+          puzzleId: schema.puzzleTime.puzzleId,
+          workspaceId: schema.puzzleTime.workspaceId,
+          hour: schema.puzzleTime.hour,
+          localHour: schema.puzzleTime.localHour,
+          seconds: schema.puzzleTime.seconds,
+          updatedAt: schema.puzzleTime.updatedAt,
+        })
+        .from(schema.puzzleTime)
+        .where(eq(schema.puzzleTime.userId, from))
+    )
+    .onConflictDoUpdate({
+      target: [schema.puzzleTime.userId, schema.puzzleTime.puzzleId, schema.puzzleTime.hour],
+      set: {seconds: sql`${schema.puzzleTime.seconds} + excluded.seconds`},
+    });
+}
 
 /** The links a new workspace was created with: well-formed web links only, a few at most. */
 const givenLinks = (links: unknown) =>
@@ -101,9 +197,21 @@ export const auth = betterAuth({
     changeEmail: {enabled: true},
     deleteUser: {
       enabled: true,
-      // Activity entries cascade with their user, which would erase this person from every team's
-      // history. Hand them to a shared "Deleted user" first, so the history survives.
+      // Activity entries, guesses, "I helped" and time on puzzles cascade with their user, which
+      // would erase this person from every team's history. Hand them to a shared "Deleted user"
+      // first, so the history survives.
       beforeDelete: async user => {
+        // Member rows go with the account: a workspace they alone own, with others still in it,
+        // would be left with nobody who can manage it.
+        const stranded = await workspacesOnlyOwnedBy(user.id);
+        if (stranded.length > 0) {
+          const workspaces = new Intl.ListFormat(getLocale(), {type: "conjunction"}).format(
+            stranded.map(workspace => workspace.teamName || workspace.name)
+          );
+          throw new APIError("BAD_REQUEST", {
+            message: m.core_lib_auth_delete_only_owner({workspaces}),
+          });
+        }
         await db
           .insert(schema.user)
           .values({
@@ -112,35 +220,35 @@ export const auth = betterAuth({
             email: "deleted-user@wafflehaus.invalid",
           })
           .onConflictDoNothing();
-        await db
-          .update(schema.activityLogEntry)
-          .set({userId: DELETED_USER_ID})
-          .where(eq(schema.activityLogEntry.userId, user.id));
+        await reassignHistory(user.id, DELETED_USER_ID);
         // Noted now (their memberships go with the account), acted on in afterDelete.
         const workspaces = await db
-          .select({id: schema.organization.id})
+          .select({
+            id: schema.organization.id,
+            slug: schema.organization.slug,
+            googleFolderId: schema.organization.googleFolderId,
+          })
           .from(schema.member)
           .innerJoin(schema.organization, eq(schema.member.organizationId, schema.organization.id))
-          .where(
-            and(eq(schema.member.userId, user.id), isNotNull(schema.organization.googleFolderId))
-          );
-        driveFoldersOfDeletedUsers.set(
-          user.id,
-          workspaces.map(workspace => workspace.id)
-        );
+          .where(eq(schema.member.userId, user.id));
+        workspacesOfDeletedUsers.set(user.id, workspaces);
       },
-      // Their access to each team's Drive folder is taken away. Started only once the account is
-      // gone: the workflow acts on whether they're still a member.
+      // Once the account is gone: their open pages in each workspace are cut off, and their access
+      // to each team's Drive folder is taken away (the workflow acts on whether they're still a
+      // member).
       afterDelete: async user => {
-        const workspaceIds = driveFoldersOfDeletedUsers.get(user.id) ?? [];
-        driveFoldersOfDeletedUsers.delete(user.id);
+        const workspaces = workspacesOfDeletedUsers.get(user.id) ?? [];
+        workspacesOfDeletedUsers.delete(user.id);
+        await Promise.all(workspaces.map(workspace => disconnectFromWorkspace(workspace, user.id)));
         await startDriveAccess(
-          workspaceIds.map(workspaceId => ({
-            workspaceId,
-            userId: user.id,
-            name: user.name,
-            email: user.email,
-          }))
+          workspaces
+            .filter(workspace => workspace.googleFolderId !== null)
+            .map(workspace => ({
+              workspaceId: workspace.id,
+              userId: user.id,
+              name: user.name,
+              email: user.email,
+            }))
         );
       },
     },
@@ -228,6 +336,11 @@ export const auth = betterAuth({
           if (invitation.role !== "member") {
             throw new APIError("BAD_REQUEST", {message: m.core_lib_auth_invite_as_members()});
           }
+        },
+        // Removed through the auth API rather than WOW's own (workspaces.members.remove): cut off
+        // the same way.
+        afterRemoveMember: async ({user, organization: org}) => {
+          await disconnectFromWorkspace(org, user.id);
         },
         beforeCreateOrganization: async ({organization: org}) => {
           // Its address is /<slug>: not one of the app's own, and a working URL.

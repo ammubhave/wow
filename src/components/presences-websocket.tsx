@@ -55,9 +55,10 @@ export function PresencesWebSocket({
   const {sendJsonMessage} = useWebSocket(apiSocketUrl(`/api/presence?${params}`), {
     share: false,
     shouldReconnect: () => true,
-    // A reconnect starts from the URL's (first) status: say the current one.
+    // A reconnect starts from the URL's (first) status: say the current one. A puzzle's socket too,
+    // or the room would go on showing (and telling newcomers) that old status for it.
     onOpen: () => {
-      if (!puzzleId && statusKey(statusRef.current) !== statusKey(initialStatus)) {
+      if (statusKey(statusRef.current) !== statusKey(initialStatus)) {
         sendRef.current?.({type: "status", status: statusRef.current});
       }
     },

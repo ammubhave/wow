@@ -10,7 +10,12 @@ import {useAppForm} from "@/components/form";
 import {IconButton} from "@/components/icon-button";
 import {SettingsGeneralSkeleton} from "@/components/page-skeletons";
 import {LookCard, TeamEmojiCard} from "@/components/settings/workspace-look-cards";
-import {huntDetails, huntWebsiteLink, useHuntSuggestions} from "@/hooks/use-hunt-suggestions";
+import {
+  HUNT_WEBSITE_LINK_NAME,
+  huntDetails,
+  huntWebsiteLink,
+  useHuntSuggestions,
+} from "@/hooks/use-hunt-suggestions";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
@@ -209,7 +214,6 @@ function UpdateLinksCard() {
 }
 
 /** The link the hunt website is kept as (see `huntWebsiteLink`). */
-const HUNT_WEBSITE = "Hunt website";
 
 function DetailsCard() {
   const {suggestions: huntSuggestions, byId: huntsById} = useHuntSuggestions();
@@ -220,7 +224,8 @@ function DetailsCard() {
   const canEdit = isOwner && !isReadOnly;
   const workspace = useWorkspace();
   const mutation = useWorkspaceUpdate();
-  const currentHuntWebsite = workspace.links.find(link => link.name === HUNT_WEBSITE)?.url ?? "";
+  const currentHuntWebsite =
+    workspace.links.find(link => link.name === HUNT_WEBSITE_LINK_NAME)?.url ?? "";
   const form = useAppForm({
     defaultValues: {
       teamName: workspace.teamName ?? undefined,
@@ -245,7 +250,7 @@ function DetailsCard() {
       const links = [
         ...(website ? [huntWebsiteLink(website)] : []),
         ...workspace.links
-          .filter(link => link.name !== HUNT_WEBSITE)
+          .filter(link => link.name !== HUNT_WEBSITE_LINK_NAME)
           .map(({name, url}) => ({name, url})),
       ];
       const saved = await save(mutation, {

@@ -29,6 +29,7 @@ import {HelpLink} from "@/docs/components/help-link";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {joinAnswers, normalizeAnswer, splitAnswers} from "@/lib/answers";
+import {displayUser} from "@/lib/deleted-user";
 import {endSide} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
 import {workspaceMutations} from "@/lib/workspace-mutations";
@@ -63,13 +64,15 @@ const SECOND_MS = 1000;
 /** The live data sends dates as strings over the socket (Dates on first load). */
 const ms = (date: Date | string | null) => (date === null ? null : new Date(date).getTime());
 
-/** Now, ticking each second while any of these guesses is waiting out a backoff. */
+/**
+ * Now, ticking every 30 seconds for the "5 min ago"s, and each second while any of these guesses
+ * is waiting out a backoff (its countdown).
+ */
 function useNow(guesses: Guess[]) {
   const [now, setNow] = useState(() => Date.now());
   const waiting = guesses.some(g => isPending(g) && (ms(g.retryAt) ?? 0) > now);
   useEffect(() => {
-    if (!waiting) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), SECOND_MS);
+    const timer = setInterval(() => setNow(Date.now()), waiting ? SECOND_MS : 30 * SECOND_MS);
     return () => clearInterval(timer);
   }, [waiting]);
   return now;
@@ -188,7 +191,8 @@ function GuessRow({
               {" · "}
             </>
           )}
-          {guess.createdByName} · {timeAgo(guess.createdAt, now)}
+          {displayUser({id: guess.createdBy, name: guess.createdByName}).name} ·{" "}
+          {timeAgo(guess.createdAt, now)}
         </span>
         {/* Archived: the guesses stay as they were, so no verdicts to record. */}
         {!isReadOnly && status === "queued" && waitLeft <= 0 && (

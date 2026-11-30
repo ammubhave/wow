@@ -10,6 +10,22 @@ export const slugOfAddress = (address: string) =>
   (address.split("@")[0] ?? "").split("+")[0]!.trim().toLowerCase();
 
 /**
+ * The character for a numeric entity. One that's no character (past U+10FFFF, a lone surrogate, or
+ * zero) becomes U+FFFD, as browsers show it, rather than throwing and losing the email.
+ */
+function fromCodePoint(code: number) {
+  if (
+    !Number.isInteger(code) ||
+    code <= 0 ||
+    code > 0x10_ffff ||
+    (code >= 0xd8_00 && code <= 0xdf_ff)
+  ) {
+    return "\uFFFD";
+  }
+  return String.fromCodePoint(code);
+}
+
+/**
  * An HTML email body as plain text, for emails with no text part (and for previews): block ends
  * become line breaks, tags go, and the common entities are decoded.
  */
@@ -26,10 +42,8 @@ export function htmlToText(html: string) {
       .replace(/&gt;/gi, ">")
       .replace(/&quot;/gi, '"')
       .replace(/&#39;|&apos;/gi, "'")
-      .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-      .replace(/&#x([\da-f]+);/gi, (_, code: string) =>
-        String.fromCodePoint(Number.parseInt(code, 16))
-      )
+      .replace(/&#(\d+);/g, (_, code: string) => fromCodePoint(Number(code)))
+      .replace(/&#x([\da-f]+);/gi, (_, code: string) => fromCodePoint(Number.parseInt(code, 16)))
       // Last, so "&amp;lt;" becomes "&lt;", not "<".
       .replace(/&amp;/gi, "&")
       .replace(/[ \t]+\n/g, "\n")

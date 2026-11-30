@@ -5,6 +5,7 @@ import {z} from "zod";
 import {type PresenceStatus, presenceStatusSchema} from "@/lib/presence-status";
 import {authMiddleware} from "@/server/auth";
 import {HonoEnv} from "@/server/context";
+import {closeRemoved, openSockets} from "@/server/do/sockets";
 
 const statusSchema = presenceStatusSchema.nullable();
 
@@ -76,7 +77,7 @@ export class PresenceRoom extends DurableObject<Env> {
       const status = parseStatus(url.searchParams.get("status"));
       const user: PresenceUser = {id, name, email, image: image ?? null, ...(status && {status})};
       const location = puzzleId ?? workspaceSlug;
-      const others = this.ctx.getWebSockets().filter(ws => ws !== server);
+      const others = openSockets(this.ctx).filter(ws => ws !== server);
       // Only the newcomer gets everything; everyone else hears about the one change, and only if
       // this person wasn't already shown there (another tab).
       const alreadyThere = others.some(ws => sameSpot(attachment(ws), id, location));
@@ -103,7 +104,7 @@ export class PresenceRoom extends DurableObject<Env> {
     if (!message.success) return;
     const {status} = message.data;
     // Every socket of theirs (each tab, each place) remembers it, for newcomers' snapshots.
-    for (const socket of this.ctx.getWebSockets()) {
+    for (const socket of openSockets(this.ctx)) {
       const data = attachment(socket);
       if (data?.user.id !== from.user.id) continue;
       const {status: _old, ...user} = data.user;
@@ -112,7 +113,7 @@ export class PresenceRoom extends DurableObject<Env> {
         user: status ? {...user, status} : user,
       } satisfies Attachment);
     }
-    send(this.ctx.getWebSockets(), {type: "status", userId: from.user.id, status});
+    send(openSockets(this.ctx), {type: "status", userId: from.user.id, status});
   }
 
   webSocketClose(ws: WebSocket) {
@@ -129,16 +130,27 @@ export class PresenceRoom extends DurableObject<Env> {
     if (!left) return;
     // Forget it, so a close following an error doesn't announce the departure twice.
     ws.serializeAttachment(null);
-    const others = this.ctx.getWebSockets().filter(other => other !== ws);
+    const others = openSockets(this.ctx).filter(other => other !== ws);
     // Still there in another tab: nothing changed for anyone.
     if (others.some(other => sameSpot(attachment(other), left.user.id, left.location))) return;
     send(others, {type: "leave", location: left.location, userId: left.user.id});
   }
 
+  /** Cuts off someone no longer in the workspace (see disconnectFromWorkspace). */
+  async disconnectUser(userId: string) {
+    const theirs = openSockets(this.ctx).filter(ws => attachment(ws)?.user.id === userId);
+    const locations = new Set(theirs.map(ws => attachment(ws)!.location));
+    for (const ws of theirs) ws.serializeAttachment(null);
+    closeRemoved(theirs);
+    // Everyone else stops seeing them now (all their tabs are gone, so each place is a "leave").
+    const others = openSockets(this.ctx);
+    for (const location of locations) send(others, {type: "leave", location, userId});
+  }
+
   /** Who's where: each location (a puzzle id, or the workspace slug) and the people there. */
   presences() {
     const presences: Record<string, PresenceUser[]> = {};
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of openSockets(this.ctx)) {
       const data = attachment(ws);
       if (!data) continue;
       const people = (presences[data.location] ??= []);

@@ -25,6 +25,12 @@ describe("htmlToText", () => {
   it("decodes numeric entities, and a double-escaped one only once", () => {
     expect(htmlToText("caf&#233; &#x2014; &amp;lt;tag&amp;gt;")).toBe("café — &lt;tag&gt;");
   });
+
+  it("shows a numeric entity that's no character as U+FFFD instead of throwing", () => {
+    expect(
+      htmlToText("a&#1114112;b&#x110000;c&#99999999999999999999;d&#xD800;e&#0;f&#x1F9E9;")
+    ).toBe("a\uFFFDb\uFFFDc\uFFFDd\uFFFDe\uFFFDf🧩");
+  });
 });
 
 describe("previewOf", () => {

@@ -25,6 +25,7 @@ import {MakeAccouncementDialog} from "@/components/make-announcement-dialog";
 import {DOC_PAGES} from "@/docs/registry";
 import {useTour} from "@/features/tour/tour-provider";
 import {useVoice} from "@/features/voice/voice-provider";
+import {linkLabel} from "@/hooks/use-hunt-suggestions";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useSlidingHighlight} from "@/lib/sliding-highlight";
@@ -274,13 +275,13 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                 {workspace.links.map(link => (
                   <Command.Item
                     key={`${link.name}\n${link.url}`}
-                    textValue={link.name}
+                    textValue={linkLabel(link.name)}
                     onAction={() => {
                       window.open(link.url);
                       setOpen(false);
                     }}>
                     <LinkIcon />
-                    <bdi>{link.name}</bdi>
+                    <bdi>{linkLabel(link.name)}</bdi>
                   </Command.Item>
                 ))}
               </Command.Group>

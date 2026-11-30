@@ -74,8 +74,8 @@ export function useExtensionUser(): ExtensionUser | null | undefined {
 }
 
 export async function signIn() {
+  // A failure (cancelled, or WOW said no) rejects, with its message.
   const result = await ask({type: "signIn"});
-  if ("error" in result) throw new Error(result.error);
   await update();
   return result.user;
 }

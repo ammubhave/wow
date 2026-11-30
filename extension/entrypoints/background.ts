@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- the extension's language, before any text.
+import "../lib/locale";
 import {z} from "zod";
 
 import {setApiEndpoint} from "@/lib/api-endpoint";
@@ -7,7 +9,7 @@ import {m} from "@/paraglide/messages";
 
 import {getAccessToken, signIn, signOut, syncImageAuth} from "../lib/auth";
 import {startMentionNotifications} from "../lib/mention-notifications";
-import type {PuzzleMatch, Request, TabMessage} from "../lib/messages";
+import {errorResponse, type PuzzleMatch, type Request, type TabMessage} from "../lib/messages";
 import {pageInfoSchema} from "../lib/page-info";
 import {getDefaultWorkspace, getLastRound} from "../lib/settings";
 
@@ -68,9 +70,10 @@ export default defineBackground(() => {
           pushStatus = undefined;
           return {user: await signIn()};
         } catch (error) {
-          return {
-            error: error instanceof Error ? error.message : m.core_ext_popup_sign_in_failed(),
-          };
+          // Answered as `{error}` (see the listener below), with a message to show.
+          throw error instanceof Error
+            ? error
+            : new Error(m.core_ext_popup_sign_in_failed(), {cause: error});
         }
       case "signOut":
         puzzles.clear();
@@ -90,20 +93,29 @@ export default defineBackground(() => {
     }
   }
 
-  browser.runtime.onMessage.addListener((request: Request, sender) =>
-    handle(request, sender.tab?.id)
-  );
+  // Answered with sendResponse (a failure as `{error}`, see lib/messages.ts): Chrome takes a
+  // returned promise as the answer only from 148.
+  browser.runtime.onMessage.addListener((request: Request, sender, sendResponse) => {
+    handle(request, sender.tab?.id).then(sendResponse, (error: unknown) =>
+      sendResponse(errorResponse(error))
+    );
+    return true;
+  });
 
   // Adds the page as a puzzle in one click, from the page's context menu: in your default
   // workspace, in the round you last added one to. Without those yet, the popup asks.
+  // Made again at each startup too, in the browser's language then (Chrome keeps the old one).
   const ADD_MENU = "wow-add-puzzle";
-  browser.runtime.onInstalled.addListener(() => {
+  async function createMenu() {
+    await browser.contextMenus.removeAll();
     browser.contextMenus.create({
       id: ADD_MENU,
       title: m.core_ext_bg_add_menu(),
       contexts: ["page", "frame", "link"],
     });
-  });
+  }
+  browser.runtime.onInstalled.addListener(() => void createMenu());
+  browser.runtime.onStartup.addListener(() => void createMenu());
   browser.contextMenus.onClicked.addListener(async (info, tab) => {
     if (info.menuItemId !== ADD_MENU || tab?.id === undefined) return;
     const url = info.linkUrl ?? tab.url;

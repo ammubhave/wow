@@ -1,15 +1,21 @@
 import {useMutationState, useQuery, useQueryClient} from "@tanstack/react-query";
+import {useNavigate} from "@tanstack/react-router";
 import {createContext, useContext, useEffect} from "react";
 // react-use-websocket is CommonJS-only; its named export interops reliably (the default does not).
 import {ReadyState} from "react-use-websocket/dist/lib/constants";
+import {toast} from "sonner";
 
 import {ConnectionBanner} from "@/components/connection-banner";
 import {WorkspaceSkeleton} from "@/components/page-skeletons";
+import {orpc} from "@/lib/orpc";
+import {REMOVED_CLOSE_CODE} from "@/lib/socket-close";
 import {applyPatch, type Json} from "@/lib/state-patch";
 import {useWebSocket} from "@/lib/use-websocket";
+import {workspaceMembershipChanged} from "@/lib/workspace-membership";
 import {applyOptimistic, workspaceQueryOptions} from "@/lib/workspace-mutations";
 import {socketStates, workspaceSocketUrl} from "@/lib/workspace-socket";
 import {expandWorkspaceState, type WorkspaceRoomState} from "@/lib/workspace-state";
+import {m} from "@/paraglide/messages";
 import type {
   WorkspaceFullMessage,
   WorkspacePatchMessage,
@@ -43,6 +49,7 @@ export function WorkspaceProvider({
   workspaceSlug: string;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const queryKey = workspaceQueryOptions(workspaceSlug).queryKey;
   useEffect(
     // The socket closes with this provider (VoiceProvider, its other user, is inside it), and a
@@ -55,6 +62,29 @@ export function WorkspaceProvider({
     shouldReconnect: () => true,
     // Nothing reads `lastMessage`; don't keep every message in React state.
     filter: () => false,
+    // Removed from the workspace (or account deleted elsewhere): the room cut us off, and won't
+    // let us back. Leaving it yourself is handled where you left (see LeaveWorkspaceCard).
+    onClose: event => {
+      if (event.code !== REMOVED_CLOSE_CODE) return;
+      // Just left (the room cuts you off just before, or just after, the answer arrives).
+      const leaving = queryClient
+        .getMutationCache()
+        .find({
+          mutationKey: orpc.workspaces.leave.mutationKey(),
+          predicate: ({state}) =>
+            state.status !== "error" &&
+            Date.now() - state.submittedAt < 30_000 &&
+            typeof state.variables === "object" &&
+            state.variables !== null &&
+            "workspaceSlug" in state.variables &&
+            state.variables.workspaceSlug === workspaceSlug,
+        });
+      if (leaving) return;
+      toast.info(m.core_socket_removed_toast(), {id: `removed-${workspaceSlug}`});
+      void navigate({to: "/workspaces"}).then(() =>
+        workspaceMembershipChanged(queryClient, workspaceSlug)
+      );
+    },
     // Every connection starts with the full state, then each patch is what changed since the
     // previous message, in order (see the room, src/server/do/workspace.ts). Each result goes
     // into the query cache; `setQueryData` structurally shares it with the previous one, so

@@ -33,7 +33,7 @@ const voice = (id: string, name: string, parentId: string | null): ExistingChann
 });
 
 describe("desiredRounds", () => {
-  it("drops done puzzles and empty rounds, prefixes metas, merges same-named rounds", () => {
+  it("drops done puzzles but keeps their rounds, prefixes metas, merges same-named rounds", () => {
     expect(
       desiredRounds([
         {
@@ -58,6 +58,7 @@ describe("desiredRounds", () => {
           {id: undefined, name: "two"},
         ],
       },
+      {name: "Done", puzzles: []},
     ]);
   });
 
@@ -135,6 +136,31 @@ describe("planSync", () => {
       {kind: "update", puzzleId: undefined, channelId: "v", round: "B"},
     ]);
     expect(plan.deleteCategories).toEqual(["a"]);
+  });
+
+  it("keeps a done round's category, which still holds its retired channels", () => {
+    const plan = planSync(
+      [
+        {name: "Done", puzzles: []},
+        {name: "R", puzzles: [{name: "P"}]},
+      ],
+      [category("d", "Done"), voice("solved", "Solved", "d"), category("c", "R")]
+    );
+    expect(plan.categories.get("Done")).toBe("d");
+    expect(plan.retireVoices).toEqual([{id: "solved", name: "Solved", parentId: "d"}]);
+    expect(plan.deleteCategories).toEqual([]);
+    expect(plan.createCategories).toEqual([]);
+  });
+
+  it("makes no category for a round with every puzzle done", () => {
+    const plan = planSync([{name: "Done", puzzles: []}], []);
+    expect(plan.createCategories).toEqual([]);
+    expect(plan.voices).toEqual([]);
+  });
+
+  it("deletes the category of a round that's gone", () => {
+    const plan = planSync([{name: "R", puzzles: []}], [category("c", "R"), category("x", "Gone")]);
+    expect(plan.deleteCategories).toEqual(["x"]);
   });
 
   it("retires channels of done puzzles and deletes surplus duplicates", () => {

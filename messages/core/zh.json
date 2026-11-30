@@ -42,7 +42,6 @@
   "core_server_email_reject_too_big": "此邮件太大。请保持在 {mb} MB 以内。",
   "core_server_email_no_subject": "（无主题）",
   "core_server_email_discord_from": "来自 {from}",
-  "core_server_team_chat": "团队聊天",
   "core_ext_popup_intro": "在解谜活动页面旁查看和更新团队的谜题。",
   "core_ext_popup_sign_in_failed": "无法登录。请重试。",
   "core_ext_popup_sign_in": "登录 WOW",
@@ -517,5 +516,8 @@
   "core_lib_auth_code_password_already_set": "用户已设置密码",
   "core_lib_deleted_user": "已删除的用户",
   "core_ext_manifest_name": "WOW 解谜活动助手",
-  "core_ext_manifest_description": "在解谜活动页面旁显示你的 WOW 谜题：状态、答案、聊天和通话。"
+  "core_ext_manifest_description": "在解谜活动页面旁显示你的 WOW 谜题：状态、答案、聊天和通话。",
+  "core_lib_auth_delete_only_owner": "你是 {workspaces} 唯一的所有者，而且还有其他人在其中。请先在该工作区的成员设置中将其中一人设为所有者，然后再删除你的账户。",
+  "core_socket_removed_toast": "你已不再是此工作区的成员。",
+  "core_lib_notif_team_chat": "团队聊天"
 }

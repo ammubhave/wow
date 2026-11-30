@@ -64,15 +64,29 @@ export function elementwise(
   return fn(scalar(a), scalar(b));
 }
 
-/** Google's comparison: numbers by value, text case-insensitively, blank like 0 or "". */
+/** A blank compared with `other`: its type's empty value (0, "" or FALSE), as in Google Sheets. */
+const blankLike = (other: Value): Value =>
+  typeof other === "number" ? 0 : typeof other === "boolean" ? false : "";
+
+/** Google's order of types: every number before any text, and text before TRUE and FALSE. */
+const typeRank = (v: Value) => (typeof v === "number" ? 0 : typeof v === "string" ? 1 : 2);
+
+/**
+ * Google's comparison: numbers by value, text case-insensitively, FALSE before TRUE, and blank
+ * as the other side's empty value. Text is compared by character code, not by the browser's
+ * language, so every teammate's sheet sorts the same.
+ */
 export function compare(a: Value, b: Value): number {
-  const kind = (v: Value) => (v === null ? "blank" : typeof v);
-  if (kind(a) === "blank" && kind(b) === "blank") return 0;
-  if (typeof a === "string" || typeof b === "string") {
-    if (typeof a === "number" || typeof b === "number") return typeof a === "number" ? -1 : 1;
-    return toText(a).toLowerCase().localeCompare(toText(b).toLowerCase());
+  if (a === null && b === null) return 0;
+  const x = a ?? blankLike(b);
+  const y = b ?? blankLike(a);
+  if (typeRank(x) !== typeRank(y)) return typeRank(x) - typeRank(y);
+  if (typeof x === "string" || typeof y === "string") {
+    const p = toText(x).toLowerCase();
+    const q = toText(y).toLowerCase();
+    return p < q ? -1 : p > q ? 1 : 0;
   }
-  return toNumber(a) - toNumber(b);
+  return toNumber(x) - toNumber(y);
 }
 
 /**

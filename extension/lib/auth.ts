@@ -145,6 +145,8 @@ export async function signIn(): Promise<ExtensionUser> {
   });
   if (!tokens.refresh_token) throw new Error(m.core_ext_auth_keep_failed());
   const user = await fetchUser(tokens.access_token);
+  // Whatever a refresh still under way brings is from before this sign-in.
+  generation++;
   await save({
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token,
@@ -155,15 +157,39 @@ export async function signIn(): Promise<ExtensionUser> {
 }
 
 let refreshing: Promise<Stored | null> | undefined;
+/**
+ * Counts sign-ins and sign-outs: a refresh that started before one (still waiting for WOW) mustn't
+ * save its tokens after it, which would sign you back in.
+ */
+let generation = 0;
+
+/** Revokes a refresh token at WOW (best effort). */
+async function revoke(refreshToken: string) {
+  await fetch(`${ORIGIN}/api/auth/oauth2/revoke`, {
+    method: "POST",
+    headers: {"Content-Type": "application/x-www-form-urlencoded"},
+    body: new URLSearchParams({
+      client_id: EXTENSION_CLIENT_ID,
+      token: refreshToken,
+      token_type_hint: "refresh_token",
+    }),
+  }).catch(() => undefined);
+}
 
 /** Renews the access token (once at a time); signs out if the refresh token no longer works. */
 function refresh(stored: Stored) {
   refreshing ??= (async () => {
+    const started = generation;
     try {
       const tokens = await tokenRequest({
         grant_type: "refresh_token",
         refresh_token: stored.refreshToken,
       });
+      if (generation !== started) {
+        // Signed out (or in again) meanwhile: these tokens are nobody's now.
+        if (tokens.refresh_token) await revoke(tokens.refresh_token);
+        return null;
+      }
       const next: Stored = {
         accessToken: tokens.access_token,
         // Rotated on every use: the old one stops working.
@@ -174,8 +200,15 @@ function refresh(stored: Stored) {
       // Saved straight away: the old refresh token is spent, and Chrome may stop the service
       // worker at any moment.
       await save(next);
+      if (generation !== started) {
+        // Signed out while saving: the image rule may be set again with this token after the
+        // sign-out removed it.
+        await syncImageAuth();
+        return null;
+      }
       // Your name or picture may have changed since; if WOW doesn't say, keep the last.
       const user = await fetchUser(tokens.access_token).catch(() => null);
+      if (generation !== started) return null;
       if (!user || JSON.stringify(user) === JSON.stringify(stored.user)) return next;
       const updated = {...next, user};
       await save(updated);
@@ -183,7 +216,7 @@ function refresh(stored: Stored) {
     } catch (error) {
       // Revoked, expired or reused: you're signed out. (A network failure keeps you signed in.)
       if (error instanceof TokenError && error.code === "invalid_grant") {
-        await save(null);
+        if (generation === started) await save(null);
         return null;
       }
       throw error;
@@ -205,18 +238,13 @@ export async function getAccessToken() {
 
 /** Forgets the tokens, and revokes the refresh token at WOW. */
 export async function signOut() {
+  // A refresh still waiting for WOW won't save its tokens now (it revokes them instead). One that
+  // already got them saved them first, so they're the ones loaded and revoked here.
+  generation++;
   const stored = await load();
   await save(null);
   if (!stored) return;
-  await fetch(`${ORIGIN}/api/auth/oauth2/revoke`, {
-    method: "POST",
-    headers: {"Content-Type": "application/x-www-form-urlencoded"},
-    body: new URLSearchParams({
-      client_id: EXTENSION_CLIENT_ID,
-      token: stored.refreshToken,
-      token_type_hint: "refresh_token",
-    }),
-  }).catch(() => undefined);
+  await revoke(stored.refreshToken);
 }
 
 /**

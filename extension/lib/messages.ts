@@ -19,13 +19,33 @@ export type Request =
 export type Response<R extends Request> = R extends {type: "getAccessToken"}
   ? {token: string; expiresAt: number; user: ExtensionUser} | null
   : R extends {type: "signIn"}
-    ? {user: ExtensionUser} | {error: string}
+    ? {user: ExtensionUser}
     : R extends {type: "matchUrl"}
       ? PuzzleMatch | null
       : null;
 
-export function ask<R extends Request>(request: R): Promise<Response<R>> {
-  return browser.runtime.sendMessage(request);
+/**
+ * How a listener answers that it failed. Listeners answer with `sendResponse` (and `return true`
+ * while they work), not a returned promise, which Chrome only takes from 148: a failure has to be
+ * an answer too.
+ */
+export type ErrorResponse = {error: string};
+
+export const errorResponse = (error: unknown): ErrorResponse => ({
+  error: error instanceof Error ? error.message : String(error),
+});
+
+const isErrorResponse = (response: unknown): response is ErrorResponse =>
+  typeof response === "object" &&
+  response !== null &&
+  "error" in response &&
+  typeof response.error === "string";
+
+/** Asks the background; rejects with its error if it failed. */
+export async function ask<R extends Request>(request: R): Promise<Response<R>> {
+  const response: Response<R> | ErrorResponse = await browser.runtime.sendMessage(request);
+  if (isErrorResponse(response)) throw new Error(response.error);
+  return response;
 }
 
 /** Messages to a tab's content script. */
@@ -50,5 +70,13 @@ export type SidebarMessage =
 /**
  * From the content script to the sidebar: the answer the hunt's page says the puzzle was solved
  * with (lib/hunt-solve.ts), or null. Sent when the sidebar is ready and whenever it changes.
+ *
+ * `nonce` is the one the content script put in the sidebar's URL: the sidebar takes messages
+ * only with it, so a page that frames sidebar.html itself can't pass for the content script.
  */
-export type PageMessage = {source: "wow-page"; type: "huntSolve"; answer: string | null};
+export type PageMessage = {
+  source: "wow-page";
+  type: "huntSolve";
+  nonce: string;
+  answer: string | null;
+};

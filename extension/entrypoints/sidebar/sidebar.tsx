@@ -43,6 +43,12 @@ import {wowPuzzleUrl} from "../../lib/settings";
 
 const ORIGIN = import.meta.env.WOW_ORIGIN;
 
+/**
+ * What the content script that made this frame put in its URL, and sends with every message: a
+ * message without it is from a page that framed the sidebar itself, and is ignored.
+ */
+const NONCE = new URLSearchParams(location.search).get("nonce");
+
 /** Tells the content script hosting this frame (on the hunt's page, whatever its origin). */
 const tellPage = (message: SidebarMessage) => window.parent.postMessage(message, "*");
 
@@ -203,8 +209,8 @@ function useHuntSolve() {
   const [answer, setAnswer] = useState<string | null>(null);
   useEffect(() => {
     const listener = (event: MessageEvent<PageMessage>) => {
-      if (event.source !== window.parent) return;
-      if (event.data?.source === "wow-page" && event.data.type === "huntSolve") {
+      if (event.source !== window.parent || !NONCE || event.data?.nonce !== NONCE) return;
+      if (event.data.source === "wow-page" && event.data.type === "huntSolve") {
         setAnswer(event.data.answer);
       }
     };

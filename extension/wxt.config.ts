@@ -52,16 +52,18 @@ export default defineConfig({
     // WebSocket traffic keeps the service worker (and the mentions socket) alive from Chrome 116.
     minimum_chrome_version: "116",
     host_permissions: [`${originFor(mode)}/*`],
-    // The sidebar, and the icon on its collapsed tab, are shown in hunts' pages.
+    // The sidebar, and the icon on its collapsed tab, are shown in hunts' pages. At a URL that
+    // changes each session (runtime.getURL gives it), so no other site can load them, or tell
+    // that you have the extension.
     web_accessible_resources: [
-      {resources: ["sidebar.html", "icon/32.png"], matches: ["<all_urls>"]},
+      {resources: ["sidebar.html", "icon/32.png"], matches: ["<all_urls>"], use_dynamic_url: true},
     ],
     action: {default_title: "WOW"},
     // WOW's site tells the extension about this browser's push notifications (src/lib/extension.ts).
     externally_connectable: {matches: [`${originFor(mode)}/*`]},
   }),
   vite: ({mode}) => ({
-    plugins: [tailwindcss(), authClientForExtension(), noDocs()],
+    plugins: [tailwindcss(), authClientForExtension(), noDocs(), noLocaleCookie()],
     define: {
       "import.meta.env.WOW_ORIGIN": JSON.stringify(originFor(mode)),
       "import.meta.env.EXTENSION_ID": JSON.stringify(EXTENSION_ID),
@@ -138,6 +140,27 @@ function noDocs() {
       if (id.endsWith(".mdx?raw")) return "export default '';";
       if (id.endsWith(".mdx")) return "export default function Doc() { return null; }";
       return null;
+    },
+  };
+}
+
+/**
+ * Paraglide keeps the language in a cookie (project.inlang). The extension never does
+ * (lib/locale.ts): in a hunt's page that would be a cookie of the hunt's site. Its cookie code is
+ * left out of the build, so nothing in the extension can read or write `document.cookie` for it.
+ */
+function noLocaleCookie() {
+  const runtime = resolve(import.meta.dirname, "../src/paraglide/runtime.js");
+  return {
+    name: "wow:extension-no-locale-cookie",
+    enforce: "pre" as const,
+    transform(code: string, id: string) {
+      if (id.split("?")[0] !== runtime) return null;
+      const flag = "const TREE_SHAKE_COOKIE_STRATEGY_USED = true;";
+      if (!code.includes(flag)) {
+        throw new Error("Paraglide's runtime changed: update noLocaleCookie in wxt.config.ts");
+      }
+      return code.replace(flag, "const TREE_SHAKE_COOKIE_STRATEGY_USED = false;");
     },
   };
 }

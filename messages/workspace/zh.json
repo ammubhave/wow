@@ -342,5 +342,10 @@
   "ws_board_menu_move": "移动到…",
   "ws_board_menu_delete_meta": "删除元谜题",
   "ws_board_menu_edit_puzzle": "编辑谜题",
-  "ws_board_menu_delete_puzzle": "删除谜题"
+  "ws_board_menu_delete_puzzle": "删除谜题",
+  "ws_discord_sync_error_permission": "上次 Discord 同步失败：WOW 机器人在你的服务器中缺少权限。请重新连接以授予所需权限。（{detail}）",
+  "ws_discord_sync_error_limit": "上次 Discord 同步达到了 Discord 的上限（每个服务器 500 个频道，每个分类 50 个），因此部分谜题没有频道。（{detail}）",
+  "ws_discord_sync_error_rate_limited": "Discord 正在限制 WOW 更新频道的速度。WOW 会再试一次。（{detail}）",
+  "ws_discord_sync_error_unavailable": "WOW 无法连接 Discord 来更新频道。WOW 会再试一次。（{detail}）",
+  "ws_discord_sync_error_other": "Discord 拒绝了一次频道更新：{detail}"
 }

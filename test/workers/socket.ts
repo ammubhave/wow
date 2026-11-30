@@ -8,6 +8,10 @@ export async function openSocket(
   const ws = response.webSocket;
   if (!ws) throw new Error(`No WebSocket (status ${response.status})`);
   ws.accept();
+  /** How the room closed it (code and reason), once it does. */
+  const closed = new Promise<{code: number; reason: string}>(resolve =>
+    ws.addEventListener("close", event => resolve({code: event.code, reason: event.reason}))
+  );
   const inbox: unknown[] = [];
   let wake: (() => void) | undefined;
   ws.addEventListener("message", event => {
@@ -17,6 +21,7 @@ export async function openSocket(
   return {
     send: (message: unknown) => ws.send(JSON.stringify(message)),
     close: () => ws.close(1000),
+    closed,
     /** The next message (received or still to come) that matches. */
     async next<T>(match: (message: any) => boolean, timeoutMs = 5000): Promise<T> {
       const deadline = Date.now() + timeoutMs;

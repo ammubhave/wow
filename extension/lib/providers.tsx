@@ -11,13 +11,16 @@ import {ThemeProvider, useTheme} from "@/components/theme-provider";
 import {isArchivedError} from "@/lib/archived";
 import {getLocale, getTextDirection} from "@/paraglide/runtime";
 
+// oxlint-disable-next-line import/no-unassigned-import -- the extension's language (read below).
+import "./locale";
+
 // oxlint-disable-next-line import/no-unassigned-import -- the pages' stylesheet.
 import "../assets/app.css";
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-// The pages' language (the browser's, as Paraglide picks it) and its reading direction, as the
-// website's root sets them on <html> (src/routes/__root.tsx).
+// The pages' language (the browser's, as lib/locale.ts picks it) and its reading direction, as
+// the website's root sets them on <html> (src/routes/__root.tsx).
 document.documentElement.lang = getLocale();
 document.documentElement.dir = getTextDirection();
 

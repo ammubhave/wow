@@ -32,7 +32,7 @@ function zonedTime(
 ): Date | null {
   const asUtc = Date.UTC(year, month - 1, day, hour, minute, second);
   try {
-    const parts = new Intl.DateTimeFormat("en-US", {
+    const format = new Intl.DateTimeFormat("en-US", {
       timeZone,
       hourCycle: "h23",
       year: "numeric",
@@ -41,18 +41,25 @@ function zonedTime(
       hour: "numeric",
       minute: "numeric",
       second: "numeric",
-    }).formatToParts(new Date(asUtc));
-    const get = (type: string) => Number(parts.find(p => p.type === type)?.value);
-    const shown = Date.UTC(
-      get("year"),
-      get("month") - 1,
-      get("day"),
-      get("hour"),
-      get("minute"),
-      get("second")
-    );
-    // The zone's offset at that moment, applied the other way.
-    return new Date(asUtc - (shown - asUtc));
+    });
+    /** The zone's offset from UTC at an instant (ms). */
+    const offsetAt = (instant: number) => {
+      const parts = format.formatToParts(new Date(instant));
+      const get = (type: string) => Number(parts.find(p => p.type === type)?.value);
+      const shown = Date.UTC(
+        get("year"),
+        get("month") - 1,
+        get("day"),
+        get("hour"),
+        get("minute"),
+        get("second")
+      );
+      return shown - instant;
+    };
+    // A first guess with the offset hours away from the real moment, then the offset at that
+    // guess: they differ when a clock change falls in between (a time just after one).
+    const guess = asUtc - offsetAt(asUtc);
+    return new Date(asUtc - offsetAt(guess));
   } catch {
     return null;
   }

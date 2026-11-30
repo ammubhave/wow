@@ -97,3 +97,87 @@ describe("Discord sync retries", () => {
     expect((await retryState(stub)).retry).toBeUndefined();
   });
 });
+
+const puzzle = (id: string, name: string) => ({
+  id,
+  name,
+  status: null,
+  importance: null,
+  isMetaPuzzle: false,
+});
+
+/** Discord with one round's category and one puzzle's channel; `answer` handles the rest. */
+function discordWith(answer: (method: string, url: string) => Response | undefined) {
+  vi.restoreAllMocks();
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const method = init?.method ?? "GET";
+    const answered = answer(method, url);
+    if (answered) return answered;
+    if (method === "GET" && url.endsWith("/channels")) {
+      return Response.json([
+        {id: "c", name: "🧩 R", type: 4, parent_id: null},
+        {id: "v", name: "🧩 Old", type: 2, parent_id: "c"},
+      ]);
+    }
+    return Response.json({id: "new"});
+  });
+}
+
+const syncState = (stub: DurableObjectStub<DiscordClient>) =>
+  runInDurableObject(stub, async (client: DiscordClient, state) => ({
+    retry: await state.storage.get<SyncRetry>("syncRetry"),
+    alarm: await state.storage.getAlarm(),
+    error: await client.syncError(),
+  }));
+
+describe("Discord sync problems", () => {
+  it("puts off a rename Discord rate-limits, finishes the rest, and retries it then", async () => {
+    const {guildId, stub} = await connectedWorkspace();
+    await runInDurableObject(stub, (_client: DiscordClient, state) =>
+      state.storage.put("puzzleChannels", {p1: "v"})
+    );
+    const fetch = discordWith((method, url) =>
+      method === "PATCH" && url.endsWith("/channels/v")
+        ? Response.json(
+            {message: "You are being rate limited.", retry_after: 300, global: false},
+            {status: 429}
+          )
+        : undefined
+    );
+    const before = Date.now();
+    await stub.sync({
+      discordGuildId: guildId,
+      rounds: [{name: "R", puzzles: [puzzle("p1", "New"), puzzle("p2", "Other")]}],
+    });
+
+    // The other puzzle still got its channel.
+    expect(fetch).toHaveBeenCalledWith(
+      `https://discord.com/api/v10/guilds/${guildId}/channels`,
+      expect.objectContaining({method: "POST"})
+    );
+    const state = await syncState(stub);
+    expect(state.retry).toEqual({guildId, attempts: 1});
+    expect(state.alarm! - before).toBeGreaterThanOrEqual(300_000);
+    expect(state.error).toBeNull();
+  });
+
+  it("tells the owners when Discord refuses, until a sync goes through", async () => {
+    const {guildId, stub} = await connectedWorkspace();
+    const board = {discordGuildId: guildId, rounds: [{name: "R", puzzles: [puzzle("p1", "P")]}]};
+    discordWith((method, url) =>
+      method === "POST" && url.endsWith(`/guilds/${guildId}/channels`)
+        ? Response.json({code: 50_013, message: "Missing Permissions"}, {status: 403})
+        : undefined
+    );
+    await stub.sync(board);
+    expect((await syncState(stub)).error).toMatchObject({
+      kind: "permission",
+      detail: "50013: Missing Permissions",
+    });
+
+    discordWith(() => undefined);
+    await stub.sync(board);
+    expect((await syncState(stub)).error).toBeNull();
+  });
+});

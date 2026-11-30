@@ -67,6 +67,19 @@ describe("parseHuntCalendar", () => {
     });
   });
 
+  it("gets times just after a clock change right", () => {
+    const hunts = parseHuntCalendar(
+      feed(
+        // Clocks went forward at 2:00 that night, and back at 2:00 on the other.
+        "DTSTART;TZID=America/New_York:20260308T033000\r\nDTEND;TZID=America/New_York:20261101T050000\r\nUID:dst\r\nSUMMARY:Long hunt"
+      )
+    );
+    expect(hunts[0]).toMatchObject({
+      startsAt: new Date("2026-03-08T07:30:00Z"),
+      endsAt: new Date("2026-11-01T10:00:00Z"),
+    });
+  });
+
   it("unwraps Google's redirect links", () => {
     const [hunt] = parseHuntCalendar(
       feed(

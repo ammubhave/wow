@@ -11,9 +11,11 @@ import type {
 import {useWebSocket as useWebSocketBase} from "react-use-websocket/dist/lib/use-websocket";
 
 import {apiSocketProtocols} from "./api-endpoint";
+import {REMOVED_CLOSE_CODE} from "./socket-close";
 
 /**
- * react-use-websocket, reconnecting with backoff for as long as it takes, and with its
+ * react-use-websocket, reconnecting with backoff for as long as it takes (unless the room cut you
+ * off for leaving the workspace, see REMOVED_CLOSE_CODE), and with its
  * `instanceof WebSocket` check off. Some browser extensions replace
  * `window.WebSocket`, which made that check throw an empty `Error` right after the socket opened,
  * leaving it without listeners: realtime updates silently stopped for those people.
@@ -35,6 +37,9 @@ export function useWebSocket<T = unknown>(
       // Signs in with the extension's access token, if it has one (see api-endpoint.ts).
       protocols: apiSocketProtocols(),
       ...options,
+      // Cut off for no longer being in the workspace: trying again would only be refused.
+      shouldReconnect: event =>
+        event.code !== REMOVED_CLOSE_CODE && (options.shouldReconnect?.(event) ?? false),
     },
     connect
   );

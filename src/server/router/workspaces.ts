@@ -37,6 +37,7 @@ import {
 import {startDriveAccess} from "../drive-access";
 import {driveDisconnectedDetail, shareDriveFolder} from "../drive-share";
 import {trackServerEvent} from "../posthog";
+import {disconnectFromWorkspace} from "../removed-member";
 import {getWorkspaceCost} from "../usage-cost";
 import {toWorkspaceRole} from "../workspace-access";
 import {
@@ -367,6 +368,7 @@ export const workspacesRouter = {
       if (left.length === 0) {
         throw new ORPCError("BAD_REQUEST", {message: m.core_server_ws_leave_only_owner()});
       }
+      await disconnectFromWorkspace(context.workspace, context.session.user.id);
       // Their access to the team's Drive folder goes too, in the background.
       if (context.workspace.googleFolderId) {
         const {id, name, email} = context.session.user;
@@ -1074,6 +1076,8 @@ export const workspacesRouter = {
           )
           .returning({id: schema.member.id});
         if (removed.length === 0) throw new ORPCError("NOT_FOUND");
+        // Before the board changes, so they don't get that change (or any after it).
+        await disconnectFromWorkspace(context.workspace, input.userId);
         await invalidateWorkspace(context.workspace.id);
         // Their access to the team's Drive folder goes too (it was shared when they joined), in
         // the background, retried; the owners hear if it can't be done.
@@ -1213,6 +1217,17 @@ export const workspacesRouter = {
       }
     }),
   discord: {
+    /// What went wrong in the last channel sync (a missing permission, a channel limit), for the
+    /// owners; null when it went through.
+    syncError: procedure
+      .input(z.object({workspaceSlug: z.string()}))
+      .use(preauthorize)
+      .use(requireOwner)
+      .handler(async ({context}) => {
+        const guildId = context.workspace.discordGuildId;
+        if (!guildId) return null;
+        return await env.DISCORD_CLIENT.getByName(guildId).syncError();
+      }),
     listTextChannels: procedure
       .input(z.object({workspaceSlug: z.string()}))
       .use(preauthorize)

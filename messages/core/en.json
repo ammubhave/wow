@@ -42,7 +42,6 @@
   "core_server_email_reject_too_big": "This email is too big. Keep it under {mb} MB.",
   "core_server_email_no_subject": "(no subject)",
   "core_server_email_discord_from": "From {from}",
-  "core_server_team_chat": "Team chat",
   "core_ext_popup_intro": "See and update the puzzles of your team next to the hunt pages.",
   "core_ext_popup_sign_in_failed": "Could not sign in. Try again.",
   "core_ext_popup_sign_in": "Sign in to WOW",
@@ -532,5 +531,8 @@
   "core_lib_auth_code_password_already_set": "User already has a password set",
   "core_lib_deleted_user": "Deleted user",
   "core_ext_manifest_name": "WOW for puzzle hunts",
-  "core_ext_manifest_description": "Shows your WOW puzzle next to the hunt page: status, answers, chat and calls."
+  "core_ext_manifest_description": "Shows your WOW puzzle next to the hunt page: status, answers, chat and calls.",
+  "core_lib_auth_delete_only_owner": "You're the only owner of {workspaces}, and other people are still in it. Make one of them an owner first (in the workspace's member settings), then delete your account.",
+  "core_socket_removed_toast": "You're no longer a member of this workspace.",
+  "core_lib_notif_team_chat": "Team chat"
 }

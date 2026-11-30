@@ -3,9 +3,11 @@
  * the guild's existing 🧩 channels, decide which channels to create, move, rename, retire or delete.
  * No I/O here, so it can be unit tested.
  *
- * The model: one category (type 4) per round with unsolved puzzles, and one voice channel (type 2)
- * per unsolved puzzle inside its round's category. Categories and voice channels are matched
- * separately, so a round and a puzzle may share a name.
+ * The model: one category (type 4) per round, made once the round has an unsolved puzzle, and one
+ * voice channel (type 2) per unsolved puzzle inside its round's category. A category stays while
+ * its round does, even with every puzzle done: its retired "✅" channels are still in it, and
+ * Discord would move them to the top of the server if it went. Categories and voice channels are
+ * matched separately, so a round and a puzzle may share a name.
  */
 
 export const CATEGORY = 4;
@@ -41,7 +43,10 @@ export type ExistingChannel = {id: string; name: string; type: number; parentId:
 export type DesiredPuzzle = {id?: string; name: string};
 export type DesiredRound = {name: string; puzzles: DesiredPuzzle[]};
 
-/** Rounds with unsolved puzzles, in board order; rounds sharing a name share a category. */
+/**
+ * Every round with its unsolved puzzles (none, once all are done), in board order; rounds sharing
+ * a name share a category.
+ */
 export function desiredRounds(rounds: SyncRound[]): DesiredRound[] {
   const byName = new Map<string, DesiredRound>();
   for (const round of rounds) {
@@ -57,7 +62,6 @@ export function desiredRounds(rounds: SyncRound[]): DesiredRound[] {
         id: puzzle.id,
         name: channelName(`${puzzle.isMetaPuzzle ? "[META] " : ""}${puzzle.name}`),
       }));
-    if (puzzles.length === 0) continue;
     const name = channelName(round.name);
     const existing = byName.get(name);
     if (existing) existing.puzzles.push(...puzzles);
@@ -91,7 +95,7 @@ export type SyncPlan = {
   retireVoices: {id: string; name: string; parentId: string | null}[];
   /** Surplus voice channels: same name as a puzzle that already has its channel. */
   deleteVoices: string[];
-  /** Categories for rounds that are done, and duplicates of kept ones. Deleted last. */
+  /** Categories of rounds gone (deleted or renamed), and duplicates of kept ones. Deleted last. */
   deleteCategories: string[];
 };
 
@@ -117,7 +121,8 @@ export function planSync(
   for (const round of rounds) {
     const candidates = existingCategories.filter(category => category.name === round.name);
     if (candidates.length === 0) {
-      createCategories.push(round.name);
+      // Only once it has a puzzle channel to hold.
+      if (round.puzzles.length > 0) createCategories.push(round.name);
       continue;
     }
     const best = candidates.reduce((a, b) =>
@@ -252,4 +257,34 @@ export function planRetry(
   const delaySeconds = RETRY_DELAYS_SECONDS[attempts];
   if (delaySeconds === undefined) return {kind: "giveUp", attempts};
   return {kind: "retry", retry: {guildId, attempts: attempts + 1}, delaySeconds};
+}
+
+/** Why the last sync (or part of it) failed, for the owners to see in Settings. */
+export type DiscordSyncErrorKind = "permission" | "limit" | "rateLimited" | "unavailable" | "other";
+
+export type DiscordSyncError = {
+  kind: DiscordSyncErrorKind;
+  /** Discord's own words, e.g. "50013: Missing Permissions". */
+  detail: string;
+  /** When it happened (ms). */
+  at: number;
+};
+
+/**
+ * Sorts a failed Discord request: `code` is Discord's JSON error code (0 if none), `body` its raw
+ * answer. Without a status, the request never got an answer (the network).
+ */
+export function discordErrorKind(
+  status: number | undefined,
+  code: number,
+  body: string
+): DiscordSyncErrorKind {
+  if (status === undefined || status >= 500) return "unavailable";
+  if (status === 429) return "rateLimited";
+  // Missing Access, Missing Permissions: the bot lost its role or channel permissions.
+  if (status === 403 || code === 50_001 || code === 50_013) return "permission";
+  // 30xxx are "Maximum number of … reached" (500 channels a server, say); a category's 50
+  // channels comes back as a form error.
+  if ((code >= 30_000 && code < 31_000) || body.includes("MAX_CHANNELS")) return "limit";
+  return "other";
 }

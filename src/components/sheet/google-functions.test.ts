@@ -67,7 +67,31 @@ describe("SORTN", () => {
   test("descending", () => expect(sortN(data, 1, 0, [[2, false]])).toEqual([["c", 3]]));
 });
 
-test("comparison ignores case, like Google Sheets", () => expect(compare("A", "a")).toBe(0));
+describe("comparison, like Google Sheets", () => {
+  test("ignores case", () => expect(compare("A", "a")).toBe(0));
+  test("orders numbers before text before booleans", () => {
+    expect(compare(100, "1")).toBeLessThan(0);
+    expect(compare("z", false)).toBeLessThan(0);
+    expect(compare(true, 5)).toBeGreaterThan(0);
+    expect(compare(1, true)).toBeLessThan(0);
+  });
+  test("FALSE before TRUE", () => expect(compare(false, true)).toBeLessThan(0));
+  test("blank is the other side's empty value", () => {
+    expect(compare(null, 0)).toBe(0);
+    expect(compare(null, "")).toBe(0);
+    expect(compare(null, false)).toBe(0);
+    expect(compare(null, -1)).toBeGreaterThan(0);
+    expect(compare("a", null)).toBeGreaterThan(0);
+    expect(compare(null, true)).toBeLessThan(0);
+  });
+  test("text by character code, whatever the browser's language", () => {
+    expect(compare("apple", "Banana")).toBeLessThan(0);
+    expect(compare("b", "a")).toBeGreaterThan(0);
+    expect(compare("a", "ab")).toBeLessThan(0);
+    // A locale-aware comparison would put "é" next to "e".
+    expect(compare("é", "z")).toBeGreaterThan(0);
+  });
+});
 
 describe("puzzle functions", () => {
   test("CAESAR shifts letters and keeps case", () => {

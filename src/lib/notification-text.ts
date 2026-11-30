@@ -1,5 +1,6 @@
 import {formatAnswers} from "@/lib/answers";
 import {isolate} from "@/lib/direction";
+import {driveShareReasonText} from "@/lib/drive-share-reason";
 import {getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
 import {m} from "@/paraglide/messages";
 import type {WorkspaceNotification} from "@/server/notifications";
@@ -61,7 +62,12 @@ export function describe(notification: WorkspaceNotification) {
       return {
         title: m.core_lib_notif_mention_title({
           name: isolate(notification.from.name),
-          puzzle: isolate(notification.puzzleName),
+          // The team chat by name in the reader's language, even where an older one stored it.
+          puzzle: isolate(
+            notification.puzzleId === null
+              ? m.core_lib_notif_team_chat()
+              : (notification.puzzleName ?? "")
+          ),
         }),
         body: notification.text,
       };
@@ -78,23 +84,28 @@ export function describe(notification: WorkspaceNotification) {
         }),
         body: m.core_lib_notif_favorite_body({name: isolate(notification.by.name)}),
       };
-    case "driveShareFailed":
+    case "driveShareFailed": {
+      // In the reader's language; older notifications have only the server's words.
+      const detail = notification.reason
+        ? driveShareReasonText(notification.reason)
+        : notification.detail;
       // What to do first: the bell shows only two lines.
       return notification.access === "unshare"
         ? {
             title: m.core_lib_notif_unshare_failed_title({name: isolate(notification.member.name)}),
             body: m.core_lib_notif_unshare_failed_body({
               email: isolate(notification.member.email),
-              detail: notification.detail,
+              detail,
             }),
           }
         : {
             title: m.core_lib_notif_share_failed_title({name: isolate(notification.member.name)}),
             body: m.core_lib_notif_share_failed_body({
               email: isolate(notification.member.email),
-              detail: notification.detail,
+              detail,
             }),
           };
+    }
     default:
       return notification satisfies never;
   }

@@ -1,10 +1,11 @@
 import {ORPCError} from "@orpc/server";
 import {waitUntil} from "cloudflare:workers";
-import {and, desc, eq, isNull, notExists, sql} from "drizzle-orm";
+import {and, desc, eq, inArray, isNull, notExists, sql} from "drizzle-orm";
 import {v7 as uuid7} from "uuid";
 import {z} from "zod";
 
-import {isWithin, placeAmong, placeSchema} from "@/lib/board-order";
+import {feedersUnder, isWithin, placeAmong, placeSchema} from "@/lib/board-order";
+import {chunks} from "@/lib/chunks";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {invariant} from "@/lib/invariant";
@@ -34,6 +35,14 @@ const SWARM_MESSAGE_MAX = 500;
 /** The most time one `recordTime` call can add (the page saves about every minute). */
 export const MAX_TIME_BATCH_SECONDS = 120;
 const HOUR_MS = 3_600_000;
+
+/** Statements moving these puzzles to round `roundId` (a few ids per statement: D1 caps bindings). */
+const moveToRound = (ids: string[], roundId: string | undefined) =>
+  roundId === undefined
+    ? []
+    : chunks(ids, 90).map(batch =>
+        db.update(schema.puzzle).set({roundId}).where(inArray(schema.puzzle.id, batch))
+      );
 
 export const puzzlesRouter = {
   create: procedure
@@ -257,6 +266,8 @@ export const puzzlesRouter = {
       // `parentPuzzleId` is either a round id (move to that round, unassigned) or a puzzle id
       // (assign to that meta, moving into its round). Both are scoped to the caller's workspace.
       let roundId = undefined;
+      // Its feeders (and theirs), which move with it to another round.
+      let feeders: string[] = [];
       if (input.parentPuzzleId !== undefined && input.parentPuzzleId !== null) {
         if (input.parentPuzzleId === puzzle.id) {
           throw new ORPCError("BAD_REQUEST", {message: m.core_server_puzzle_own_parent()});
@@ -302,6 +313,10 @@ export const puzzlesRouter = {
           throw new ORPCError("NOT_FOUND", {
             message: m.core_server_puzzle_round_or_parent_not_found(),
           });
+        }
+        // Not when it stops being a meta: then it lets go of them, and they stay put (below).
+        if (roundId !== puzzle.roundId && input.isMetaPuzzle !== false) {
+          feeders = feedersUnder(workspacePuzzles, puzzle.id);
         }
       }
 
@@ -391,24 +406,27 @@ export const puzzlesRouter = {
           .set({parentPuzzleId: null})
           .where(eq(schema.puzzle.parentPuzzleId, puzzle.id));
       }
-      await db
-        .update(schema.puzzle)
-        .set({
-          roundId,
-          parentPuzzleId: input.parentPuzzleId,
-          name: input.name,
-          answer: input.answer,
-          status: input.status,
-          importance: input.importance,
-          link: input.link,
-          comment: input.comment,
-          commentUpdatedAt,
-          commentUpdatedBy,
-          isMetaPuzzle: input.isMetaPuzzle,
-          tags: input.tags,
-          answerCount: input.answerCount,
-        })
-        .where(eq(schema.puzzle.id, input.id));
+      await db.batch([
+        db
+          .update(schema.puzzle)
+          .set({
+            roundId,
+            parentPuzzleId: input.parentPuzzleId,
+            name: input.name,
+            answer: input.answer,
+            status: input.status,
+            importance: input.importance,
+            link: input.link,
+            comment: input.comment,
+            commentUpdatedAt,
+            commentUpdatedBy,
+            isMetaPuzzle: input.isMetaPuzzle,
+            tags: input.tags,
+            answerCount: input.answerCount,
+          })
+          .where(eq(schema.puzzle.id, input.id)),
+        ...moveToRound(feeders, roundId),
+      ]);
       await invalidateWorkspace(workspaceId);
       // Discord channels only depend on round membership, name, status, importance (Obsolete
       // closes the channel) and meta-ness: skip the sync (which re-reads every round and puzzle)
@@ -487,6 +505,8 @@ export const puzzlesRouter = {
             p.isMetaPuzzle === puzzle.isMetaPuzzle
       );
       const positions = placeAmong(siblings, puzzle.id, input.place);
+      // A meta's feeders (and theirs) go with it to another round.
+      const feeders = roundId === puzzle.roundId ? [] : feedersUnder(puzzles, puzzle.id);
 
       await db.batch([
         db
@@ -498,6 +518,7 @@ export const puzzlesRouter = {
           .map(([id, position]) =>
             db.update(schema.puzzle).set({position}).where(eq(schema.puzzle.id, id))
           ),
+        ...moveToRound(feeders, roundId),
       ]);
       await invalidateWorkspace(workspaceId);
       // Discord channels are grouped by round.

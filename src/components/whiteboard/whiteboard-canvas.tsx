@@ -38,6 +38,13 @@ const ELEMENTS_FLUSH_MS = 200;
 const POINTER_THROTTLE_MS = 100;
 /** How long the first load may take before saying it's taking a while. */
 const SLOW_LOAD_MS = 8000;
+// The room refuses messages over 5000 elements (and very large ones), so big changes (a paste,
+// or catching up after being offline) go out in several.
+const MAX_ELEMENTS_PER_MESSAGE = 1000;
+const MAX_MESSAGE_CHARS = 512 * 1024;
+/** A teammate's image may not be uploaded yet (or the network blipped): tried again, backing off. */
+const FILE_FETCH_ATTEMPTS = 6;
+const FILE_RETRY_BASE_MS = 1000;
 
 type Element = ReturnType<ExcalidrawImperativeAPI["getSceneElementsIncludingDeleted"]>[number];
 type WireElement = {id: string; version: number; versionNonce: number};
@@ -90,7 +97,10 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
   const collaborators = useRef(new Map<SocketId, Collaborator>());
   const peers = useRef(1);
   const uploadedFiles = useRef(new Set<string>());
+  // Images this browser is uploading: their elements wait, so teammates don't fetch them too soon.
+  const pendingUploads = useRef(new Set<string>());
   const requestedFiles = useRef(new Set<string>());
+  const retryTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPointerAt = useRef(0);
   // Socket handlers run outside render, so they read the editor through a ref kept in sync here.
@@ -119,8 +129,40 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
     }
   };
 
+  /** Fetches one of the board's images, retrying while it may still be on its way. */
+  const loadFile = async (fileId: string, attempt = 0) => {
+    let status: number | null = null;
+    try {
+      const response = await fetch(`/api/whiteboard/${puzzleId}/files/${fileId}`);
+      status = response.status;
+      if (response.ok) {
+        const blob = await response.blob();
+        uploadedFiles.current.add(fileId);
+        apiRef.current?.addFiles([asFileData(fileId, blob.type, await blobToDataUrl(blob))]);
+        return;
+      }
+    } catch {
+      // Offline, or the request failed: tried again below.
+    }
+    // A 404 is usually the uploader's upload still in flight; other 4xx won't change.
+    const retryable = status === null || status === 404 || status >= 500;
+    if (!retryable || attempt + 1 >= FILE_FETCH_ATTEMPTS) {
+      // Asked for again if a teammate changes the image.
+      requestedFiles.current.delete(fileId);
+      return;
+    }
+    const timer = setTimeout(
+      () => {
+        retryTimers.current.delete(timer);
+        void loadFile(fileId, attempt + 1);
+      },
+      FILE_RETRY_BASE_MS * 2 ** attempt
+    );
+    retryTimers.current.add(timer);
+  };
+
   /** Fetches images that teammates pasted and this browser doesn't have yet. */
-  const loadMissingFiles = (elements: readonly RemoteExcalidrawElement[]) => {
+  const loadMissingFiles = (elements: readonly Element[]) => {
     const current = apiRef.current;
     if (!current) return;
     const have = current.getFiles();
@@ -129,15 +171,17 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
       const fileId = element.fileId;
       if (have[fileId] || requestedFiles.current.has(fileId)) continue;
       requestedFiles.current.add(fileId);
-      void (async () => {
-        const response = await fetch(`/api/whiteboard/${puzzleId}/files/${fileId}`);
-        if (!response.ok) return;
-        const blob = await response.blob();
-        uploadedFiles.current.add(fileId);
-        current.addFiles([asFileData(fileId, blob.type, await blobToDataUrl(blob))]);
-      })();
+      void loadFile(fileId);
     }
   };
+
+  // The board's first load goes in as Excalidraw's initial data (which it loads a moment after
+  // the editor is ready), so its images are fetched here; later changes fetch theirs in
+  // applyRemote.
+  useEffect(() => {
+    if (api && initialElements) loadMissingFiles(initialElements);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per editor.
+  }, [api]);
 
   const applyRemote = (remote: RemoteExcalidrawElement[]) => {
     const current = apiRef.current;
@@ -200,6 +244,7 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
       const file = files[element.fileId];
       if (!file || uploadedFiles.current.has(file.id)) continue;
       uploadedFiles.current.add(file.id);
+      pendingUploads.current.add(file.id);
       void (async () => {
         let status: number | null = null;
         try {
@@ -214,6 +259,9 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
         } catch {
           // Offline, or the request failed: tried again below.
         }
+        // Its element goes out now, uploaded or not (teammates keep trying to fetch it).
+        pendingUploads.current.delete(file.id);
+        scheduleFlush();
         if (status !== null && status < 300) return;
         // Until it's uploaded, teammates see an empty frame where the image goes.
         if (status === 413 || status === 415) {
@@ -230,7 +278,7 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
     }
   };
 
-  /** Sends every element changed since the room last heard of it, in one message. */
+  /** Sends every element changed since the room last heard of it, in as few messages as fit. */
   const flush = () => {
     flushTimer.current = null;
     const current = apiRef.current;
@@ -240,9 +288,29 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
       element => element.version > (knownVersions.current.get(element.id) ?? -1)
     );
     if (changed.length === 0) return;
-    remember(changed);
     uploadNewFiles(changed, current.getFiles());
-    send({type: "elements", elements: toWire(changed)});
+    // Images still uploading wait for their upload (which flushes again when it's done).
+    const ready = changed.filter(
+      element => element.type !== "image" || !pendingUploads.current.has(element.fileId ?? "")
+    );
+    if (ready.length === 0) return;
+    remember(ready);
+    let batch: Element[] = [];
+    let chars = 0;
+    for (const element of ready) {
+      const size = JSON.stringify(element).length;
+      if (
+        batch.length > 0 &&
+        (batch.length >= MAX_ELEMENTS_PER_MESSAGE || chars + size > MAX_MESSAGE_CHARS)
+      ) {
+        send({type: "elements", elements: toWire(batch)});
+        batch = [];
+        chars = 0;
+      }
+      batch.push(element);
+      chars += size;
+    }
+    send({type: "elements", elements: toWire(batch)});
   };
   const scheduleFlush = () => {
     flushTimer.current ??= setTimeout(flush, ELEMENTS_FLUSH_MS);
@@ -250,6 +318,7 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
   useEffect(
     () => () => {
       if (flushTimer.current) clearTimeout(flushTimer.current);
+      for (const timer of retryTimers.current) clearTimeout(timer);
     },
     []
   );

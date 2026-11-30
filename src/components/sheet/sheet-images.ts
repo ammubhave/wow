@@ -45,7 +45,8 @@ type WithWaitCount = {_decreaseWaiting?: () => void};
  * patched in place rather than overridden.)
  *
  * Files are named by the SHA-256 of their bytes (the server checks), so pasting the same image
- * twice uploads it once.
+ * twice uploads it once. Each pasted image still gets its own random id, as Univer names the
+ * drawing after it (the same id twice in one sheet fails).
  */
 export function uploadImagesToPuzzleFiles(service: IImageIoService, puzzleId: string) {
   service.saveImage = async (file: File): Promise<IImageIoServiceParam> => {
@@ -67,7 +68,7 @@ export function uploadImagesToPuzzleFiles(service: IImageIoService, puzzleId: st
       image.src = preview;
       service.addImageSourceCache(url, ImageSourceType.URL, image);
       return {
-        imageId: id.slice(0, 16),
+        imageId: crypto.randomUUID().replaceAll("-", "").slice(0, 16),
         imageSourceType: ImageSourceType.URL,
         source: url,
         base64Cache: preview,

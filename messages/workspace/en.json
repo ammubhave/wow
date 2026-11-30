@@ -349,5 +349,10 @@
   "ws_board_menu_move": "Move to…",
   "ws_board_menu_delete_meta": "Delete meta",
   "ws_board_menu_edit_puzzle": "Edit puzzle",
-  "ws_board_menu_delete_puzzle": "Delete puzzle"
+  "ws_board_menu_delete_puzzle": "Delete puzzle",
+  "ws_discord_sync_error_permission": "The last Discord sync failed: the WOW bot is missing permissions in your server. Reconnect to give it the permissions it needs. ({detail})",
+  "ws_discord_sync_error_limit": "The last Discord sync hit a Discord limit (500 channels in a server, 50 in a category), so some puzzles have no channel. ({detail})",
+  "ws_discord_sync_error_rate_limited": "Discord is limiting how fast WOW can update channels. WOW will try again. ({detail})",
+  "ws_discord_sync_error_unavailable": "WOW could not reach Discord to update channels. WOW will try again. ({detail})",
+  "ws_discord_sync_error_other": "Discord refused a channel update: {detail}"
 }

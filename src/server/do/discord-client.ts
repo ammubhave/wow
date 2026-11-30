@@ -13,7 +13,9 @@ import * as schema from "@/lib/db/schema";
 
 import {
   CATEGORY,
+  type DiscordSyncError,
   desiredRounds,
+  discordErrorKind,
   planRetry,
   planSync,
   retryAfterSeconds,
@@ -84,17 +86,69 @@ export function postDiscordMessage(channelId: string, content: string) {
   });
 }
 
+const discordErrorSchema = z.object({
+  code: z.number().optional(),
+  message: z.string().optional(),
+  global: z.boolean().optional(),
+});
+
 export class DiscordApiError extends Error {
+  /** Discord's JSON error code (50013 is Missing Permissions, say), or 0. */
+  readonly code: number;
+  /** Discord's words, short: "50013: Missing Permissions". */
+  readonly short: string;
+  /** For a 429: the seconds Discord asked us to wait. */
+  readonly retryAfter: number | undefined;
+  /** For a 429: the bot's limit across all of Discord, not just this request's. */
+  readonly global: boolean;
+
   constructor(
     readonly status: number,
     method: string,
     url: string,
-    detail: string
+    readonly body: string,
+    retryAfterHeader: string | null = null
   ) {
-    super(`Discord ${method} ${url} failed with ${status}: ${detail.slice(0, 500)}`);
+    super(`Discord ${method} ${url} failed with ${status}: ${body.slice(0, 500)}`);
     this.name = "DiscordApiError";
+    let json: unknown;
+    try {
+      json = JSON.parse(body);
+    } catch {
+      // Not JSON: the raw text stands in for Discord's message.
+    }
+    const parsed = discordErrorSchema.safeParse(json).data;
+    this.code = parsed?.code ?? 0;
+    this.short = parsed?.message
+      ? `${parsed.code ? `${parsed.code}: ` : ""}${parsed.message}`
+      : `${status}: ${body.slice(0, 200)}`;
+    this.global = parsed?.global ?? false;
+    this.retryAfter = status === 429 ? retryAfterSeconds(json, retryAfterHeader) : undefined;
   }
 }
+
+/** What went wrong, for the owners (DiscordClient.syncError). */
+function syncError(error: unknown): DiscordSyncError {
+  if (error instanceof DiscordApiError) {
+    return {
+      kind: discordErrorKind(error.status, error.code, error.body),
+      detail: error.short,
+      at: Date.now(),
+    };
+  }
+  return {
+    kind: discordErrorKind(undefined, 0, ""),
+    detail: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+    at: Date.now(),
+  };
+}
+
+/**
+ * Discord refusing to rename a channel for now: it allows only a couple of renames per channel
+ * every ten minutes, and answers more with a long wait. Not the bot's global limit.
+ */
+const isRenameRateLimit = (error: unknown): error is DiscordApiError =>
+  error instanceof DiscordApiError && error.status === 429 && !error.global;
 
 /** A Discord API request that throws a DiscordApiError unless it succeeds; returns the JSON body. */
 async function discordRequest(
@@ -104,7 +158,13 @@ async function discordRequest(
   const response = await fetchDiscord(url, init);
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    throw new DiscordApiError(response.status, init?.method ?? "GET", url, detail);
+    throw new DiscordApiError(
+      response.status,
+      init?.method ?? "GET",
+      url,
+      detail,
+      response.headers.get("retry-after")
+    );
   }
   if (response.status === 204) return undefined;
   return await response.json();
@@ -117,6 +177,17 @@ const PUZZLE_CHANNELS_KEY = "puzzleChannels";
 
 /** Storage key for a failed sync waiting on its retry (the alarm): a SyncRetry. */
 const RETRY_KEY = "syncRetry";
+
+/** Storage key for what went wrong in the last sync, if anything: a DiscordSyncError. */
+const SYNC_ERROR_KEY = "syncError";
+
+/** What a sync that didn't throw still left undone. */
+type SyncOutcome = {
+  /** Something Discord refused (one puzzle's channel, say): the first, for the owners. */
+  problem?: DiscordSyncError;
+  /** Seconds until Discord allows the renames it put off. */
+  renameRetryAfter?: number;
+};
 
 /**
  * Whether trying again later could help: Discord being down or rate-limiting us, or the network.
@@ -150,38 +221,54 @@ export class DiscordClient extends DurableObject<Env> {
   private async drain() {
     let workspace: SyncWorkspace | undefined;
     let failure: unknown;
+    let outcome: SyncOutcome = {};
     while (this.pending) {
       workspace = this.pending;
       this.pending = undefined;
       failure = undefined;
+      outcome = {};
       try {
         // Sequential on purpose: each run must finish before the next starts.
         // oxlint-disable-next-line no-await-in-loop
-        await this.syncOnce(workspace);
+        outcome = await this.syncOnce(workspace);
       } catch (error) {
         console.error("Discord sync failed", error);
         failure = error;
       }
     }
     // Only the last run counts: it synced the latest board, so it covers any that failed before.
-    if (workspace) await this.settle(workspace.discordGuildId, failure);
+    if (workspace) await this.settle(workspace.discordGuildId, failure, outcome);
   }
 
   /**
-   * After a sync: if it failed for a reason that may pass, tries again later (an alarm, so it
-   * happens even if nobody touches the board, and survives this object being restarted). The sync
-   * is idempotent, so a retry just syncs the board as it is then.
+   * After a sync: if it failed for a reason that may pass, or Discord put off some renames, tries
+   * again later (an alarm, so it happens even if nobody touches the board, and survives this
+   * object being restarted). The sync is idempotent, so a retry just syncs the board as it is then.
+   * Also notes what went wrong, for the owners, or that nothing did.
    */
-  private async settle(guildId: string, failure: unknown) {
+  private async settle(guildId: string, failure: unknown, outcome: SyncOutcome) {
+    const problem = failure === undefined ? outcome.problem : syncError(failure);
+    if (problem) await this.ctx.storage.put(SYNC_ERROR_KEY, problem);
+    else await this.ctx.storage.delete(SYNC_ERROR_KEY);
+
     const current = await this.ctx.storage.get<SyncRetry>(RETRY_KEY);
+    const deferred = failure === undefined ? outcome.renameRetryAfter : undefined;
     const step = planRetry(
       current,
       guildId,
-      failure === undefined ? "none" : isRetryable(failure) ? "passing" : "lasting"
+      failure === undefined
+        ? deferred === undefined
+          ? "none"
+          : "passing"
+        : isRetryable(failure)
+          ? "passing"
+          : "lasting"
     );
     if (step.kind === "retry") {
       await this.ctx.storage.put(RETRY_KEY, step.retry);
-      await this.ctx.storage.setAlarm(Date.now() + step.delaySeconds * 1000);
+      // Not before Discord allows the renames again.
+      const seconds = Math.max(step.delaySeconds, (deferred ?? 0) + 1);
+      await this.ctx.storage.setAlarm(Date.now() + seconds * 1000);
       return;
     }
     if (step.kind === "giveUp") {
@@ -206,7 +293,12 @@ export class DiscordClient extends DurableObject<Env> {
     await this.sync(board);
   }
 
-  private async syncOnce(workspace: SyncWorkspace) {
+  /** What went wrong in the last sync, or null if it went through (for the Discord settings). */
+  public async syncError() {
+    return (await this.ctx.storage.get<DiscordSyncError>(SYNC_ERROR_KEY)) ?? null;
+  }
+
+  private async syncOnce(workspace: SyncWorkspace): Promise<SyncOutcome> {
     const guildId = workspace.discordGuildId;
     const existing = await this.channels(guildId);
 
@@ -227,6 +319,13 @@ export class DiscordClient extends DurableObject<Env> {
     // partway, keeping earlier entries for puzzles it didn't reach.
     const puzzleIds = new Set(rounds.flatMap(round => round.puzzles.flatMap(p => p.id ?? [])));
     const settled = new Map<string, string>();
+    const outcome: SyncOutcome = {};
+    // A rename Discord won't do yet: the channel keeps its name, and the retry renames it.
+    const deferRename = (error: DiscordApiError) => {
+      console.warn("Discord sync: putting off a rename", error);
+      const seconds = error.retryAfter ?? 0;
+      outcome.renameRetryAfter = Math.max(outcome.renameRetryAfter ?? 0, seconds);
+    };
 
     // Discord API calls below are intentionally sequential: channel creation order determines
     // channel position, and Discord rate-limits channel create/update/delete per guild.
@@ -251,24 +350,41 @@ export class DiscordClient extends DurableObject<Env> {
             continue;
           }
           if (action.kind === "update") {
-            await this.updateChannel(action.channelId, {
-              ...(action.name !== undefined && {name: `🧩 ${action.name}`}),
-              ...(action.round !== undefined && {parentId: categories.get(action.round) ?? null}),
-            });
+            const parentId =
+              action.round !== undefined ? (categories.get(action.round) ?? null) : undefined;
+            try {
+              await this.updateChannel(action.channelId, {
+                ...(action.name !== undefined && {name: `🧩 ${action.name}`}),
+                ...(parentId !== undefined && {parentId}),
+              });
+            } catch (error) {
+              if (action.name === undefined || !isRenameRateLimit(error)) throw error;
+              deferRename(error);
+              // Still moved to its round now; only the name waits.
+              if (parentId !== undefined) await this.updateChannel(action.channelId, {parentId});
+            }
           }
           if (action.puzzleId) settled.set(action.puzzleId, action.channelId);
         } catch (error) {
           // One puzzle Discord rejects (say, a name it won't take) shouldn't hold up the rest.
           if (!(error instanceof DiscordApiError) || error.status === 429) throw error;
           console.error("Discord sync: skipping a puzzle's channel", error);
+          outcome.problem ??= syncError(error);
         }
       }
 
       for (const channel of plan.retireVoices) {
-        await this.updateChannel(channel.id, {
-          name: `✅ ${channel.name}`,
-          parentId: channel.parentId,
-        });
+        try {
+          await this.updateChannel(channel.id, {
+            name: `✅ ${channel.name}`,
+            parentId: channel.parentId,
+          });
+        } catch (error) {
+          if (!isRenameRateLimit(error)) throw error;
+          // Left as it is: the retry retires it (and only then is its deletion scheduled).
+          deferRename(error);
+          continue;
+        }
         await env.DELETE_CHANNEL_AFTER_DELAY_WORKFLOW.create({
           id: crypto.randomUUID(),
           params: {channelId: channel.id, workspaceId: this.ctx.id.name!},
@@ -291,6 +407,7 @@ export class DiscordClient extends DurableObject<Env> {
       }
     }
     /* oxlint-enable no-await-in-loop */
+    return outcome;
   }
 
   public async createChannel({

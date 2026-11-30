@@ -497,11 +497,26 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
       staleTime: Infinity,
       enabled: false,
     }).data ?? NOTHING_READ;
+  // Older notifications asked for, before this one (see `loadOlder`).
+  const [requestedBefore, setRequestedBefore] = useState<string | null>(null);
   // The notifications socket (shared with NotificationsWebSocket), to send read updates.
   const {sendJsonMessage} = useWebSocket(`/api/notification/${workspaceSlug}`, {
     share: true,
     shouldReconnect: () => true,
     filter: () => false,
+    // A request for older ones made before a reconnect is never answered: forget it, so the list
+    // can ask again (and doesn't spin forever).
+    onOpen: () => setRequestedBefore(null),
+    onMessage: event => {
+      try {
+        const message: unknown = JSON.parse(String(event.data));
+        if (typeof message === "object" && message !== null && "type" in message) {
+          if (message.type === "history") setRequestedBefore(null);
+        }
+      } catch {
+        // Not JSON: NotificationsWebSocket ignores it too.
+      }
+    },
   });
   const sendRead = (message: NotificationClientMessage) => sendJsonMessage(message);
   /** Updates the read state right away; the server confirms (and syncs your other devices). */
@@ -557,7 +572,6 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
   const shown = showAll ? ofTab : ofTab.filter(n => isUnread(n) || n.id === expandedId);
   // Older pages, while showing everything: the unread list is the recent ones.
   const oldestId = notifications.at(-1)?.id;
-  const [requestedBefore, setRequestedBefore] = useState<string | null>(null);
   const loadingOlder = showAll && hasOlder && requestedBefore === oldestId;
   const loadOlder = () => {
     if (!showAll || !hasOlder || !oldestId || requestedBefore === oldestId) return;

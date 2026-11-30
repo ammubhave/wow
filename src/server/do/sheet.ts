@@ -5,6 +5,7 @@ import {z} from "zod";
 
 import {authMiddleware} from "@/server/auth";
 import {type HonoEnv} from "@/server/context";
+import {closeRemoved, openSockets} from "@/server/do/sockets";
 import {deletePuzzleFiles, puzzleFilesPrefix} from "@/server/puzzle-files";
 import {isReadOnlyRequest} from "@/server/workspace-access";
 
@@ -177,6 +178,12 @@ const batched = <T>(items: T[]) =>
     items.slice(i * STORAGE_BATCH, (i + 1) * STORAGE_BATCH)
   );
 
+/** The version a fingerprint was worked out with: `<version>:<hex>`, or none for version 1. */
+function fingerprintVersion(hash: string) {
+  const colon = hash.indexOf(":");
+  return colon === -1 ? "1" : hash.slice(0, colon);
+}
+
 /** Zero-padded so the storage's lexical key order is the log order. */
 const entryKey = (seq: number) => ENTRY_PREFIX + seq.toString().padStart(12, "0");
 const batchAtKey = (seq: number) => BATCH_AT_PREFIX + seq.toString().padStart(12, "0");
@@ -266,7 +273,7 @@ export class SheetRoom extends DurableObject {
       }
       case "snapshot":
         if (this.attachment(ws).readOnly) return;
-        if (m.hash === undefined || this.ctx.getWebSockets().length === 1) {
+        if (m.hash === undefined || openSockets(this.ctx).length === 1) {
           // Nobody to compare with.
           await this.writeSnapshot({seq: m.seq, data: m.data, encoding: m.encoding});
           return;
@@ -335,7 +342,12 @@ export class SheetRoom extends DurableObject {
     for (const sockets of bySeq.values()) sockets.delete(ws);
     bySeq.set(hash, (bySeq.get(hash) ?? new Set()).add(ws));
 
-    const groups = [...bySeq.entries()].filter(([, sockets]) => sockets.size > 0);
+    // Only fingerprints worked out the same way are compared (a tab open from before an update
+    // may compute them differently; see FINGERPRINT_VERSION in sheet-fingerprint.ts).
+    const version = fingerprintVersion(hash);
+    const groups = [...bySeq.entries()].filter(
+      ([groupHash, sockets]) => sockets.size > 0 && fingerprintVersion(groupHash) === version
+    );
     const sizes = groups.map(([, sockets]) => sockets.size).toSorted((a, b) => b - a);
     const majority =
       groups.length === 1 || (sizes[0] ?? 0) > (sizes[1] ?? 0)
@@ -344,12 +356,20 @@ export class SheetRoom extends DurableObject {
     if (groups.length > 1) {
       for (const [groupHash, sockets] of groups) {
         if (groupHash === majority) continue;
-        for (const socket of sockets) this.send(socket, {type: "resync"});
+        for (const socket of sockets) {
+          try {
+            this.send(socket, {type: "resync"});
+          } catch {
+            // Closed meanwhile: it rebuilds from the log when it reconnects anyway.
+          }
+        }
         sockets.clear();
       }
     }
     const candidate = this.candidate;
-    if (!candidate || candidate.seq !== seq) return;
+    if (!candidate || candidate.seq !== seq || fingerprintVersion(candidate.hash) !== version) {
+      return;
+    }
     if (candidate.hash !== majority) {
       this.candidate = null;
     } else if ((bySeq.get(candidate.hash)?.size ?? 0) >= 2) {
@@ -524,13 +544,16 @@ export class SheetRoom extends DurableObject {
   }
 
   depart(ws: WebSocket) {
+    // Someone who left no longer votes on fingerprints.
+    for (const bySeq of this.reports.values()) {
+      for (const sockets of bySeq.values()) sockets.delete(ws);
+    }
     this.broadcast({type: "leave", id: this.attachment(ws).id}, ws);
   }
 
   /** Everyone else connected, with their selections (for a newcomer). */
   peers(except: WebSocket): SheetPeer[] {
-    return this.ctx
-      .getWebSockets()
+    return openSockets(this.ctx)
       .filter(ws => ws !== except)
       .map(ws => this.attachment(ws));
   }
@@ -546,9 +569,17 @@ export class SheetRoom extends DurableObject {
 
   broadcast(data: SheetReceivedMessage, except?: WebSocket) {
     const payload = JSON.stringify(data);
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of openSockets(this.ctx)) {
       if (ws !== except) ws.send(payload);
     }
+  }
+
+  /** Cuts off someone no longer in the workspace (see disconnectFromWorkspace). */
+  async disconnectUser(userId: string) {
+    const theirs = openSockets(this.ctx).filter(ws => this.attachment(ws).userId === userId);
+    closeRemoved(theirs);
+    // Their selections go from everyone else's sheet now, not when (or if) their browser answers.
+    for (const ws of theirs) this.depart(ws);
   }
 
   /**

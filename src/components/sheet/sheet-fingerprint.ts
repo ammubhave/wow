@@ -10,6 +10,13 @@ import type {IWorkbookData} from "@univerjs/presets";
  * ids), and nothing personal or per-browser (filters, selections, add-on resources).
  */
 
+/**
+ * Prefixed to the hash, so the room only compares fingerprints worked out the same way (an open
+ * tab from before an update computes them the old way). Bump it whenever what counts changes.
+ * 1 (unprefixed): filled-down formula cells counted by their computed value.
+ */
+export const FINGERPRINT_VERSION = 2;
+
 type Obj = Record<string, unknown>;
 const isObj = (value: unknown): value is Obj =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -55,9 +62,15 @@ export function fingerprintContent(data: Partial<IWorkbookData>): string {
       if (!isObj(row)) continue;
       for (const [c, cell] of Object.entries(row)) {
         if (!isObj(cell)) continue;
-        const content = typeof cell.f === "string" && cell.f !== "" ? {f: cell.f} : {v: cell.v};
+        // A filled-down formula is stored as its shared formula's id (`si`), without `f`.
+        const content =
+          typeof cell.f === "string" && cell.f !== ""
+            ? {f: cell.f}
+            : typeof cell.si === "string" && cell.si !== ""
+              ? {si: cell.si}
+              : {v: cell.v};
         const s = style(cell.s);
-        if (content.v === undefined && content.f === undefined && s === undefined) continue;
+        if (Object.values(content).every(value => value === undefined) && s === undefined) continue;
         cells.push([Number(r), Number(c), content, s ?? null]);
       }
     }
@@ -76,12 +89,13 @@ export function fingerprintContent(data: Partial<IWorkbookData>): string {
   return canonical(sheets);
 }
 
-/** A hex SHA-256 (first 16 characters) of a workbook's shared content. */
+/** `<version>:` and a hex SHA-256 (first 16 characters) of a workbook's shared content. */
 export async function fingerprint(data: Partial<IWorkbookData>) {
   const bytes = new TextEncoder().encode(fingerprintContent(data));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)]
+  const hex = [...new Uint8Array(digest)]
     .slice(0, 8)
     .map(byte => byte.toString(16).padStart(2, "0"))
     .join("");
+  return `${FINGERPRINT_VERSION}:${hex}`;
 }

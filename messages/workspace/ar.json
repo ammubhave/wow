@@ -396,5 +396,10 @@
   "ws_board_menu_move": "نقل إلى…",
   "ws_board_menu_delete_meta": "حذف لغز الميتا",
   "ws_board_menu_edit_puzzle": "تعديل اللغز",
-  "ws_board_menu_delete_puzzle": "حذف اللغز"
+  "ws_board_menu_delete_puzzle": "حذف اللغز",
+  "ws_discord_sync_error_permission": "فشلت آخر مزامنة مع Discord: تنقص بوت WOW صلاحيات في خادمك. أعد الاتصال لمنحه الصلاحيات التي يحتاجها. ({detail})",
+  "ws_discord_sync_error_limit": "وصلت آخر مزامنة مع Discord إلى أحد حدود Discord (500 قناة في الخادم، و50 في الفئة)، لذا ليس لبعض الألغاز قناة. ({detail})",
+  "ws_discord_sync_error_rate_limited": "يحدّ Discord من سرعة تحديث WOW للقنوات. سيحاول WOW مرة أخرى. ({detail})",
+  "ws_discord_sync_error_unavailable": "تعذّر على WOW الوصول إلى Discord لتحديث القنوات. سيحاول WOW مرة أخرى. ({detail})",
+  "ws_discord_sync_error_other": "رفض Discord تحديثًا لقناة: {detail}"
 }
