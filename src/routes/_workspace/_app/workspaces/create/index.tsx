@@ -119,10 +119,8 @@ function RouteComponent() {
       void queryClient.invalidateQueries();
       form.reset();
       creating.current = false;
-      await router.navigate({
-        to: "/workspaces/create/$workspaceSlug",
-        params: {workspaceSlug: value.workspaceSlug},
-      });
+      // Straight to the board, where the empty state walks the owner through setup.
+      await router.navigate({to: "/$workspaceSlug", params: {workspaceSlug: value.workspaceSlug}});
     },
   });
 

@@ -68,6 +68,7 @@ import {MovePuzzleDialog} from "@/components/move-puzzle-dialog";
 import {BoardSkeleton} from "@/components/page-skeletons";
 import {PuzzleName} from "@/components/page-transition";
 import {SavedGlow} from "@/components/saved-flash";
+import {SetupChecklist} from "@/components/setup-checklist";
 import {SolveSpark} from "@/components/solve-spark";
 import {BoardOpenedAtContext, TeammateChangeFlash} from "@/components/teammate-change-flash";
 import {UserPresenceAvatars} from "@/components/user-hover-card";
@@ -75,6 +76,7 @@ import {usePresences} from "@/features/presences/presences";
 import {VoiceRoomBadge} from "@/features/voice/voice-ui";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
+import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
 import {formatAnswers, parseTypedAnswers, solvedByAnswer, splitAnswers} from "@/lib/answers";
 import {useMountedAt} from "@/lib/arrivals";
 import {isWithin as feedsInto} from "@/lib/board-order";
@@ -1262,6 +1264,8 @@ function BlackboardPage() {
   // re-render whenever the page did, e.g. when collapsing a round.
   const favoriteSet = useMemo(() => new Set(toStringArray(favoritesData)), [favoritesData]);
   // From the unfiltered rounds, so "Hide solved" doesn't change a round's progress.
+  // The owner sees the setup steps on a new workspace's empty board.
+  const isOwner = useIsWorkspaceOwner();
   // Teammates' changes after this flash on their rows (TeammateChangeFlash).
   const boardOpenedAt = useMountedAt();
   const roundProgress = useMemo(
@@ -1921,37 +1925,50 @@ function BlackboardPage() {
                   </EmptyState>
                 )}
                 {workspace.rounds.length === 0 && (
-                  // A new workspace: say what goes here, with the first step one click away. In the
-                  // middle of the board.
-                  <EmptyState className="min-h-0 flex-1 justify-center py-16">
-                    <EmptyState.Header>
-                      {/* Before the hunt starts, a countdown to it in place of the icon. */}
-                      <HuntCountdown
-                        fallback={
-                          <EmptyState.Media variant="icon">
-                            <ListPlusIcon />
-                          </EmptyState.Media>
-                        }
-                      />
-                      <EmptyState.Title>No rounds yet</EmptyState.Title>
-                      {/* How to start, unless nothing can be added. */}
+                  // A new workspace: say what goes here, with the first step one click away (and,
+                  // for its owner, the setup steps under it). In the middle of the board.
+                  <div
+                    className={cn(
+                      "flex min-h-0 flex-1 flex-col items-center",
+                      isOwner && !isReadOnly
+                        ? "gap-10 overflow-y-auto px-4 py-10"
+                        : "justify-center"
+                    )}>
+                    <EmptyState
+                      className={cn(
+                        "justify-center",
+                        isOwner && !isReadOnly ? "py-0" : "flex-1 py-16"
+                      )}>
+                      <EmptyState.Header>
+                        {/* Before the hunt starts, a countdown to it in place of the icon. */}
+                        <HuntCountdown
+                          fallback={
+                            <EmptyState.Media variant="icon">
+                              <ListPlusIcon />
+                            </EmptyState.Media>
+                          }
+                        />
+                        <EmptyState.Title>No rounds yet</EmptyState.Title>
+                        {/* How to start, unless nothing can be added. */}
+                        {!isReadOnly && (
+                          <EmptyState.Description>
+                            Add a round when the hunt unlocks one. Then add its puzzles.
+                          </EmptyState.Description>
+                        )}
+                      </EmptyState.Header>
                       {!isReadOnly && (
-                        <EmptyState.Description>
-                          Add a round when the hunt unlocks one. Then add its puzzles.
-                        </EmptyState.Description>
+                        <EmptyState.Content>
+                          <Button
+                            data-tour="add-first-round"
+                            onPress={() => openDialog({kind: "add-round"})}>
+                            <PlusIcon />
+                            Add a round
+                          </Button>
+                        </EmptyState.Content>
                       )}
-                    </EmptyState.Header>
-                    {!isReadOnly && (
-                      <EmptyState.Content>
-                        <Button
-                          data-tour="add-first-round"
-                          onPress={() => openDialog({kind: "add-round"})}>
-                          <PlusIcon />
-                          Add a round
-                        </Button>
-                      </EmptyState.Content>
-                    )}
-                  </EmptyState>
+                    </EmptyState>
+                    {isOwner && !isReadOnly && <SetupChecklist workspaceSlug={workspaceSlug} />}
+                  </div>
                 )}
               </div>
             </div>

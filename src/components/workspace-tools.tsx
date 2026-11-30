@@ -24,6 +24,8 @@ type Props = {
   redirectUrl: string;
   /** Shows the choice without letting you change it (for members who aren't owners). */
   isDisabled?: boolean;
+  /** Without its own title, where a heading above already names it (the setup checklist). */
+  hideTitle?: boolean;
 };
 
 type Option = {value: string; title: string; description: string; icon: React.ReactNode};
@@ -35,9 +37,11 @@ function ToolChoice({
   value,
   onChange,
   isDisabled,
+  hideTitle = false,
   children,
 }: {
   title: string;
+  hideTitle?: boolean;
   help: React.ReactNode;
   options: [Option, Option];
   value: string;
@@ -49,7 +53,7 @@ function ToolChoice({
   return (
     <>
       <Card.Header>
-        <Card.Title>{title}</Card.Title>
+        {!hideTitle && <Card.Title>{title}</Card.Title>}
         <Card.Description>{help}</Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-6">
@@ -98,7 +102,12 @@ function useSetTools(workspaceSlug: string) {
 }
 
 /** Built-in sheets or Google Sheets, for new puzzles. */
-export function SpreadsheetChoice({workspaceSlug, redirectUrl, isDisabled = false}: Props) {
+export function SpreadsheetChoice({
+  workspaceSlug,
+  redirectUrl,
+  isDisabled = false,
+  hideTitle,
+}: Props) {
   const {sheetsTool} = useWorkspace();
   const setTools = useSetTools(workspaceSlug);
   return (
@@ -121,7 +130,8 @@ export function SpreadsheetChoice({workspaceSlug, redirectUrl, isDisabled = fals
       ]}
       value={sheetsTool}
       onChange={value => setTools({sheetsTool: value === "google" ? "google" : "builtin"})}
-      isDisabled={isDisabled}>
+      isDisabled={isDisabled}
+      hideTitle={hideTitle}>
       <GoogleDriveSetup
         workspaceSlug={workspaceSlug}
         redirectUrl={redirectUrl}
@@ -132,7 +142,7 @@ export function SpreadsheetChoice({workspaceSlug, redirectUrl, isDisabled = fals
 }
 
 /** WOW's own voice calls or Discord voice channels. */
-export function VoiceChoice({workspaceSlug, redirectUrl, isDisabled = false}: Props) {
+export function VoiceChoice({workspaceSlug, redirectUrl, isDisabled = false, hideTitle}: Props) {
   const {voiceTool} = useWorkspace();
   const setTools = useSetTools(workspaceSlug);
   return (
@@ -155,7 +165,8 @@ export function VoiceChoice({workspaceSlug, redirectUrl, isDisabled = false}: Pr
       ]}
       value={voiceTool}
       onChange={value => setTools({voiceTool: value === "discord" ? "discord" : "builtin"})}
-      isDisabled={isDisabled}>
+      isDisabled={isDisabled}
+      hideTitle={hideTitle}>
       <DiscordSetup
         workspaceSlug={workspaceSlug}
         redirectUrl={redirectUrl}
