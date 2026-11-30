@@ -2,6 +2,7 @@ import type {FUniver} from "@univerjs/presets";
 import {toast} from "sonner";
 
 import {track} from "@/lib/analytics";
+import {searchImage} from "@/lib/image-search";
 
 import {makeCrosswordGrid, removeCrosswordGrids} from "./sheet-crossword";
 import {peerColor} from "./sheet-presence";
@@ -11,6 +12,9 @@ const MAX_GRID_SIDE = 50;
 
 /** The "others" group of the cells' right-click menu (a path: position, then group). */
 const CELL_MENU = ["contextMenu.mainArea", "contextMenu.others"];
+
+/** Univer's right-click menu on a sheet image (a drawing), and its "others" group. */
+const IMAGE_MENU = ["contextMenu.drawing", "contextMenu.others"];
 
 /** A person's highlight: a see-through tint of their colour, readable in light and dark sheets. */
 export const highlightColor = (userId: string) => `${peerColor(userId)}4d`;
@@ -40,6 +44,25 @@ export function registerSheetMenus(
   currentUserId: () => string | undefined,
   openTools: () => void
 ) {
+  // Right-clicking an image in the sheet: search the web for it (reverse image search).
+  api
+    .createMenu({
+      id: "wow.search-image",
+      title: "Search the web for this image",
+      icon: "SearchIcon",
+      action: () => {
+        const image = api.getActiveWorkbook()?.getActiveSheet()?.getActiveImages()[0];
+        const source = image?.toBuilder().getSource();
+        if (!source) {
+          toast.error("Select an image in the sheet first.");
+          return;
+        }
+        searchImage(source);
+        track("sheet_image_searched");
+      },
+    })
+    .appendTo(IMAGE_MENU);
+
   api
     .createMenu({
       id: "wow.puzzle-tools",

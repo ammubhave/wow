@@ -1,9 +1,10 @@
 import {Button, Modal, Tooltip} from "@heroui/react";
-import {ExternalLinkIcon, MinusIcon, PlusIcon, RotateCcwIcon} from "lucide-react";
+import {ExternalLinkIcon, ScanSearchIcon, MinusIcon, PlusIcon, RotateCcwIcon} from "lucide-react";
 import type {ReactNode} from "react";
 import {TransformComponent, TransformWrapper} from "react-zoom-pan-pinch";
 
 import {IconTooltip} from "@/components/icon-button";
+import {searchImage} from "@/lib/image-search";
 
 function ControlButton({
   label,
@@ -62,6 +63,11 @@ export function ImageLightbox({src, alt}: {src: string; alt: string}) {
                     </ControlButton>
                     <ControlButton label="Zoom in" onPress={() => void zoomIn()}>
                       <PlusIcon />
+                    </ControlButton>
+                    <ControlButton
+                      label="Search the web for this image"
+                      onPress={() => searchImage(src)}>
+                      <ScanSearchIcon />
                     </ControlButton>
                     <ControlButton
                       label="Open original"

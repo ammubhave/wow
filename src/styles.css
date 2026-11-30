@@ -560,7 +560,9 @@ html:has(:is(.wow-sheet, .wow-whiteboard)) {
 /* Univer (the built-in sheet) mounts its own toaster, and both use the one sonner store: while a
    sheet was open, every toast in the app showed twice (once in Univer's style). Only the app's own
    toaster (__root.tsx) shows them. */
-[class*="univer-"] [data-sonner-toaster] {
+/* Only Univer's own toaster: it carries Univer's classes. (Not "inside a Univer class": Univer puts
+   univer-dark on <html>, which would hide the app's toaster too.) */
+[data-sonner-toaster][class*="univer-"] {
   display: none !important;
 }
 
