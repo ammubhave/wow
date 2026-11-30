@@ -3,6 +3,7 @@ import {useQueryClient} from "@tanstack/react-query";
 import {useRouter} from "@tanstack/react-router";
 import {
   BarChart3Icon,
+  BellOffIcon,
   BellRingIcon,
   ExternalLinkIcon,
   LogOut,
@@ -20,6 +21,7 @@ import {IconButton} from "@/components/icon-button";
 import {useTheme} from "@/components/theme-provider";
 import {forgetPushOnSignOut} from "@/features/notifications/push";
 import {authClient} from "@/lib/auth-client";
+import {useDoNotDisturb} from "@/lib/do-not-disturb";
 import {openHelpChat} from "@/lib/help-chat";
 import {SUPPORT_URL, trackSupportClick} from "@/lib/support";
 
@@ -28,6 +30,7 @@ import {gravatarUrl} from "./user-hover-card";
 /** `children` are extra menu items (e.g. the workspace section) shown above the account items. */
 export function NavUser({children}: {children?: React.ReactNode}) {
   const {theme, setTheme} = useTheme();
+  const [doNotDisturb, setDoNotDisturb] = useDoNotDisturb();
   const router = useRouter();
   const queryClient = useQueryClient();
   const user = authClient.useSession().data?.user;
@@ -138,6 +141,28 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown.SubmenuTrigger>
+            {/* This browser only: pauses pop-ups, desktop notifications and sounds. */}
+            <Dropdown.Item
+              id="do-not-disturb"
+              textValue="Do not disturb"
+              onAction={() => {
+                const on = !doNotDisturb;
+                setDoNotDisturb(on);
+                toast(on ? "Do not disturb is on" : "Do not disturb is off", {
+                  description: on
+                    ? "Pop-ups and sounds are paused in this browser. The bell still collects notifications."
+                    : undefined,
+                });
+              }}>
+              <BellOffIcon />
+              <Label>Do not disturb</Label>
+              <span
+                className={
+                  doNotDisturb ? "text-accent ms-auto text-xs" : "text-muted ms-auto text-xs"
+                }>
+                {doNotDisturb ? "On" : "Off"}
+              </span>
+            </Dropdown.Item>
             <Dropdown.Item id="stats" textValue="My stats" href="/stats">
               <BarChart3Icon />
               <Label>My stats</Label>

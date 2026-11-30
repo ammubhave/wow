@@ -6,6 +6,7 @@ import {toast} from "sonner";
 
 import {voiceMeQueryKey, voiceRoomsQueryKey, voiceSpeakingQueryKey} from "@/hooks/use-workspace";
 import {track as trackEvent} from "@/lib/analytics";
+import {isDoNotDisturb} from "@/lib/do-not-disturb";
 import {useWebSocket} from "@/lib/use-websocket";
 import {workspaceSocketUrl} from "@/lib/workspace-socket";
 import {
@@ -140,7 +141,7 @@ export function VoiceProvider({
     const others = new Set(othersInCall.split(" ").filter(Boolean));
     const now = Date.now();
     lastCall.current = {room, others, joinedAt: room !== previous.room ? now : previous.joinedAt};
-    if (!callSoundsOn()) return;
+    if (!callSoundsOn() || isDoNotDisturb()) return;
     if (room !== previous.room) {
       if (room) playJoinSound();
       else playLeaveSound();

@@ -4,6 +4,7 @@ import {useNavigate} from "@tanstack/react-router";
 import {
   AtSignIcon,
   BellIcon,
+  BellOffIcon,
   CheckCheckIcon,
   FolderLockIcon,
   MailIcon,
@@ -26,6 +27,7 @@ import {track} from "@/lib/analytics";
 import {useMountedAt} from "@/lib/arrivals";
 import {authClient} from "@/lib/auth-client";
 import {celebrate} from "@/lib/confetti";
+import {isDoNotDisturb, useDoNotDisturb} from "@/lib/do-not-disturb";
 import {describe, driveFolderUrl} from "@/lib/notification-text";
 import {orpc} from "@/lib/orpc";
 import {useWebSocket} from "@/lib/use-websocket";
@@ -335,7 +337,8 @@ export function NotificationsWebSocket({
       if (message.type === "email") {
         void queryClient.invalidateQueries({queryKey: orpc.workspaces.emails.key()});
       }
-      if (!popupsAllowed) return;
+      // Do not disturb (account menu, this browser): it's listed in the bell, nothing more.
+      if (!popupsAllowed || isDoNotDisturb()) return;
       // A Drive sharing problem needs an owner to act, so it always pops up.
       const wanted =
         message.type === "solved"
@@ -508,7 +511,9 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
   // next one rings again.
   const openedAt = useMountedAt();
   const newestUnread = notifications.find(isUnread);
-  const ring = newestUnread && newestUnread.timestamp > openedAt ? newestUnread : undefined;
+  const [doNotDisturb] = useDoNotDisturb();
+  const ring =
+    !doNotDisturb && newestUnread && newestUnread.timestamp > openedAt ? newestUnread : undefined;
   // The tab's title counts what's unread, and while you're in another tab, names the latest solve
   // (others', as in the count), so a glance at the tab strip shows what happened.
   const hiddenSince = useHiddenSince();
@@ -597,7 +602,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
         <IconButton
           size="sm"
           variant="ghost"
-          label={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}>
+          label={`Notifications${unread > 0 ? ` (${unread} unread)` : ""}${doNotDisturb ? ", do not disturb is on" : ""}`}>
           <span
             key={ring?.id}
             className={cn(
@@ -605,7 +610,7 @@ export function NotificationBell({workspaceSlug}: {workspaceSlug: string}) {
               ring &&
                 (ring.type === "announcement" ? "animate-bell-ring-strong" : "animate-bell-ring")
             )}>
-            <BellIcon />
+            {doNotDisturb ? <BellOffIcon /> : <BellIcon />}
           </span>
         </IconButton>
         {unread > 0 && (
