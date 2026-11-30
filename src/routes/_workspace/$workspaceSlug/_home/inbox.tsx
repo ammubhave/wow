@@ -1,4 +1,13 @@
-import {Avatar, Button, ScrollShadow, SearchField, Skeleton} from "@heroui/react";
+import {TextShimmer} from "@heroui-pro/react";
+import {
+  Avatar,
+  Button,
+  buttonVariants,
+  InputGroup,
+  ScrollShadow,
+  SearchField,
+  Skeleton,
+} from "@heroui/react";
 import {useInfiniteQuery, useQuery} from "@tanstack/react-query";
 import {createFileRoute, Link, useNavigate} from "@tanstack/react-router";
 import {
@@ -8,6 +17,7 @@ import {
   DownloadIcon,
   InboxIcon,
   PaperclipIcon,
+  SendIcon,
   TypeIcon,
   XIcon,
 } from "lucide-react";
@@ -251,26 +261,69 @@ function EmailListItem({
 function NothingOpen({workspaceSlug, hasEmails}: {workspaceSlug: string; hasEmails: boolean}) {
   const address = contactEmail(workspaceSlug);
   const [copied, markCopied] = useCopied();
+  // A test sent from your own mail app (the real way in), waiting for it to land here.
+  const [testSent, setTestSent] = useState(false);
+  if (hasEmails) {
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+        <div className="bg-surface shadow-surface flex size-12 items-center justify-center rounded-2xl">
+          <InboxIcon className="text-muted size-5" />
+        </div>
+        <h2 className="text-base font-semibold">Nothing open</h2>
+        <p className="text-muted text-sm">Select an email to read it.</p>
+      </div>
+    );
+  }
+  const testHref = `mailto:${address}?${new URLSearchParams({
+    subject: "Test email for the team's WOW Inbox",
+    body: "If the team can read this in the WOW Inbox, the address works.",
+  })
+    .toString()
+    .replaceAll("+", "%20")}`;
   return (
-    <div className="flex h-full min-h-0 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+    // No email yet: the address, ready to give to the hunt, and a way to see that it works.
+    <div className="flex h-full min-h-0 flex-col items-center justify-center gap-5 px-6 py-16 text-center">
       <div className="bg-surface shadow-surface flex size-12 items-center justify-center rounded-2xl">
         <InboxIcon className="text-muted size-5" />
       </div>
       <div className="flex flex-col gap-1">
-        <h2 className="text-base font-semibold">{hasEmails ? "Nothing open" : "No emails yet"}</h2>
-        <p className="text-muted max-w-[360px] text-sm">
-          Emails to <span className="text-foreground font-medium">{address}</span> come to this
-          Inbox, and all members get a notification. Give this address to the hunt as the team
-          contact email.
+        <h2 className="text-base font-semibold">Your team's email address</h2>
+        <p className="text-muted max-w-[380px] text-sm">
+          Give it to the hunt as the team contact. Emails to it come here, and all members get a
+          notification.
         </p>
       </div>
-      <Button
-        size="sm"
-        variant="secondary"
-        onPress={() => void copyAddress(address).then(ok => ok && markCopied())}>
-        <CopiedIcon copied={copied} />
-        {copied ? "Copied" : "Copy address"}
-      </Button>
+      <InputGroup variant="secondary" className="w-full max-w-sm">
+        <InputGroup.Input
+          aria-label="Team email address"
+          readOnly
+          value={address}
+          className="text-center font-mono text-base"
+          onFocus={event => event.currentTarget.select()}
+        />
+        <InputGroup.Suffix className="pe-1">
+          <IconButton
+            size="sm"
+            variant="ghost"
+            label="Copy the email address"
+            onPress={() => void copyAddress(address).then(ok => ok && markCopied())}>
+            <CopiedIcon copied={copied} />
+          </IconButton>
+        </InputGroup.Suffix>
+      </InputGroup>
+      {testSent ? (
+        <TextShimmer className="text-muted text-sm">
+          Waiting for your test email. It shows here when it arrives.
+        </TextShimmer>
+      ) : (
+        <a
+          href={testHref}
+          onClick={() => setTestSent(true)}
+          className={buttonVariants({size: "sm", variant: "secondary"})}>
+          <SendIcon />
+          Send a test email
+        </a>
+      )}
     </div>
   );
 }
