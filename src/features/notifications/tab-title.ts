@@ -2,32 +2,47 @@ import {useEffect, useState} from "react";
 
 /** What this module last put in front of the page's title, so it can be taken off again exactly. */
 let applied = "";
+/**
+ * Each part of the prefix, by who sets it, in the order they show: the bell's unread count first,
+ * then the page's own (a solved puzzle's ✓).
+ */
+const SLOTS = ["bell", "page"] as const;
+type Slot = (typeof SLOTS)[number];
+const parts = new Map<Slot, string>();
+
+/** Puts the current prefix in front of the page's own title (replacing the last one put there). */
+function applyPrefix() {
+  const current = document.title;
+  const base = applied && current.startsWith(applied) ? current.slice(applied.length) : current;
+  applied = SLOTS.map(slot => parts.get(slot) ?? "").join("");
+  const next = applied + base;
+  if (current !== next) document.title = next;
+}
+
+let titleObserver: MutationObserver | null = null;
 
 /**
- * Puts `prefix` in front of the tab's title, and keeps it there as pages set their own titles.
- * Taken off again when the prefix changes or the caller unmounts.
+ * Puts `prefix` in front of the tab's title (in its `slot`), and keeps it there as pages set their
+ * own titles. Taken off again when the prefix changes or the caller unmounts.
  */
-export function useTitlePrefix(prefix: string) {
+export function useTitlePrefix(prefix: string, slot: Slot = "bell") {
   useEffect(() => {
-    const apply = () => {
-      const current = document.title;
-      const base = applied && current.startsWith(applied) ? current.slice(applied.length) : current;
-      applied = prefix;
-      const next = prefix + base;
-      if (current !== next) document.title = next;
-    };
-    apply();
+    parts.set(slot, prefix);
+    applyPrefix();
     // A navigation replaces the <title>: put the prefix back on the new one.
-    const observer = new MutationObserver(apply);
-    observer.observe(document.head, {subtree: true, childList: true, characterData: true});
+    if (!titleObserver) {
+      titleObserver = new MutationObserver(applyPrefix);
+      titleObserver.observe(document.head, {subtree: true, childList: true, characterData: true});
+    }
     return () => {
-      observer.disconnect();
-      if (applied && document.title.startsWith(applied)) {
-        document.title = document.title.slice(applied.length);
+      parts.delete(slot);
+      applyPrefix();
+      if (parts.size === 0) {
+        titleObserver?.disconnect();
+        titleObserver = null;
       }
-      applied = "";
     };
-  }, [prefix]);
+  }, [prefix, slot]);
 }
 
 /** Since when this tab has been in the background, or null while it's in view. */

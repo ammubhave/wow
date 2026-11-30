@@ -1,7 +1,15 @@
+import {useEffect, useRef, useState} from "react";
 import {z} from "zod";
 
-import {joinPresence, leavePresence, setPresences} from "@/features/presences/presences";
+import {
+  joinPresence,
+  leavePresence,
+  setPresenceStatus,
+  setPresences,
+} from "@/features/presences/presences";
 import {apiSocketUrl} from "@/lib/api-endpoint";
+import {useMyStatus} from "@/lib/my-status";
+import {PRESENCE_STATUSES} from "@/lib/presence-status";
 import {useWebSocket} from "@/lib/use-websocket";
 
 const userSchema = z.object({
@@ -9,6 +17,7 @@ const userSchema = z.object({
   name: z.string(),
   email: z.string(),
   image: z.string().nullable(),
+  status: z.enum(PRESENCE_STATUSES).optional(),
 });
 
 /** The room sends everything once on connect, then only who joined or left where. */
@@ -16,6 +25,11 @@ const presenceMessageSchema = z.discriminatedUnion("type", [
   z.object({type: z.literal("snapshot"), presences: z.record(z.string(), userSchema.array())}),
   z.object({type: z.literal("join"), location: z.string(), user: userSchema}),
   z.object({type: z.literal("leave"), location: z.string(), userId: z.string()}),
+  z.object({
+    type: z.literal("status"),
+    userId: z.string(),
+    status: z.enum(PRESENCE_STATUSES).nullable(),
+  }),
 ]);
 
 export function PresencesWebSocket({
@@ -27,11 +41,24 @@ export function PresencesWebSocket({
   puzzleId?: string;
   children: React.ReactNode;
 }) {
+  const [myStatus] = useMyStatus();
   const params = new URLSearchParams({workspaceSlug});
   if (puzzleId) params.set("puzzleId", puzzleId);
-  useWebSocket(apiSocketUrl(`/api/presence?${params}`), {
+  // Your status when the page opened, so the first connection shows it from the start. Read once,
+  // so changing it doesn't reconnect: changes, and the status after a reconnect, are sent below.
+  const [initialStatus] = useState(myStatus);
+  if (initialStatus) params.set("status", initialStatus);
+  const statusRef = useRef(myStatus);
+  const sendRef = useRef<((message: unknown) => void) | null>(null);
+  const {sendJsonMessage} = useWebSocket(apiSocketUrl(`/api/presence?${params}`), {
     share: false,
     shouldReconnect: () => true,
+    // A reconnect starts from the URL's (first) status: say the current one.
+    onOpen: () => {
+      if (!puzzleId && statusRef.current !== initialStatus) {
+        sendRef.current?.({type: "status", status: statusRef.current});
+      }
+    },
     // Dispatch straight from the message handler instead of mirroring `lastJsonMessage` through an
     // effect: no extra render per message, and a malformed message is dropped rather than throwing
     // during commit (which would take down the whole workspace tree).
@@ -47,11 +74,23 @@ export function PresencesWebSocket({
       const message = payload.data;
       if (message.type === "snapshot") setPresences(message.presences);
       else if (message.type === "join") joinPresence(message);
+      else if (message.type === "status") setPresenceStatus(message);
       else leavePresence(message);
     },
     // Nothing reads `lastMessage`; skip storing it so messages don't re-render this component.
     filter: () => false,
   });
+
+  // Your status changed (in this tab or another): tell the room, which tells everyone. The
+  // workspace-wide socket says it; a puzzle's socket would only repeat it.
+  useEffect(() => {
+    sendRef.current = sendJsonMessage;
+  }, [sendJsonMessage]);
+  useEffect(() => {
+    if (statusRef.current === myStatus) return;
+    statusRef.current = myStatus;
+    if (!puzzleId) sendJsonMessage({type: "status", status: myStatus});
+  }, [myStatus, puzzleId, sendJsonMessage]);
 
   return children;
 }

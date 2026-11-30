@@ -12,6 +12,7 @@ import {RelativeTime} from "./activity-log";
 import {ConfirmDialog} from "./confirm-dialog";
 import {useAppForm} from "./form";
 import {LazyMarkdown} from "./lazy-markdown";
+import {SavedNote} from "./saved-flash";
 import {UserHoverCard} from "./user-hover-card";
 
 // Placeholders older versions saved as the comment itself when it was cleared; show them as empty.
@@ -62,6 +63,8 @@ export function CommentBox({
   const [base, setBase] = useState<string | null>(null);
   const changedUnderneath = isEditing && comment !== base;
   const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false);
+  // When you last saved here, for a quiet "Saved ✓" by the heading.
+  const [savedAt, setSavedAt] = useState<number | null>(null);
 
   const workspaceUpdateMutation = useMutation(workspaceMutations.workspaces.update());
   const puzzleUpdateMutation = useMutation(workspaceMutations.puzzles.update());
@@ -80,6 +83,7 @@ export function CommentBox({
     setIsEditing(false);
     if (next === previous) return;
     saveComment(next);
+    setSavedAt(Date.now());
     toast(next ? `${title} updated` : `${title} cleared`, {
       action: {label: "Undo", onClick: () => saveComment(previous)},
     });
@@ -125,7 +129,10 @@ export function CommentBox({
   return (
     <section className="flex flex-col gap-1.5" aria-label={title}>
       <div className="flex min-h-8 items-center gap-2">
-        <h3 className="text-muted flex-1 text-xs font-medium">{title}</h3>
+        <h3 className="text-muted text-xs font-medium">{title}</h3>
+        <span className="flex flex-1">
+          <SavedNote at={isEditing ? null : savedAt} />
+        </span>
         {!isReadOnly && !isEditing && comment && (
           <Tooltip>
             <Tooltip.Trigger>

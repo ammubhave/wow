@@ -16,6 +16,7 @@ import {PresencesWebSocket} from "@/components/presences-websocket";
 import {PuzzleInfoPanel} from "@/components/puzzle-info-panel";
 import {PuzzleSheet} from "@/components/sheet/sheet";
 import {PuzzleWhiteboard} from "@/components/whiteboard/whiteboard";
+import {useTitlePrefix} from "@/features/notifications/tab-title";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {formatPuzzleTime, usePuzzleTimeTracker} from "@/hooks/use-puzzle-time";
 import {track} from "@/lib/analytics";
@@ -53,6 +54,10 @@ function RouteComponent() {
   const navigate = useNavigate();
   // Phones get one view at a time (tabs) instead of side-by-side panels.
   const isWide = useMediaQuery("(min-width: 768px)");
+
+  // A solved puzzle's tab says so: "✓ Tide Tables | WOW".
+  const isSolved = puzzle.data?.status === "solved" || puzzle.data?.status === "backsolved";
+  useTitlePrefix(isSolved ? "✓ " : "", "page");
 
   if (!puzzle.data || !puzzleId) {
     // Unknown or since-deleted puzzle: say so inside the workspace rather than a blank page.

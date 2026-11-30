@@ -2,16 +2,30 @@ import {DurableObject} from "cloudflare:workers";
 import {Hono} from "hono";
 import {z} from "zod";
 
+import {PRESENCE_STATUSES, type PresenceStatus} from "@/lib/presence-status";
 import {authMiddleware} from "@/server/auth";
 import {HonoEnv} from "@/server/context";
 
-type PresenceUser = {id: string; name: string; email: string; image: string | null};
+const statusSchema = z.enum(PRESENCE_STATUSES).nullable();
+
+type PresenceUser = {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+  status?: PresenceStatus;
+};
 type Attachment = {user: PresenceUser; location: string};
 
 export type PresenceMessage =
   | {type: "snapshot"; presences: Record<string, PresenceUser[]>}
   | {type: "join"; location: string; user: PresenceUser}
-  | {type: "leave"; location: string; userId: string};
+  | {type: "leave"; location: string; userId: string}
+  // Someone set their status (null: active again). Applies to them everywhere they are.
+  | {type: "status"; userId: string; status: PresenceStatus | null};
+
+/** What a client sends: its status changed. */
+const clientMessageSchema = z.object({type: z.literal("status"), status: statusSchema});
 
 function attachment(ws: WebSocket): Attachment | null {
   // Sockets accepted before this format (puzzleId/workspaceSlug) are read the same way.
@@ -48,7 +62,9 @@ export class PresenceRoom extends DurableObject<Env> {
       // Broadcast to every participant: keep only what the presence UI renders, not the full
       // session user (email verification state, settings, ...).
       const {id, name, email, image} = session.user;
-      const user: PresenceUser = {id, name, email, image: image ?? null};
+      // The status this browser has set, so a new tab or a reconnect shows it from the start.
+      const status = statusSchema.catch(null).parse(url.searchParams.get("status"));
+      const user: PresenceUser = {id, name, email, image: image ?? null, ...(status && {status})};
       const location = puzzleId ?? workspaceSlug;
       const others = this.ctx.getWebSockets().filter(ws => ws !== server);
       // Only the newcomer gets everything; everyone else hears about the one change, and only if
@@ -62,6 +78,31 @@ export class PresenceRoom extends DurableObject<Env> {
       return new Response(null, {status: 101, webSocket: client});
     });
     return await app.fetch(request, this.env);
+  }
+
+  webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    const from = attachment(ws);
+    if (!from || typeof raw !== "string") return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    const message = clientMessageSchema.safeParse(parsed);
+    if (!message.success) return;
+    const {status} = message.data;
+    // Every socket of theirs (each tab, each place) remembers it, for newcomers' snapshots.
+    for (const socket of this.ctx.getWebSockets()) {
+      const data = attachment(socket);
+      if (data?.user.id !== from.user.id) continue;
+      const {status: _old, ...user} = data.user;
+      socket.serializeAttachment({
+        ...data,
+        user: status ? {...user, status} : user,
+      } satisfies Attachment);
+    }
+    send(this.ctx.getWebSockets(), {type: "status", userId: from.user.id, status});
   }
 
   webSocketClose(ws: WebSocket) {

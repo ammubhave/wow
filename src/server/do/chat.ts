@@ -131,6 +131,9 @@ export const TEAM_CHAT_WORKSPACE_HEADER = "x-wow-team-chat-workspace";
 const mentionedIn = (text: string) =>
   new Set([...text.matchAll(MENTION_PATTERN)].map(match => match[2]!));
 
+/** Whether a message says "@here" (a word of its own, any case). */
+const mentionsHere = (text: string) => /(^|[^\w@])@here\b/i.test(text);
+
 /** The fastest one socket's "typing" pings are relayed (the page sends one every 3s). */
 const TYPING_MIN_INTERVAL_MS = 1500;
 
@@ -402,7 +405,16 @@ export class ChatRoom extends DurableObject<Env> {
    */
   async notifyMentions(sender: Attachment, text: string, previousText = "") {
     const already = mentionedIn(previousText);
-    const toUserIds = [...mentionedIn(text)].filter(id => id !== sender.userId && !already.has(id));
+    const named = [...mentionedIn(text)];
+    // "@here" in a puzzle's chat: everyone with this puzzle's chat open now (once, not again when
+    // the message is edited).
+    if (sender.puzzleId && mentionsHere(text) && !mentionsHere(previousText)) {
+      for (const ws of this.ctx.getWebSockets()) {
+        const userId = getAttachment(ws)?.userId;
+        if (userId && !named.includes(userId)) named.push(userId);
+      }
+    }
+    const toUserIds = named.filter(id => id !== sender.userId && !already.has(id));
     if (toUserIds.length === 0) return;
     // The puzzle's name and workspace now (it may have been renamed or moved since); the team
     // chat knows its workspace.

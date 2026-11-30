@@ -332,6 +332,25 @@
   background-color: transparent;
 }
 
+/* "Saved ✓" after you change something (saved-flash.tsx): in, a moment, out. */
+@theme {
+  --animate-saved-flash: saved-flash 1.8s ease-out forwards;
+}
+@keyframes saved-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  12%,
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 /* Starring a puzzle on the board: the star pops and a few sparks fly off it (--angle per spark). */
 @theme {
   --animate-star-pop: star-pop 450ms cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -494,6 +513,13 @@ html:has(:is(.wow-sheet, .wow-whiteboard)) {
   .wow-sheet footer :is(button[aria-label="Zoom out"], button[aria-label="Zoom in"]) {
     display: none;
   }
+}
+
+/* Univer (the built-in sheet) mounts its own toaster, and both use the one sonner store: while a
+   sheet was open, every toast in the app showed twice (once in Univer's style). Only the app's own
+   toaster (__root.tsx) shows them. */
+[class*="univer-"] [data-sonner-toaster] {
+  display: none !important;
 }
 
 /* Page changes (see page-transition.tsx): the page area cross-fades (HeroUI leaves the document

@@ -5,6 +5,7 @@ import {Card} from "@heroui/react";
 import {Link} from "@tanstack/react-router";
 import {StarIcon} from "lucide-react";
 import {useState} from "react";
+import {cn} from "tailwind-variants";
 
 import {CountUp} from "@/components/count-up";
 import {
@@ -169,7 +170,96 @@ export function TeamStatsSection({
           </Card.Content>
         </Card>
       )}
+
+      {stats.timeline && stats.timeline.bars.length > 1 && (
+        <HuntTimeline timeline={stats.timeline} workspaceSlug={workspaceSlug} />
+      )}
     </section>
+  );
+}
+
+/**
+ * The hunt at a glance: a bar per puzzle, from when it was added to when it was solved (green;
+ * metas gold), or on to now while it's open. Long hunts scroll inside the card.
+ */
+function HuntTimeline({
+  timeline,
+  workspaceSlug,
+}: {
+  timeline: NonNullable<TeamStats["timeline"]>;
+  workspaceSlug: string;
+}) {
+  const {bars, start, end} = timeline;
+  const span = end - start;
+  const at = (time: number) => `${((time - start) / span) * 100}%`;
+  const spansDays = span > 20 * 3_600_000;
+  const ticks = Array.from({length: 5}, (_, i) => start + (span * i) / 4);
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title>Hunt timeline</Card.Title>
+        <Card.Description>
+          Each puzzle from when it was added to when it was solved.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-1">
+        <div className="text-muted grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-3 text-[10px]">
+          <span />
+          <div className="relative h-4">
+            {ticks.map((tick, i) => (
+              <span
+                key={tick}
+                className={cn(
+                  "absolute whitespace-nowrap tabular-nums",
+                  i === 0 ? "" : i === ticks.length - 1 ? "-translate-x-full" : "-translate-x-1/2"
+                )}
+                style={{left: at(tick)}}>
+                {(spansDays ? dayTick : hourTick).format(tick)}
+              </span>
+            ))}
+          </div>
+        </div>
+        <ul className="flex max-h-96 flex-col gap-1 overflow-y-auto" aria-label="Hunt timeline">
+          {bars.map(bar => {
+            const until = bar.solvedAt ?? end;
+            const label = `${bar.name}: ${
+              bar.solvedAt === null
+                ? `open for ${formatDuration(end - bar.unlockedAt)}`
+                : `solved after ${formatDuration(bar.solvedAt - bar.unlockedAt)}`
+            }`;
+            return (
+              <li
+                key={bar.puzzleId}
+                className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] items-center gap-x-3 text-xs">
+                <Link
+                  to="/$workspaceSlug/puzzles/$puzzleId"
+                  params={{workspaceSlug, puzzleId: bar.puzzleId}}
+                  className="truncate hover:underline">
+                  {bar.name}
+                </Link>
+                <div className="bg-default/40 relative h-2.5 rounded-full" title={label}>
+                  <span
+                    aria-label={label}
+                    className={cn(
+                      "absolute inset-y-0 min-w-1 rounded-full",
+                      bar.solvedAt === null
+                        ? "bg-accent/50"
+                        : bar.isMeta
+                          ? "bg-warning"
+                          : "bg-success"
+                    )}
+                    style={{
+                      left: at(bar.unlockedAt),
+                      width: `calc(${at(until)} - ${at(bar.unlockedAt)})`,
+                    }}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Card.Content>
+    </Card>
   );
 }
 

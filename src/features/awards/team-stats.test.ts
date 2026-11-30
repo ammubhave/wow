@@ -76,6 +76,17 @@ describe("computeTeamStats", () => {
     expect(stats.pace.at(-1)).toEqual({time: T0 + 4 * HOUR, unlocked: 4, solved: 3});
   });
 
+  it("lays out a timeline bar per puzzle, open ones running on to now", () => {
+    expect(stats.timeline?.start).toBe(T0);
+    expect(stats.timeline?.end).toBe(T0 + 4 * HOUR);
+    expect(stats.timeline?.bars.map(b => [b.puzzleId, b.unlockedAt - T0, b.solvedAt])).toEqual([
+      ["a", 0, T0 + 30 * MIN],
+      ["b", 0, T0 + 2 * HOUR + 5 * MIN],
+      ["m", 10 * MIN, T0 + 2 * HOUR],
+      ["c", HOUR, null],
+    ]);
+  });
+
   it("has no recent rate once the hunt is over", () => {
     const over = computeTeamStats({
       events,

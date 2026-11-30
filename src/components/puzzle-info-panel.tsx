@@ -33,6 +33,7 @@ import {PuzzleGuesses} from "@/components/guess-queue";
 import {IconButton} from "@/components/icon-button";
 import {PuzzleName} from "@/components/page-transition";
 import {HelpedToggle, PuzzleContributorAvatars} from "@/components/puzzle-contributors";
+import {SavedGlow} from "@/components/saved-flash";
 import {SolveSpark} from "@/components/solve-spark";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
@@ -104,6 +105,8 @@ export function PuzzleInfoPanel({
   // and only a field that is actually being typed into holds on to its own value.
   // The answer you last saved here, so it doesn't decrypt back at you; a teammate's does.
   const [committedAnswer, setCommittedAnswer] = useState<string | null>(null);
+  // When you last saved an answer here: the field glows green with a check (saved-flash.tsx).
+  const [answerSavedAt, setAnswerSavedAt] = useState<number | null>(null);
   const decryptingAnswer = useDecryptOnChange(puzzle.answer ?? "", committedAnswer);
   const form = useAppForm({
     defaultValues: {
@@ -259,6 +262,7 @@ export function PuzzleInfoPanel({
                   }
                   if (form.state.isValid) {
                     const currentStatus = form.getFieldValue("status");
+                    setAnswerSavedAt(Date.now());
                     if (
                       fieldApi.state.value !== "" &&
                       currentStatus !== "solved" &&
@@ -272,7 +276,7 @@ export function PuzzleInfoPanel({
                 },
               }}
               children={field => (
-                <div className="min-w-0">
+                <div className="relative min-w-0 rounded-[inherit]">
                   <InputGroup fullWidth variant="secondary">
                     <field.InputGroupInputField
                       aria-label="Answer"
@@ -285,6 +289,7 @@ export function PuzzleInfoPanel({
                       }}
                     />
                   </InputGroup>
+                  <SavedGlow at={answerSavedAt} />
                 </div>
               )}
             />

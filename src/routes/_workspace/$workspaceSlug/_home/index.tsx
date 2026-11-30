@@ -67,6 +67,7 @@ import {IconButton, IconTooltip, NativeTooltip} from "@/components/icon-button";
 import {MovePuzzleDialog} from "@/components/move-puzzle-dialog";
 import {BoardSkeleton} from "@/components/page-skeletons";
 import {PuzzleName} from "@/components/page-transition";
+import {SavedGlow} from "@/components/saved-flash";
 import {SolveSpark} from "@/components/solve-spark";
 import {BoardOpenedAtContext, TeammateChangeFlash} from "@/components/teammate-change-flash";
 import {UserPresenceAvatars} from "@/components/user-hover-card";
@@ -563,6 +564,8 @@ function AnswerInput({
   const [draft, setDraft] = useState<string | null>(null);
   // The answer you last committed here, so it doesn't decrypt back at you.
   const [committed, setCommitted] = useState<string | null>(null);
+  // When you last saved an answer here: the cell glows green with a check (saved-flash.tsx).
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const isMulti = count > 1;
   const commit = () => {
     if (draft === null) return;
@@ -570,6 +573,7 @@ function AnswerInput({
     const answer = isMulti ? (parseTypedAnswers(draft) ?? "") : draft.toUpperCase();
     if (answer !== (value ?? "")) {
       setCommitted(isMulti ? formatAnswers(answer) : answer);
+      setSavedAt(Date.now());
       onCommit(answer);
     }
   };
@@ -585,22 +589,25 @@ function AnswerInput({
     );
   }
   return (
-    <input
-      aria-label={`Answer for ${puzzleName}`}
-      className={ANSWER_INPUT_CLASS}
-      placeholder={isMulti ? `${found}/${count} answers` : undefined}
-      title={isMulti ? `${found} of ${count} answers. Separate the answers with ";".` : undefined}
-      value={draft ?? decrypting ?? shown}
-      onFocus={() => {
-        if (isMulti) setDraft(splitAnswers(value).join("; "));
-      }}
-      onChange={e => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={e => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        else if (e.key === "Escape") setDraft(null);
-      }}
-    />
+    <>
+      <input
+        aria-label={`Answer for ${puzzleName}`}
+        className={ANSWER_INPUT_CLASS}
+        placeholder={isMulti ? `${found}/${count} answers` : undefined}
+        title={isMulti ? `${found} of ${count} answers. Separate the answers with ";".` : undefined}
+        value={draft ?? decrypting ?? shown}
+        onFocus={() => {
+          if (isMulti) setDraft(splitAnswers(value).join("; "));
+        }}
+        onChange={e => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={e => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          else if (e.key === "Escape") setDraft(null);
+        }}
+      />
+      <SavedGlow at={savedAt} />
+    </>
   );
 }
 

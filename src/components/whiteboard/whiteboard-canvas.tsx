@@ -19,6 +19,7 @@ import {Button} from "@heroui/react";
 import {useEffect, useRef, useState} from "react";
 import {toast} from "sonner";
 
+import {LoadingLine} from "@/components/page-skeletons";
 import {useResolvedTheme} from "@/components/theme-provider";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useWebSocket} from "@/lib/use-websocket";
@@ -270,7 +271,8 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
             </Button>
           </>
         ) : (
-          "Sharpening the markers…"
+          // One of the board's loading lines, picked at random.
+          <LoadingLine />
         )}
       </div>
     );

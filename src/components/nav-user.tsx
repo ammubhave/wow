@@ -4,6 +4,7 @@ import {useRouter} from "@tanstack/react-router";
 import {
   BarChart3Icon,
   BellOffIcon,
+  CircleDotIcon,
   BellRingIcon,
   ExternalLinkIcon,
   LogOut,
@@ -23,6 +24,8 @@ import {forgetPushOnSignOut} from "@/features/notifications/push";
 import {authClient} from "@/lib/auth-client";
 import {useDoNotDisturb} from "@/lib/do-not-disturb";
 import {openHelpChat} from "@/lib/help-chat";
+import {STATUS_LABELS, useMyStatus} from "@/lib/my-status";
+import {PRESENCE_STATUSES} from "@/lib/presence-status";
 import {SUPPORT_URL, trackSupportClick} from "@/lib/support";
 
 import {gravatarUrl} from "./user-hover-card";
@@ -31,6 +34,7 @@ import {gravatarUrl} from "./user-hover-card";
 export function NavUser({children}: {children?: React.ReactNode}) {
   const {theme, setTheme} = useTheme();
   const [doNotDisturb, setDoNotDisturb] = useDoNotDisturb();
+  const [myStatus, setMyStatus] = useMyStatus();
   const router = useRouter();
   const queryClient = useQueryClient();
   const user = authClient.useSession().data?.user;
@@ -138,6 +142,40 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                     <Dropdown.ItemIndicator />
                     <Label>Disabled</Label>
                   </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown.SubmenuTrigger>
+            {/* Your status, for the team: shown in hover cards and the online list (presence). */}
+            <Dropdown.SubmenuTrigger>
+              <Dropdown.Item id="status" textValue="Status">
+                <CircleDotIcon />
+                <Label>Status</Label>
+                <Dropdown.SubmenuIndicator />
+              </Dropdown.Item>
+              <Dropdown.Popover>
+                <Dropdown.Menu
+                  selectedKeys={[myStatus ?? "active"]}
+                  selectionMode="single"
+                  disallowEmptySelection
+                  onSelectionChange={key => {
+                    if (!(key instanceof Set)) return;
+                    const value = key.values().next().value;
+                    setMyStatus(
+                      value === "away" || value === "break" || value === "sleeping" ? value : null
+                    );
+                  }}>
+                  <Dropdown.Item id="active" textValue="Active">
+                    <Dropdown.ItemIndicator />
+                    <Label>Active</Label>
+                  </Dropdown.Item>
+                  {PRESENCE_STATUSES.map(id => (
+                    <Dropdown.Item key={id} id={id} textValue={STATUS_LABELS[id].label}>
+                      <Dropdown.ItemIndicator />
+                      <Label>
+                        {STATUS_LABELS[id].emoji} {STATUS_LABELS[id].label}
+                      </Label>
+                    </Dropdown.Item>
+                  ))}
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown.SubmenuTrigger>

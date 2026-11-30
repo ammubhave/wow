@@ -654,7 +654,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                 </EmptyState.Media>
                 <EmptyState.Title>No messages yet</EmptyState.Title>
                 <EmptyState.Description>
-                  Type @ to mention a member. Send !help to see Eggö's commands.
+                  Type @ to mention a member.
+                  {puzzleId && " Type @here to notify everyone on this puzzle."} Send !help to see
+                  Eggö's commands.
                 </EmptyState.Description>
               </EmptyState.Header>
             </EmptyState>
@@ -870,6 +872,8 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
                               {images.map(image => (
                                 <ChatAttachment
                                   key={image.key}
+                                  // Pasted, dropped or picked: it pops in, so you see it was added.
+                                  className="animate-in fade-in zoom-in-75 duration-200 ease-out motion-reduce:animate-none"
                                   mimeType={image.file.type}
                                   name={image.file.name}
                                   size={image.file.size}

@@ -2,8 +2,10 @@ import {HoverCard} from "@heroui-pro/react";
 import {Avatar, Chip} from "@heroui/react";
 import NumberFlow from "@number-flow/react";
 import {useState} from "react";
+import {cn} from "tailwind-variants";
 
 import {usePresences} from "@/features/presences/presences";
+import {isOut, STATUS_LABELS} from "@/lib/my-status";
 
 import {UserHoverCard, userAvatarSrc, userInitials} from "./user-hover-card";
 
@@ -35,7 +37,12 @@ export function PresencesCard({id}: {id: string}) {
                 <Avatar.Image src={userAvatarSrc(user)} alt="" />
                 <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
               </Avatar>
-              <span>{user.name}</span>
+              <span className={cn(isOut(user.status) && "text-muted")}>{user.name}</span>
+              {user.status && (
+                <span title={STATUS_LABELS[user.status].label}>
+                  {STATUS_LABELS[user.status].emoji}
+                </span>
+              )}
             </div>
           </UserHoverCard>
         ))}

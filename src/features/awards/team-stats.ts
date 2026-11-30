@@ -37,6 +37,15 @@ export type TimedSolve = {
 
 export type PacePoint = {time: number; unlocked: number; solved: number};
 
+/** A puzzle on the hunt timeline: from when it was added to when it was solved (null: still open). */
+export type TimelineBar = {
+  puzzleId: string;
+  name: string;
+  isMeta: boolean;
+  unlockedAt: number;
+  solvedAt: number | null;
+};
+
 export type RoundStats = {
   id: string;
   name: string;
@@ -64,6 +73,8 @@ export type TeamStats = {
   metas: TimedSolve[];
   rounds: RoundStats[];
   pace: PacePoint[];
+  /** Each puzzle added while the log ran, in the order added; and the span it covers. */
+  timeline: {bars: TimelineBar[]; start: number; end: number} | null;
 };
 
 export const isSolve = (status: string | null) => status === "solved" || status === "backsolved";
@@ -210,7 +221,38 @@ export function computeTeamStats({
     metas: timed.filter(solve => solve.isMeta).toSorted((a, b) => a.solvedAt - b.solvedAt),
     rounds: roundStats,
     pace,
+    timeline: timelineOf(puzzles, unlockedAt, solvedAt, start, end),
   };
+}
+
+/** The hunt timeline: a bar per puzzle added while the log ran (others have no start). */
+function timelineOf(
+  puzzles: StatsPuzzle[],
+  unlockedAt: ReadonlyMap<string, number>,
+  solvedAt: ReadonlyMap<string, number>,
+  start: number | undefined,
+  end: number
+): TeamStats["timeline"] {
+  const bars: TimelineBar[] = puzzles
+    .flatMap(puzzle => {
+      const unlocked = unlockedAt.get(puzzle.id);
+      if (unlocked === undefined) return [];
+      const solved = isSolve(puzzle.status) ? (solvedAt.get(puzzle.id) ?? null) : null;
+      return [
+        {
+          puzzleId: puzzle.id,
+          name: puzzle.name,
+          isMeta: puzzle.isMetaPuzzle,
+          unlockedAt: unlocked,
+          solvedAt: solved !== null && solved >= unlocked ? solved : null,
+        },
+      ];
+    })
+    .toSorted((a, b) => a.unlockedAt - b.unlockedAt);
+  if (bars.length === 0) return null;
+  const from = Math.min(start ?? bars[0]!.unlockedAt, bars[0]!.unlockedAt);
+  const to = Math.max(end, ...bars.map(bar => bar.solvedAt ?? bar.unlockedAt));
+  return to > from ? {bars, start: from, end: to} : null;
 }
 
 /** "45m", "3h 20m", "1d 4h": a duration at a glance. */

@@ -1,6 +1,13 @@
+import type {PresenceStatus} from "@/lib/presence-status";
 import {createStore, useStore} from "@/lib/store";
 
-type Presence = {id: string; name: string; email: string; image: string | null};
+type Presence = {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+  status?: PresenceStatus;
+};
 
 /** Who's where: each location (a puzzle id, or the workspace slug) and the people there. */
 const presences = createStore<Record<string, Presence[]>>({});
@@ -15,7 +22,8 @@ const samePeople = (a: Presence[], b: Presence[]) =>
       u.id === b[i]!.id &&
       u.name === b[i]!.name &&
       u.email === b[i]!.email &&
-      u.image === b[i]!.image
+      u.image === b[i]!.image &&
+      u.status === b[i]!.status
   );
 
 /**
@@ -58,6 +66,42 @@ export function leavePresence({location, userId}: {location: string; userId: str
     return Object.fromEntries(Object.entries(current).filter(([key]) => key !== location));
   });
 }
+
+/** Someone set their status: it changes wherever they are. */
+export function setPresenceStatus({
+  userId,
+  status,
+}: {
+  userId: string;
+  status: PresenceStatus | null;
+}) {
+  presences.update(current => {
+    let changed = false;
+    const next: Record<string, Presence[]> = {};
+    for (const [location, people] of Object.entries(current)) {
+      next[location] = people.some(u => u.id === userId && u.status !== (status ?? undefined))
+        ? people.map(u => {
+            if (u.id !== userId) return u;
+            changed = true;
+            const {status: _old, ...rest} = u;
+            return status ? {...rest, status} : rest;
+          })
+        : people;
+    }
+    return changed ? next : current;
+  });
+}
+
+/** Someone's status, from wherever they're present (undefined if they're active or not here). */
+export const useStatusOf = (userId: string | undefined) =>
+  useStore(presences, state => {
+    if (userId === undefined) return undefined;
+    for (const people of Object.values(state)) {
+      const person = people.find(u => u.id === userId);
+      if (person) return person.status;
+    }
+    return undefined;
+  });
 
 /** The people at a location (a puzzle id, or the workspace slug). */
 export const usePresences = (location: string) =>

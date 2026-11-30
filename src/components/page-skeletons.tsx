@@ -364,7 +364,7 @@ export function HomeSkeleton() {
 /** The board's height for a row (and a round's heading), as the board's ROW_HEIGHT. */
 const BOARD_ROW = "h-[37px]";
 
-/** A little something to read while the board loads. */
+/** A little something to read while something loads (the board, the whiteboard). */
 const LOADING_LINES = [
   "Shuffling the puzzle pieces…",
   "Untangling the red herrings…",
@@ -373,9 +373,19 @@ const LOADING_LINES = [
   "Sharpening the pencils…",
   "Checking under the metas…",
   "Waking up the waffle…",
+  "Indexing the first letters…",
+  "Reading the flavor text twice…",
+  "Converting from semaphore…",
+  "Looking for the acrostic…",
+  "Sorting the feeders…",
+  "Checking the answer for typos…",
+  "Toasting another waffle…",
+  "Counting the dots in the braille…",
+  "Asking for a hint (just kidding)…",
+  "Lining up the diagonals…",
 ];
 
-function LoadingLine() {
+export function LoadingLine() {
   const [line] = useState(() => LOADING_LINES[Math.floor(Math.random() * LOADING_LINES.length)]);
   return (
     // A server-rendered shell picks its own line; whichever, it's the same size.

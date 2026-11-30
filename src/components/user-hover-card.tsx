@@ -7,8 +7,10 @@ import {useEffect, useState} from "react";
 import {cn} from "tailwind-variants";
 
 import {AwardBadges, AwardsSummary} from "@/features/awards/awards-provider";
-import {useWhereIs} from "@/features/presences/presences";
+import {useStatusOf, useWhereIs} from "@/features/presences/presences";
 import {useOptionalWorkspace} from "@/hooks/use-workspace";
+import {isOut, STATUS_LABELS} from "@/lib/my-status";
+import type {PresenceStatus} from "@/lib/presence-status";
 
 type User = {id?: string; name: string; email: string | null; image: string | null};
 
@@ -64,12 +66,26 @@ export function UserHoverCard({
             <AwardBadges userId={user.id} plain />
           </div>
         </div>
+        {/* Away, on a break or sleeping (their Status, in the account menu). */}
+        <TheirStatus userId={user.id} />
         {/* The puzzles they have open right now, to join them. */}
         <WhereTheyAre userId={user.id} />
         {/* The awards they lead (from the Leaderboard), and the ones they're close to. */}
         <AwardsSummary userId={user.id} />
       </HoverCard.Content>
     </HoverCard>
+  );
+}
+
+/** In a hover card: their status, if they set one. */
+function TheirStatus({userId}: {userId: string | undefined}) {
+  const status = useStatusOf(userId);
+  if (!status) return null;
+  const {label, emoji} = STATUS_LABELS[status];
+  return (
+    <span className="text-muted text-xs">
+      {emoji} {label}
+    </span>
   );
 }
 
@@ -160,14 +176,21 @@ export function UserPresenceAvatars({
   users,
   max = 4,
 }: {
-  users: readonly (User & {id: string})[];
+  users: readonly (User & {id: string; status?: PresenceStatus})[];
   max?: number;
 }) {
   const {initialIds, leaving} = useComingAndGoing(users);
   if (users.length === 0 && leaving.length === 0) return null;
-  const avatar = (user: User & {id: string}, className?: string) => (
+  const avatar = (user: User & {id: string; status?: PresenceStatus}, className?: string) => (
     <UserHoverCard key={user.id} user={user}>
-      <Avatar size="sm" className={cn("size-6 cursor-default text-[10px]", className)}>
+      <Avatar
+        size="sm"
+        // Away or asleep (their Status): dimmed, so the people actually on it stand out.
+        className={cn(
+          "size-6 cursor-default text-[10px]",
+          isOut(user.status) && "opacity-45",
+          className
+        )}>
         <Avatar.Image src={userAvatarSrc(user)} alt={user.name} />
         <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
       </Avatar>
