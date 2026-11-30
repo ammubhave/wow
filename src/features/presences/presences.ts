@@ -62,3 +62,17 @@ export function leavePresence({location, userId}: {location: string; userId: str
 /** The people at a location (a puzzle id, or the workspace slug). */
 export const usePresences = (location: string) =>
   useStore(presences, state => state[location] ?? NO_PRESENCES);
+
+/**
+ * The places someone is at (puzzle ids and the workspace slug), as one string ("a b c", sorted) so
+ * it stays the same value while they don't move.
+ */
+export const useWhereIs = (userId: string | undefined) =>
+  useStore(presences, state =>
+    userId === undefined
+      ? ""
+      : Object.keys(state)
+          .filter(location => state[location]!.some(u => u.id === userId))
+          .toSorted()
+          .join(" ")
+  );

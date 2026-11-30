@@ -136,6 +136,11 @@ export function WorkspaceProvider({
   );
 }
 
+/** The workspace, or null outside one (for components also shown elsewhere, like hover cards). */
+export function useOptionalWorkspace() {
+  return useContext(WorkspaceContext);
+}
+
 export function useWorkspace() {
   const workspace = useContext(WorkspaceContext);
   if (!workspace) throw new Error("useWorkspace must be used within a WorkspaceProvider");

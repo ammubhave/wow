@@ -1,10 +1,14 @@
 import {HoverCard} from "@heroui-pro/react";
 import {Avatar, AvatarGroup, Chip} from "@heroui/react";
+import {Link} from "@tanstack/react-router";
 import {sha256} from "js-sha256";
+import {ArrowRightIcon} from "lucide-react";
 import {useEffect, useState} from "react";
 import {cn} from "tailwind-variants";
 
 import {AwardBadges, AwardsSummary} from "@/features/awards/awards-provider";
+import {useWhereIs} from "@/features/presences/presences";
+import {useOptionalWorkspace} from "@/hooks/use-workspace";
 
 type User = {id?: string; name: string; email: string | null; image: string | null};
 
@@ -60,10 +64,44 @@ export function UserHoverCard({
             <AwardBadges userId={user.id} plain />
           </div>
         </div>
+        {/* The puzzles they have open right now, to join them. */}
+        <WhereTheyAre userId={user.id} />
         {/* The awards they lead (from the Leaderboard), and the ones they're close to. */}
         <AwardsSummary userId={user.id} />
       </HoverCard.Content>
     </HoverCard>
+  );
+}
+
+/** Most puzzles a hover card lists for one person (several tabs). */
+const MAX_PLACES = 3;
+
+/** In a hover card: the puzzles this person has open now, as links. Nothing outside a workspace. */
+function WhereTheyAre({userId}: {userId: string | undefined}) {
+  const workspace = useOptionalWorkspace();
+  const where = useWhereIs(userId);
+  if (!workspace || !where) return null;
+  const puzzles = workspace.rounds.flatMap(round => round.puzzles);
+  const open = where
+    .split(" ")
+    .flatMap(id => puzzles.filter(p => p.id === id))
+    .slice(0, MAX_PLACES);
+  if (open.length === 0) return null;
+  return (
+    <div className="flex min-w-0 flex-col gap-1 text-xs">
+      <span className="text-muted">Working on</span>
+      {open.map(puzzle => (
+        <Link
+          key={puzzle.id}
+          to="/$workspaceSlug/puzzles/$puzzleId"
+          params={{workspaceSlug: workspace.slug, puzzleId: puzzle.id}}
+          className="text-foreground hover:text-accent flex min-w-0 items-center gap-1.5 font-medium">
+          <span className="bg-success size-1.5 shrink-0 rounded-full" aria-hidden />
+          <span className="truncate">{puzzle.name}</span>
+          <ArrowRightIcon className="size-3 shrink-0" aria-hidden />
+        </Link>
+      ))}
+    </div>
   );
 }
 
