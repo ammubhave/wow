@@ -4,7 +4,7 @@ import {createFileRoute, redirect, useRouter} from "@tanstack/react-router";
 import {useRef, useState} from "react";
 
 import {AuthLayout, BackToLogin, FormError} from "@/components/auth-layout";
-import {Captcha, captchaHeaders} from "@/components/captcha";
+import {Captcha, captchaHeaders, captchaPending} from "@/components/captcha";
 import {useAppForm} from "@/components/form";
 import {AuthSkeleton} from "@/components/page-skeletons";
 import {authClient} from "@/lib/auth-client";
@@ -29,6 +29,8 @@ function RouteComponent() {
   const form = useAppForm({
     defaultValues: {email: "", token: ""},
     onSubmit: async ({value}) => {
+      // Enter pressed before Turnstile is done (the button waits for it).
+      if (captchaPending(value.token)) return;
       setError(null);
       await authClient.requestPasswordReset({
         email: value.email,
@@ -39,7 +41,9 @@ function RouteComponent() {
             await router.navigate({to: "/forgot-password-check-email"});
           },
           onError: context => {
+            // The token was spent: wait for the next.
             turnstileRef.current?.reset();
+            form.setFieldValue("token", "");
             setError(authErrorMessage(context.error, m.pub_forgot_failed()));
           },
         },
@@ -75,7 +79,13 @@ function RouteComponent() {
         </Card.Content>
         <Card.Footer className="mt-4">
           <form.AppForm>
-            <form.SubmitButton fullWidth>{m.pub_forgot_submit()}</form.SubmitButton>
+            <form.Subscribe selector={state => state.values.token}>
+              {token => (
+                <form.SubmitButton fullWidth isDisabled={captchaPending(token)}>
+                  {m.pub_forgot_submit()}
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
           </form.AppForm>
         </Card.Footer>
       </Card>

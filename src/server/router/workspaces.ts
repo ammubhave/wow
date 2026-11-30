@@ -8,19 +8,21 @@ import {
   gt,
   inArray,
   isNotNull,
-  max,
   ne,
   or,
   type SQL,
   sql,
+  type SQLWrapper,
 } from "drizzle-orm";
 import {alias} from "drizzle-orm/sqlite-core";
 import {z} from "zod";
 
+import {solveTimes} from "@/features/awards/team-stats";
 import {auth, WORKSPACE_NAME_MAX} from "@/lib/auth";
 import {chunks} from "@/lib/chunks";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {DELETED_USER_ID} from "@/lib/deleted-user";
 import {newTourState, tourStateSchema} from "@/lib/tour-state";
 import {parseTheme, workspaceThemeSchema} from "@/lib/workspace-theme";
 import {m} from "@/paraglide/messages";
@@ -113,7 +115,8 @@ export const workspacesRouter = {
         archivedAt: schema.organization.archivedAt,
       })
       .from(schema.organization)
-      .where(eq(schema.organization.slug, input))
+      // A join link typed or shared in another case (or with a stray space) works too, as join does.
+      .where(sql`lower(${schema.organization.slug}) = ${input.trim().toLowerCase()}`)
       .get();
     if (!workspace) throw new ORPCError("NOT_FOUND");
     const [{members} = {members: 0}] = await db
@@ -157,8 +160,12 @@ export const workspacesRouter = {
         .from(schema.organization)
         .where(
           and(
-            eq(schema.organization.slug, input.workspaceSlug),
-            eq(schema.organization.password, input.password)
+            // The ID as typed or pasted: any case (no two workspaces' IDs differ only in case,
+            // see beforeCreateOrganization), no stray spaces.
+            sql`lower(${schema.organization.slug}) = ${input.workspaceSlug.trim().toLowerCase()}`,
+            // A password pasted with a space at either end still works; one that really has
+            // them does too.
+            inArray(schema.organization.password, [input.password, input.password.trim()])
           )
         )
         .get();
@@ -579,11 +586,16 @@ export const workspacesRouter = {
         z.object({
           workspaceSlug: z.string(),
           cursor: z.object({receivedAt: z.number(), id: z.string()}).nullish(),
+          // A search: emails whose sender, subject or text contains it (any case).
+          q: z.string().trim().max(200).optional(),
         })
       )
       .use(preauthorize)
       .handler(async ({context, input}) => {
         const e = schema.workspaceEmail;
+        // Escaped, so a % or _ in the search matches itself rather than anything.
+        const pattern = input.q ? `%${input.q.replace(/[\\%_]/g, "\\$&")}%` : null;
+        const contains = (column: SQLWrapper) => sql`${column} like ${pattern} escape '\\'`;
         const emails = await db
           .select({
             id: e.id,
@@ -600,6 +612,14 @@ export const workspacesRouter = {
               eq(e.workspaceId, context.workspace.id),
               input.cursor
                 ? sql`(${e.receivedAt}, ${e.id}) < (${input.cursor.receivedAt}, ${input.cursor.id})`
+                : undefined,
+              pattern
+                ? or(
+                    contains(e.fromAddress),
+                    contains(e.fromName),
+                    contains(e.subject),
+                    contains(e.text)
+                  )
                 : undefined
             )
           )
@@ -639,15 +659,19 @@ export const workspacesRouter = {
       }),
   },
 
-  /// When each puzzle was (most recently) marked solved, from the activity log, for the solves
-  /// chart. Clients keep only puzzles that are still solved, so un-solves drop out.
+  /// When each puzzle was (most recently) solved, from the activity log, for the solves chart: its
+  /// last change from unsolved to Solved or Backsolved (switching between the two keeps the time).
+  /// Clients keep only puzzles that are still solved, so un-solves drop out.
   solves: procedure
     .input(z.object({workspaceSlug: z.string()}))
     .use(preauthorize)
     .handler(async ({context}) => {
-      const lastSolvedAt = max(schema.activityLogEntry.createdAt);
       const rows = await db
-        .select({puzzleId: schema.puzzleActivityLogEntry.puzzleId, solvedAt: lastSolvedAt})
+        .select({
+          puzzleId: schema.puzzleActivityLogEntry.puzzleId,
+          field: schema.puzzleActivityLogEntry.field,
+          at: schema.activityLogEntry.createdAt,
+        })
         .from(schema.puzzleActivityLogEntry)
         .innerJoin(
           schema.activityLogEntry,
@@ -657,14 +681,19 @@ export const workspacesRouter = {
           and(
             eq(schema.activityLogEntry.workspaceId, context.workspace.id),
             eq(schema.puzzleActivityLogEntry.subType, "updateStatus"),
-            inArray(schema.puzzleActivityLogEntry.field, ["solved", "backsolved"]),
             isNotNull(schema.puzzleActivityLogEntry.puzzleId)
           )
         )
-        .groupBy(schema.puzzleActivityLogEntry.puzzleId);
-      return rows.flatMap(({puzzleId, solvedAt}) =>
-        puzzleId && solvedAt ? [{puzzleId, solvedAt: solvedAt.getTime()}] : []
+        .orderBy(schema.activityLogEntry.createdAt);
+      const solvedAt = solveTimes(
+        rows.map(row => ({
+          type: "updateStatus",
+          puzzleId: row.puzzleId,
+          field: row.field,
+          at: row.at.getTime(),
+        }))
       );
+      return [...solvedAt].map(([puzzleId, at]) => ({puzzleId, solvedAt: at}));
     }),
 
   /// Everything the hunt recap needs: who created, solved and answered which puzzle, and when
@@ -1379,6 +1408,8 @@ async function computeRecap(workspaceId: string) {
       .innerJoin(schema.round, eq(schema.round.id, schema.puzzle.roundId))
       .where(eq(schema.round.workspaceId, workspaceId)),
   ]);
+  // The deleted-user stand-in holds the history of people who deleted their accounts: its events
+  // still count for the team, but it isn't a person for the awards, standings or solver count.
   const userIds = [
     ...new Set([
       ...rows.map(row => row.userId),
@@ -1386,7 +1417,7 @@ async function computeRecap(workspaceId: string) {
       ...activeTime.map(row => row.userId),
       ...contributions.map(row => row.userId),
     ]),
-  ];
+  ].filter(id => id !== DELETED_USER_ID);
   // D1 allows only 100 bound parameters per query, and a big team has more people than that.
   const users = (
     await Promise.all(
@@ -1413,8 +1444,8 @@ async function computeRecap(workspaceId: string) {
       puzzleName: row.puzzleName,
       field: row.field,
     })),
-    roundsCreated,
-    activeTime,
-    contributions,
+    roundsCreated: roundsCreated.filter(row => row.userId !== DELETED_USER_ID),
+    activeTime: activeTime.filter(row => row.userId !== DELETED_USER_ID),
+    contributions: contributions.filter(row => row.userId !== DELETED_USER_ID),
   };
 }

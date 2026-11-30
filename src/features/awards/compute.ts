@@ -1,6 +1,9 @@
 import {formatPuzzleTime} from "@/hooks/use-puzzle-time";
+import {DELETED_USER_ID} from "@/lib/deleted-user";
 import {m} from "@/paraglide/messages";
 import type {RouterOutputs} from "@/server/router";
+
+import {solveTimes} from "./team-stats";
 
 /**
  * The leaderboard's awards (MVP, Night Owl…) and standings, worked out from the recap query. Shared
@@ -35,22 +38,32 @@ const sumBy = (map: Map<string, number>, key: string, amount: number) =>
  * The recap's numbers and awards. Solving is a team effort, so nothing here credits whoever marked
  * a puzzle solved: people are credited for what they say they helped solve (the honor code), for
  * their active time (in their own time zone), and for keeping the board up to date.
+ *
+ * The deleted-user stand-in (DELETED_USER_ID) holds the history of people who deleted their
+ * accounts: their solves still count for the team, but it isn't a person to rank or count.
  */
-export function computeRecap(recap: Recap, solvedNow: Set<string>, metaIds: Set<string>) {
-  const users = new Map(recap.users.map(user => [user.id, user]));
+export function computeRecap(
+  recap: Recap,
+  solvedNow: Set<string>,
+  metaIds: Set<string>,
+  /** When the hunt starts, if set: "hours of hunting" don't count setting up before it. */
+  huntStartsAt: number | null = null
+) {
+  const isPerson = (userId: string) => userId !== DELETED_USER_ID;
+  const users = new Map(recap.users.filter(user => isPerson(user.id)).map(user => [user.id, user]));
 
-  // The team's numbers: the latest solve of each puzzle that's still solved.
-  const solves = new Map<string, Recap["events"][number]>();
   // Keeping the board up to date: adding puzzles and rounds, statuses, answers, importance.
   const boardUpdates = new Map<string, number>();
   for (const event of recap.events) {
-    bump(boardUpdates, event.userId);
-    if (event.type === "updateStatus" && event.puzzleId && isSolve(event.field)) {
-      solves.set(event.puzzleId, event);
-    }
+    if (isPerson(event.userId)) bump(boardUpdates, event.userId);
   }
-  for (const {userId, count} of recap.roundsCreated) sumBy(boardUpdates, userId, count);
-  const finalSolves = [...solves.values()].filter(s => s.puzzleId && solvedNow.has(s.puzzleId));
+  for (const {userId, count} of recap.roundsCreated) {
+    if (isPerson(userId)) sumBy(boardUpdates, userId, count);
+  }
+  // The team's numbers: when each puzzle that's still solved was solved.
+  const finalSolves = [...solveTimes(recap.events)]
+    .filter(([puzzleId]) => solvedNow.has(puzzleId))
+    .map(([puzzleId, at]) => ({puzzleId, at}));
   const byHour = new Map<number, number>();
   for (const solve of finalSolves) {
     const hour = Math.floor(solve.at / HOUR);
@@ -61,7 +74,7 @@ export function computeRecap(recap: Recap, solvedNow: Set<string>, metaIds: Set<
   const helped = new Map<string, number>();
   const metasHelped = new Map<string, number>();
   for (const {puzzleId, userId} of recap.contributions) {
-    if (!solvedNow.has(puzzleId)) continue;
+    if (!solvedNow.has(puzzleId) || !isPerson(userId)) continue;
     bump(helped, userId);
     if (metaIds.has(puzzleId)) bump(metasHelped, userId);
   }
@@ -71,6 +84,7 @@ export function computeRecap(recap: Recap, solvedNow: Set<string>, metaIds: Set<
   const night = new Map<string, number>();
   const early = new Map<string, number>();
   for (const {userId, localHour, seconds} of recap.activeTime) {
+    if (!isPerson(userId)) continue;
     sumBy(activeTotal, userId, seconds);
     if (localHour < 6) sumBy(night, userId, seconds);
     else if (localHour < 10) sumBy(early, userId, seconds);
@@ -160,14 +174,16 @@ export function computeRecap(recap: Recap, solvedNow: Set<string>, metaIds: Set<
       : [];
   });
 
-  const firstAt = recap.events[0]?.at;
+  // From the first thing added, or the hunt's start if that's later (setting up isn't hunting).
+  const firstAt =
+    recap.events[0] && Math.max(recap.events[0].at, huntStartsAt ?? Number.NEGATIVE_INFINITY);
   const lastSolveAt = finalSolves.reduce((max, s) => Math.max(max, s.at), 0);
   const busiest = [...byHour].toSorted((a, b) => b[1] - a[1])[0];
   return {
     awards,
     standings,
     solves: finalSolves.length,
-    metas: finalSolves.filter(s => s.puzzleId && metaIds.has(s.puzzleId)).length,
+    metas: finalSolves.filter(s => metaIds.has(s.puzzleId)).length,
     // Everyone who helped solve something (or, without any marks yet, who was active).
     solvers: (helped.size > 0 ? helped : activeTotal).size,
     span: firstAt !== undefined && lastSolveAt > firstAt ? lastSolveAt - firstAt : 0,

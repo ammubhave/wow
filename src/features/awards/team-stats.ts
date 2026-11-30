@@ -4,7 +4,8 @@
  * without a browser (team-stats.test.ts).
  *
  * "Unlocked" is when the puzzle was added to WOW, the closest thing to the hunt releasing it that
- * WOW knows. "Solved" is the last time a puzzle that's solved now was marked Solved or Backsolved.
+ * WOW knows. "Solved" is when a puzzle that's solved now last went from unsolved to Solved or
+ * Backsolved (switching between the two doesn't move it).
  */
 
 export const HOUR = 3_600_000;
@@ -79,6 +80,25 @@ export type TeamStats = {
 
 export const isSolve = (status: string | null) => status === "solved" || status === "backsolved";
 
+/**
+ * When each puzzle was last solved, from status changes in time order: the change from not solved
+ * to Solved or Backsolved. Switching Solved to Backsolved (or back) keeps the time it was solved.
+ */
+export function solveTimes(
+  events: readonly {type: string; puzzleId: string | null; field: string | null; at: number}[]
+) {
+  const status = new Map<string, string | null>();
+  const solvedAt = new Map<string, number>();
+  for (const event of events) {
+    if (event.type !== "updateStatus" || !event.puzzleId) continue;
+    if (isSolve(event.field) && !isSolve(status.get(event.puzzleId) ?? null)) {
+      solvedAt.set(event.puzzleId, event.at);
+    }
+    status.set(event.puzzleId, event.field);
+  }
+  return solvedAt;
+}
+
 export function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = values.toSorted((a, b) => a - b);
@@ -104,13 +124,11 @@ export function computeTeamStats({
 }): TeamStats {
   const byId = new Map(puzzles.map(puzzle => [puzzle.id, puzzle]));
   const unlockedAt = new Map<string, number>();
-  const solvedAt = new Map<string, number>();
+  const solvedAt = solveTimes(events);
   for (const event of events) {
     if (!event.puzzleId || !byId.has(event.puzzleId)) continue;
     if (event.type === "create" && !unlockedAt.has(event.puzzleId)) {
       unlockedAt.set(event.puzzleId, event.at);
-    } else if (event.type === "updateStatus" && isSolve(event.field)) {
-      solvedAt.set(event.puzzleId, event.at);
     }
   }
 
@@ -138,17 +156,14 @@ export function computeTeamStats({
   // Backsolves say little about how long a puzzle takes, so the medians leave them out.
   const forwardTook = (list: TimedSolve[]) => list.filter(s => !s.isBacksolve).map(s => s.took);
 
-  // The hunt so far: from its start (or the first thing added) to now, or to its end once over.
-  const firstAt = events[0]?.at;
-  const start =
-    huntStartsAt !== null && (firstAt === undefined || huntStartsAt <= firstAt)
-      ? huntStartsAt
-      : firstAt;
+  // The hunt so far: from its start (or, without one, the first thing added) to now, or to its end
+  // once over. Setting up before the start (adding rounds, a test puzzle) isn't hunting.
+  const start = huntStartsAt ?? events[0]?.at;
   const end = huntEndsAt !== null ? Math.min(now, huntEndsAt) : now;
   const isLive =
     (huntStartsAt === null || now >= huntStartsAt) && (huntEndsAt === null || now < huntEndsAt);
   // Solves with a time (all of them, unless some predate the log) within the hunt so far.
-  const solveTimes = solvedPuzzles.flatMap(puzzle => {
+  const solvedTimes = solvedPuzzles.flatMap(puzzle => {
     const at = solvedAt.get(puzzle.id);
     return at === undefined ? [] : [at];
   });
@@ -158,7 +173,7 @@ export function computeTeamStats({
   const recentFrom = now - RECENT_HOURS * HOUR;
   const recentPerHour =
     isLive && start !== undefined && start <= recentFrom
-      ? solveTimes.filter(at => at > recentFrom && at <= now).length / RECENT_HOURS
+      ? solvedTimes.filter(at => at > recentFrom && at <= now).length / RECENT_HOURS
       : null;
 
   // Unlocks and solves over time. Puzzles added before the log began start the lines.

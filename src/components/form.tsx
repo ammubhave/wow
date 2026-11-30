@@ -416,6 +416,7 @@ function SuggestField({
 function SubmitButton({
   children,
   savesChanges,
+  isDisabled,
   ...props
 }: React.ComponentProps<typeof Button> & {
   /**
@@ -434,6 +435,7 @@ function SubmitButton({
             isSubmitting={isSubmitting}
             isDirty={isDirty}
             formId={form.formId}
+            isDisabled={isDisabled}
             {...props}>
             {children}
           </SaveChangesButton>
@@ -441,7 +443,7 @@ function SubmitButton({
           <Button
             type="submit"
             isPending={isSubmitting}
-            isDisabled={isSubmitting}
+            isDisabled={isSubmitting || isDisabled}
             form={form.formId}
             {...props}>
             {children}
@@ -456,6 +458,7 @@ function SaveChangesButton({
   isSubmitting,
   isDirty,
   formId,
+  isDisabled,
   children,
   ...props
 }: React.ComponentProps<typeof Button> & {
@@ -474,7 +477,7 @@ function SaveChangesButton({
     <Button
       type="submit"
       isPending={isSubmitting}
-      isDisabled={isSubmitting || !isDirty}
+      isDisabled={isSubmitting || !isDirty || isDisabled}
       form={formId}
       {...props}
       // Nothing to save: a quiet button, so a page of forms has no bright Saves until one's needed.

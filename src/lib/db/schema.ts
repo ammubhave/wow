@@ -374,7 +374,8 @@ export const workspaceEmail = sqliteTable(
 /**
  * A browser or installed app that gets WOW's notifications as Web Push, even when WOW isn't open
  * (src/server/push.ts). One per device and person: signing in as someone else on the device moves
- * it to them. `kinds` are the notifications it wants (as the bell's settings on that device).
+ * it to them, and it's only used while the sign-in it was turned on in lasts. `kinds` are the
+ * notifications it wants (as the bell's settings on that device).
  */
 export const pushSubscription = sqliteTable(
   "push_subscription",
@@ -391,9 +392,16 @@ export const pushSubscription = sqliteTable(
     kinds: text({mode: "json"}).$type<string[]>().default([]).notNull(),
     /** The device's language, for the text pushed to it (null: the base locale). */
     locale: text(),
+    /**
+     * The sign-in it was turned on in: once that ends (signed out, revoked from another device,
+     * expired), the device no longer gets this person's pushes. Null for subscriptions from before
+     * this was kept, until the device saves its subscription again.
+     */
+    sessionId: text().references(() => auth.session.id, {onDelete: "cascade"}),
   },
   t => [
     uniqueIndex("push_subscription_endpoint_idx").on(t.endpoint),
     index("push_subscription_userId_idx").on(t.userId),
+    index("push_subscription_sessionId_idx").on(t.sessionId),
   ]
 );

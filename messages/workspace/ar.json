@@ -401,5 +401,8 @@
   "ws_discord_sync_error_limit": "وصلت آخر مزامنة مع Discord إلى أحد حدود Discord (500 قناة في الخادم، و50 في الفئة)، لذا ليس لبعض الألغاز قناة. ({detail})",
   "ws_discord_sync_error_rate_limited": "يحدّ Discord من سرعة تحديث WOW للقنوات. سيحاول WOW مرة أخرى. ({detail})",
   "ws_discord_sync_error_unavailable": "تعذّر على WOW الوصول إلى Discord لتحديث القنوات. سيحاول WOW مرة أخرى. ({detail})",
-  "ws_discord_sync_error_other": "رفض Discord تحديثًا لقناة: {detail}"
+  "ws_discord_sync_error_other": "رفض Discord تحديثًا لقناة: {detail}",
+  "ws_exchange_edit_title_required": "أعطِ اللغز عنوانًا.",
+  "ws_exchange_edit_answer_required": "أدخل إجابة اللغز.",
+  "ws_exchange_edit_row_field_required": "املأ هذا الحقل، أو احذف الصف."
 }

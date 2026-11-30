@@ -1,0 +1,2 @@
+ALTER TABLE `push_subscription` ADD `sessionId` text REFERENCES session(id) ON DELETE CASCADE;--> statement-breakpoint
+CREATE INDEX `push_subscription_sessionId_idx` ON `push_subscription` (`sessionId`);

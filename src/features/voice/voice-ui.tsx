@@ -20,6 +20,7 @@ import {IconTooltip} from "@/components/icon-button";
 import {UserHoverCard, userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {AwardBadges} from "@/features/awards/awards-provider";
 import {useWorkspace, voiceRoomsQueryKey, voiceSpeakingQueryKey} from "@/hooks/use-workspace";
+import {authClient} from "@/lib/auth-client";
 import {endSide} from "@/lib/direction";
 import {m} from "@/paraglide/messages";
 import {VOICE_LOBBY, type VoiceParticipant, type VoiceTrack, type VoiceUser} from "@/server/voice";
@@ -344,10 +345,14 @@ export function CallBar() {
   const {puzzleId} = useParams({strict: false});
   const label = useRoomLabel(room);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
+  const sessionUserId = authClient.useSession().data?.user.id;
 
   if (!room || !engine) return null;
   const participants = voice.rooms[room] ?? [];
   const others = participants.filter(p => p.connectionId !== me);
+  // You, in this call from another tab or device too: never played here, or you'd hear yourself.
+  const myUserId = sessionUserId ?? participants.find(p => p.connectionId === me)?.user.id;
+  const othersToHear = others.filter(p => p.user.id !== myUserId);
   const videos = others.flatMap(p => [
     ...(p.screen && p.tracks.screenVideo
       ? [{key: `${p.connectionId}-screen`, track: p.tracks.screenVideo, isScreen: true, p}]
@@ -361,7 +366,7 @@ export function CallBar() {
 
   return (
     <>
-      {others.map(p => (
+      {othersToHear.map(p => (
         <RemoteAudio key={p.connectionId} participant={p} />
       ))}
       {/* Under the header (z-40), so its open menu covers the bar; above the page's own layers. */}

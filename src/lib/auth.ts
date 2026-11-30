@@ -1,11 +1,12 @@
 import {drizzleAdapter} from "@better-auth/drizzle-adapter/relations-v2";
 import {oauthProvider} from "@better-auth/oauth-provider";
 import {passkey} from "@better-auth/passkey";
-import {APIError} from "better-auth/api";
+import {APIError, createAuthMiddleware, getSessionFromCtx} from "better-auth/api";
 import {betterAuth} from "better-auth/minimal";
 import {organization} from "better-auth/plugins";
 import {captcha, jwt, lastLoginMethod} from "better-auth/plugins";
 import {tanstackStartCookies} from "better-auth/tanstack-start";
+import {env} from "cloudflare:workers";
 import {and, eq, inArray, ne, sql} from "drizzle-orm";
 import {z} from "zod";
 
@@ -21,6 +22,7 @@ import * as schema from "./db/schema";
 import {DELETED_USER_ID} from "./deleted-user";
 import {EXTENSION_CLIENT_ID, EXTENSION_ID} from "./extension";
 import {newTourState} from "./tour-state";
+import {normalizeUserName, userNameProblem} from "./user-name";
 import {workspaceSlugProblem} from "./workspace-slug";
 
 /** The workspaces an account being deleted was in, from before to after (see `user.deleteUser`). */
@@ -138,6 +140,9 @@ export const INVITATION_DAYS = 7;
  */
 export const WORKSPACE_NAME_MAX = 100;
 
+/** Email changes one person may ask for in a day (each sends an email to the new address). */
+const CHANGE_EMAILS_PER_DAY = 10;
+
 /** `text`, cut to `max` characters (ending in "…" when cut). */
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -154,6 +159,9 @@ export const auth = betterAuth({
   rateLimit: authRateLimit,
   emailAndPassword: {
     enabled: true,
+    // Whoever reset a forgotten password may be locking someone else out: anyone signed in with
+    // the old one is signed out, this browser included.
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({user, url}) => {
       sendActionEmail({
         to: user.email,
@@ -183,11 +191,56 @@ export const auth = betterAuth({
       });
     },
   },
+  // Email changes send a confirmation to any address given: capped per person, not only per IP.
+  hooks: {
+    before: createAuthMiddleware(async ctx => {
+      if (ctx.path !== "/change-email") return;
+      const session = await getSessionFromCtx(ctx);
+      const body: unknown = ctx.body;
+      const newEmail =
+        body && typeof body === "object" && "newEmail" in body && typeof body.newEmail === "string"
+          ? body.newEmail.trim().toLowerCase()
+          : "";
+      // Without either, the endpoint refuses on its own.
+      if (!session || !newEmail) return;
+      // Counted like a workspace's invitation emails, in a room of the person's own.
+      const room = env.WORKSPACE_ROOMS.getByName(`change-email:${session.user.id}`);
+      const refused = await room.takeInvitationEmails([newEmail], CHANGE_EMAILS_PER_DAY);
+      if (refused[newEmail]) {
+        throw new APIError("TOO_MANY_REQUESTS", {
+          code: "CHANGE_EMAIL_LIMIT",
+          message: m.pub_profile_email_too_many(),
+        });
+      }
+    }),
+  },
   databaseHooks: {
     user: {
       create: {
+        // The forms check names too, but the API can be called without them.
+        before: async (user, ctx) => {
+          let name = normalizeUserName(user.name);
+          // A Google account with no usable name gets its email's first part instead of being
+          // turned away.
+          if (userNameProblem(name) && ctx?.path !== "/sign-up/email") {
+            name = normalizeUserName(user.email.split("@")[0] ?? "");
+          }
+          const problem = userNameProblem(name);
+          if (problem) throw new APIError("BAD_REQUEST", {message: problem});
+          return {data: {...user, name}};
+        },
         after: async user => {
           trackServerEvent("user_signed_up", {distinctId: user.id});
+        },
+      },
+      update: {
+        before: async user => {
+          // Most updates (email verified, image) leave the name alone.
+          if (typeof user.name !== "string") return {data: user};
+          const name = normalizeUserName(user.name);
+          const problem = userNameProblem(name);
+          if (problem) throw new APIError("BAD_REQUEST", {message: problem});
+          return {data: {...user, name}};
         },
       },
     },

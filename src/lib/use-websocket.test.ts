@@ -1,9 +1,10 @@
 import {createOrJoinSocket} from "react-use-websocket/dist/lib/create-or-join";
 import {sharedWebSockets} from "react-use-websocket/dist/lib/globals";
 import type {Options, WebSocketLike} from "react-use-websocket/dist/lib/types";
-import {afterEach, beforeEach, describe, expect, it} from "vite-plus/test";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vite-plus/test";
 
-import {sharedSender} from "./use-websocket";
+import {HEARTBEAT_PING} from "./socket-heartbeat";
+import {keepAlive, type KeepAliveSocket, sharedSender} from "./use-websocket";
 
 /** A socket the test opens and drops by hand. */
 class FakeSocket {
@@ -128,5 +129,87 @@ describe("a shared socket reconnected by another hook", () => {
     expect(sockets).toHaveLength(2);
     workspace.leave();
     voice.leave();
+  });
+});
+
+/** A socket for keepAlive: records pings, and the test answers (or doesn't). */
+function aliveSocket() {
+  const listeners: Record<string, (() => void)[]> = {message: [], close: []};
+  const closes: {code: number}[] = [];
+  const socket = {
+    readyState: 1,
+    sent: [] as string[],
+    closed: false,
+    send(message: string) {
+      this.sent.push(message);
+    },
+    close() {
+      this.closed = true;
+      this.readyState = 2;
+    },
+    addEventListener(type: "message" | "close", listener: () => void) {
+      listeners[type]!.push(listener);
+    },
+    onopen: null as unknown,
+    onmessage: (() => {}) as unknown,
+    onerror: null as unknown,
+    onclose: ((event: {code: number}) => void closes.push(event)) as KeepAliveSocket["onclose"],
+    hear: () => listeners.message!.forEach(listener => listener()),
+    closes,
+  };
+  return socket;
+}
+
+describe("keepAlive", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("pings, and leaves a socket that answers alone", () => {
+    const socket = aliveSocket();
+    keepAlive(socket, 20_000, 45_000);
+    // Two hooks on one shared socket: one set of pings.
+    keepAlive(socket, 20_000, 45_000);
+    for (let i = 0; i < 10; i++) {
+      vi.advanceTimersByTime(20_000);
+      socket.hear();
+    }
+    expect(socket.sent).toEqual(Array(10).fill(HEARTBEAT_PING));
+    expect(socket.closed).toBe(false);
+  });
+
+  it("drops a socket that stops answering, and reconnects at once", () => {
+    const socket = aliveSocket();
+    const onmessage = socket.onmessage;
+    keepAlive(socket, 20_000, 45_000);
+    vi.advanceTimersByTime(20_000);
+    expect(socket.sent).toEqual([HEARTBEAT_PING]);
+    // No answer: no more pings meanwhile, and not dropped before the timeout.
+    vi.advanceTimersByTime(40_000);
+    expect(socket.sent).toEqual([HEARTBEAT_PING]);
+    expect(socket.closed).toBe(false);
+    vi.advanceTimersByTime(20_000);
+    expect(socket.closed).toBe(true);
+    // The library's close handler ran (it reconnects) without waiting for the browser's, and
+    // nothing late from this socket reaches the library.
+    expect(socket.closes).toEqual([expect.objectContaining({code: 4000})]);
+    expect(socket.onclose).toBeNull();
+    expect(socket.onmessage).toBeNull();
+    expect(onmessage).not.toBeNull();
+  });
+
+  it("isn't fooled by throttled timers in a background tab", () => {
+    const socket = aliveSocket();
+    keepAlive(socket, 20_000, 45_000);
+    vi.advanceTimersByTime(20_000);
+    socket.hear();
+    // The timer next runs over a minute later, long after the last answer: the socket is fine.
+    vi.setSystemTime(Date.now() + 60_000);
+    vi.advanceTimersByTime(20_000);
+    expect(socket.closed).toBe(false);
+    expect(socket.sent).toEqual([HEARTBEAT_PING, HEARTBEAT_PING]);
+    // But a ping still unanswered when it next runs is.
+    vi.setSystemTime(Date.now() + 60_000);
+    vi.advanceTimersByTime(20_000);
+    expect(socket.closed).toBe(true);
   });
 });

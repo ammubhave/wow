@@ -15,12 +15,14 @@ type Rule = {window: number; max: number};
 /** Everything else under /api/auth (Better Auth's default). Binding AUTH_RATE_LIMIT. */
 const GENERAL: Rule = {window: 10, max: 100};
 /**
- * Signing in or up, changing password or email. Better Auth's default is 3 per 10 seconds, but a
+ * Signing in or up, changing password. Better Auth's default is 3 per 10 seconds, but a
  * team in one room shares one IP and signs in together when a hunt starts. Binding
  * AUTH_SIGN_IN_RATE_LIMIT.
  */
 const SIGN_IN: Rule = {window: 10, max: 10};
-/** Requests that send an email (password reset, verification). Binding AUTH_EMAIL_RATE_LIMIT. */
+/**
+ * Requests that send an email (password reset, verification, changing email; the last also has a
+ * daily cap per person, see src/lib/auth.ts). Binding AUTH_EMAIL_RATE_LIMIT. */
 const EMAIL: Rule = {window: 60, max: 5};
 
 const bindingFor = ({window, max}: Rule) => {
@@ -42,8 +44,8 @@ export const authRateLimit = {
     "/sign-in/*": SIGN_IN,
     "/sign-up/*": SIGN_IN,
     "/change-password": SIGN_IN,
-    "/change-email": SIGN_IN,
     "/request-password-reset": EMAIL,
+    "/change-email": EMAIL,
     "/forget-password/*": EMAIL,
     "/send-verification-email": EMAIL,
     // Read-only and called on every page load; a big team behind one IP would hit any limit here.

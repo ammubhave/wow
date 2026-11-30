@@ -15,11 +15,21 @@ export async function openSocket(
   const inbox: unknown[] = [];
   let wake: (() => void) | undefined;
   ws.addEventListener("message", event => {
-    inbox.push(JSON.parse(String(event.data)));
+    const data = String(event.data);
+    // Mostly JSON; a heartbeat's pong is a bare string.
+    let message: unknown = data;
+    try {
+      message = JSON.parse(data);
+    } catch {
+      // Kept as is.
+    }
+    inbox.push(message);
     wake?.();
   });
   return {
     send: (message: unknown) => ws.send(JSON.stringify(message)),
+    /** Sends `message` as is (not as JSON). */
+    sendRaw: (message: string) => ws.send(message),
     close: () => ws.close(1000),
     closed,
     /** The next message (received or still to come) that matches. */

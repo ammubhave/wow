@@ -11,6 +11,7 @@ import {z} from "zod";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {HEARTBEAT_PING, HEARTBEAT_PONG} from "@/lib/socket-heartbeat";
 import {diffState, type Json, type Patch} from "@/lib/state-patch";
 import {parseTheme} from "@/lib/workspace-theme";
 import {closeRemoved, openSockets} from "@/server/do/sockets";
@@ -19,6 +20,7 @@ import {
   type VoiceState,
   type VoiceHello,
   type VoiceMute,
+  type VoiceError,
   type VoiceSpeaking,
   type VoiceRoomCounts,
   type VoiceUpdate,
@@ -65,7 +67,8 @@ export const WORKSPACE_USER_HEADER = "x-wow-user";
 
 // Voice access control. The SFU itself has no permissions (anyone holding the app secret can pull
 // any track), so the voice proxy asks this room before letting anyone create sessions or pull.
-/// Which user created each SFU session.
+/// Which user created each SFU session, and when it was last in use (a column added later, so
+/// null on older rows: see `migrateVoiceSessions`).
 const VOICE_SESSION_SCHEMA = `
 CREATE TABLE IF NOT EXISTS voice_session (
   id TEXT PRIMARY KEY,
@@ -74,12 +77,29 @@ CREATE TABLE IF NOT EXISTS voice_session (
 );
 CREATE INDEX IF NOT EXISTS voice_session_created_at ON voice_session (created_at);
 `;
-/// Session records are only needed while a call can last; older ones are pruned.
+/// Session records are pruned once unused this long. By last use, not age: someone can stay in a
+/// call for days.
 const VOICE_SESSION_TTL_MS = 1000 * 60 * 60 * 48;
 /// New SFU sessions allowed per user per minute (joining, reconnects), well under Cloudflare's
 /// per-app limit, so one misbehaving client can't exhaust it for the team.
 const VOICE_SESSIONS_PER_MINUTE = 10;
 type VoiceSessionRecord = {userId: string; createdAt: number};
+/// A socket in a call whose browser hasn't pinged for this long is taken to be gone (closed
+/// laptop, lost network): it's cut off and leaves the call. Generous, as background tabs ping late.
+const VOICE_STALE_SOCKET_MS = 1000 * 60 * 3;
+/// How often the room checks for those while anyone is in a call.
+const VOICE_STALE_CHECK_MS = 1000 * 60;
+/// The close code for a socket cut off as stale, or replaced by the same tab's new one.
+const STALE_CLOSE_CODE = 4408;
+
+/// Adds `last_used_at` to rooms created before it existed (DO SQLite has no migrations of its own;
+/// this only ever adds a column).
+export function migrateVoiceSessions(sql: SqlStorage) {
+  const columns = sql.exec<{name: string}>("PRAGMA table_info(voice_session)").toArray();
+  if (!columns.some(column => column.name === "last_used_at")) {
+    sql.exec("ALTER TABLE voice_session ADD COLUMN last_used_at INTEGER");
+  }
+}
 
 // Invitation emails go out from our own address, to anyone an owner names, so they're capped: per
 // workspace, and per address (sends and resends both count). Plenty for a team inviting everyone
@@ -109,6 +129,16 @@ CREATE TABLE IF NOT EXISTS drive_share (
   PRIMARY KEY (folder_id, user_id, email)
 );
 `;
+/// Closes a socket the room considers gone (see STALE_CLOSE_CODE); if its browser is in fact still
+/// there, it reconnects.
+function closeStale(ws: WebSocket, reason: string) {
+  try {
+    ws.close(STALE_CLOSE_CODE, reason);
+  } catch {
+    // Already closed.
+  }
+}
+
 /// Counts per call room in a voice state.
 const roomCounts = ({rooms}: VoiceState): Record<string, VoiceRoomCounts> =>
   Object.fromEntries(
@@ -329,8 +359,12 @@ export class WorkspaceRoom extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, workerEnv: Env) {
     super(ctx, workerEnv);
     ctx.storage.sql.exec(VOICE_SESSION_SCHEMA);
+    migrateVoiceSessions(ctx.storage.sql);
     ctx.storage.sql.exec(INVITATION_EMAIL_SCHEMA);
     ctx.storage.sql.exec(DRIVE_SHARE_SCHEMA);
+    // Clients ping to keep their socket alive (see HEARTBEAT_PING); answered without waking the
+    // room, which instead checks when each socket last pinged (see `alarm`).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
     void ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get<VoiceUsageSample>(VOICE_USAGE_KEY);
       if (!saved) return;
@@ -483,10 +517,29 @@ export class WorkspaceRoom extends DurableObject<Env> {
     const sessionIds = [...new Set(Object.values(update.tracks).map(track => track.sessionId))];
     if (sessionIds.length > 0) {
       const ownsAll = sessionIds.every(id => this.voiceSessionOwner(id) === attachment.user.id);
-      if (!ownsAll) return;
+      if (!ownsAll) {
+        // Most likely a session the room no longer knows: say so, so the browser starts a new one
+        // rather than staying in a call nobody else can hear.
+        ws.send(JSON.stringify({type: "voiceError", error: "unknownSession"} satisfies VoiceError));
+        return;
+      }
+      // In use: keeps its record from being pruned (see VOICE_SESSION_TTL_MS).
+      this.#touchVoiceSessions(sessionIds);
     }
     const unmuting = update.room !== null && !update.muted && (attachment.voice?.muted ?? true);
     ws.serializeAttachment({...attachment, voice: update.room ? update : undefined});
+    // The same tab back on a new socket (same SFU session) after its old one dropped without the
+    // room noticing: the old one is a ghost, so it leaves.
+    if (sessionIds.length > 0) {
+      for (const socket of openSockets(this.ctx)) {
+        if (socket === ws) continue;
+        const other = this.#attachment(socket);
+        const theirs = Object.values(other?.voice?.tracks ?? {}).map(track => track.sessionId);
+        if (other?.user.id === attachment.user.id && theirs.some(id => sessionIds.includes(id))) {
+          closeStale(socket, "Replaced by a newer connection");
+        }
+      }
+    }
     if (unmuting) {
       // You're unmuted in one place at a time: mute your other tabs and devices.
       const mute = JSON.stringify({type: "voiceMute"} satisfies VoiceMute);
@@ -499,6 +552,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
       }
     }
     this.#broadcastVoice();
+    this.#scheduleStaleCheck();
   }
 
   webSocketClose(ws: WebSocket, code: number, reason: string) {
@@ -530,6 +584,38 @@ export class WorkspaceRoom extends DurableObject<Env> {
     if (this.#attachment(ws)?.voice) this.#broadcastVoice(ws);
   }
 
+  /// While anyone is in a call, checks now and then for sockets that stopped pinging (see
+  /// `alarm`). A socket that drops without a goodbye otherwise stays in its call until the
+  /// runtime notices, which can take a long time.
+  #scheduleStaleCheck() {
+    if (Object.keys(this.#voiceState().rooms).length === 0) return;
+    const {storage} = this.ctx;
+    void (async () => {
+      if ((await storage.getAlarm()) === null) {
+        await storage.setAlarm(Date.now() + VOICE_STALE_CHECK_MS);
+      }
+    })();
+  }
+
+  /// Cuts off sockets in a call that stopped pinging (see VOICE_STALE_SOCKET_MS), so they leave it.
+  /// Ones that never pinged (a client from before heartbeats) are left alone.
+  async alarm() {
+    const now = Date.now();
+    let dropped = false;
+    for (const ws of openSockets(this.ctx)) {
+      if (!this.#attachment(ws)?.voice) continue;
+      const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws);
+      if (pinged && now - pinged.getTime() > VOICE_STALE_SOCKET_MS) {
+        closeStale(ws, "No heartbeat");
+        dropped = true;
+      }
+    }
+    if (dropped) this.#broadcastVoice();
+    if (Object.keys(this.#voiceState().rooms).length > 0) {
+      await this.ctx.storage.setAlarm(now + VOICE_STALE_CHECK_MS);
+    }
+  }
+
   /// Voice: whether `userId` may create another SFU session now (and counts it if so).
   async allowVoiceSession(userId: string) {
     const now = Date.now();
@@ -544,19 +630,34 @@ export class WorkspaceRoom extends DurableObject<Env> {
   async registerVoiceSession(sessionId: string, userId: string) {
     const now = Date.now();
     this.#saveVoiceSession(sessionId, {userId, createdAt: now});
-    // Now and then, drop records of sessions too old to still be in a call.
+    // Now and then, drop records of sessions unused for too long to still be in a call. Those in
+    // someone's call state right now count as used, however quiet the call.
     if (Math.random() < 0.05) {
+      const live = openSockets(this.ctx).flatMap(ws =>
+        Object.values(this.#attachment(ws)?.voice?.tracks ?? {}).map(track => track.sessionId)
+      );
+      this.#touchVoiceSessions([...new Set(live)]);
       this.ctx.storage.sql.exec(
-        "DELETE FROM voice_session WHERE created_at < ?",
+        "DELETE FROM voice_session WHERE coalesce(last_used_at, created_at) < ?",
         now - VOICE_SESSION_TTL_MS
       );
+    }
+  }
+
+  /// Marks SFU sessions as in use now (see VOICE_SESSION_TTL_MS).
+  #touchVoiceSessions(sessionIds: string[]) {
+    const now = Date.now();
+    for (const id of sessionIds) {
+      this.ctx.storage.sql.exec("UPDATE voice_session SET last_used_at = ? WHERE id = ?", now, id);
     }
   }
 
   /// Invitations: counts an email to each address that may get one now, and says why for those
   /// that may not (see INVITATION_EMAILS_PER_DAY). Only what's allowed is counted. One room per
   /// workspace runs one call at a time, so two owners sending at once can't both slip under the cap.
-  async takeInvitationEmails(emails: string[]) {
+  /// Also counts the emails one person's email changes send (src/lib/auth.ts), in a room of their
+  /// own, with a cap of `perDay`.
+  async takeInvitationEmails(emails: string[], perDay = INVITATION_EMAILS_PER_DAY) {
     const now = Date.now();
     const since = now - INVITATION_EMAIL_WINDOW_MS;
     const sql = this.ctx.storage.sql;
@@ -567,7 +668,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
       const toAddress = sql
         .exec<{n: number}>("SELECT count(*) AS n FROM invitation_email WHERE email = ?", email)
         .one().n;
-      if (sent >= INVITATION_EMAILS_PER_DAY) refused[email] = "workspace";
+      if (sent >= perDay) refused[email] = "workspace";
       else if (toAddress >= INVITATION_EMAILS_PER_ADDRESS_PER_DAY) refused[email] = "address";
       else {
         sql.exec("INSERT INTO invitation_email (email, sent_at) VALUES (?, ?)", email, now);
@@ -630,9 +731,10 @@ export class WorkspaceRoom extends DurableObject<Env> {
 
   #saveVoiceSession(sessionId: string, {userId, createdAt}: VoiceSessionRecord) {
     this.ctx.storage.sql.exec(
-      "INSERT OR REPLACE INTO voice_session (id, user_id, created_at) VALUES (?, ?, ?)",
+      "INSERT OR REPLACE INTO voice_session (id, user_id, created_at, last_used_at) VALUES (?, ?, ?, ?)",
       sessionId,
       userId,
+      createdAt,
       createdAt
     );
   }

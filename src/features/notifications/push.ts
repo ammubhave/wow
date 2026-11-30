@@ -1,5 +1,6 @@
 import {useEffect, useEffectEvent, useState} from "react";
 
+import {authClient} from "@/lib/auth-client";
 import {EXTENSION_ID} from "@/lib/extension";
 import {client} from "@/lib/orpc";
 import type {PushKind} from "@/server/notifications";
@@ -72,6 +73,17 @@ export function useServiceWorker(navigate: (path: string) => void) {
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, []);
+
+  // Whenever someone's signed in: this browser's subscription is kept only if it's theirs (see
+  // claimOrDrop).
+  const userId = authClient.useSession().data?.user.id;
+  useEffect(() => {
+    if (!userId || !isSupported() || Notification.permission !== "granted") return;
+    void (async () => {
+      const subscription = await currentSubscription();
+      if (subscription) await claimOrDrop(subscription);
+    })().catch((error: unknown) => console.warn("Couldn't check push notifications", error));
+  }, [userId]);
 }
 
 /**
@@ -96,6 +108,23 @@ async function currentSubscription() {
   return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
+/**
+ * Keeps this browser's subscription if it's the signed-in person's, and drops it if not (true if
+ * kept). It can be left over from someone else (signed out remotely, or their sign-in expired) or
+ * from an ended sign-in of yours: the server no longer pushes to it, so it isn't "on". Yours, from
+ * another sign-in on this browser (or from before sign-ins were kept), moves to this one.
+ */
+async function claimOrDrop(subscription: PushSubscription) {
+  const status = await client.push.status({endpoint: subscription.endpoint});
+  if (!status) {
+    await subscription.unsubscribe();
+    tellExtension(null);
+    return false;
+  }
+  if (!status.current) await save(subscription, status.kinds);
+  return true;
+}
+
 /** Tells WOW about this device's subscription, and what it wants (adds or updates it). */
 async function save(subscription: PushSubscription, kinds: PushKind[]) {
   const {endpoint, keys} = subscription.toJSON();
@@ -114,8 +143,10 @@ export function usePush(kinds: PushKind[]) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const subscription =
+      let subscription =
         isSupported() && Notification.permission === "granted" ? await currentSubscription() : null;
+      // Someone else's (or an ended sign-in's) is off for you. (Unsure, offline: take it as yours.)
+      if (subscription && !(await claimOrDrop(subscription).catch(() => true))) subscription = null;
       const next: PushStatus = !isSupported()
         ? isIos() && !isInstalled()
           ? "needsInstall"

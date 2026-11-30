@@ -8,6 +8,15 @@ import {useVoice} from "./voice-provider";
 let audioContext: AudioContext | undefined;
 
 /**
+ * Creates or resumes the audio context the speaking detector uses. Call it inside a click: a
+ * context started anywhere else stays suspended in Safari, hearing only silence.
+ */
+export function resumeAudio() {
+  audioContext ??= new AudioContext();
+  void audioContext.resume().catch(() => {});
+}
+
+/**
  * Calls `onChange` when the voice on `track` starts or stops (a level threshold with a short
  * hold, so it doesn't flicker between words). Runs locally: nothing is sent anywhere.
  */

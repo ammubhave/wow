@@ -420,5 +420,7 @@
   "cn_skeleton_stats": "统计",
   "cn_skeleton_general": "通用",
   "cn_skeleton_members": "成员",
-  "cn_skeleton_administration": "管理"
+  "cn_skeleton_administration": "管理",
+  "cn_voice_connect_failed": "无法连接到通话。请过一分钟再试。",
+  "cn_voice_connection_lost": "与通话的连接已断开。你可以重新加入。"
 }

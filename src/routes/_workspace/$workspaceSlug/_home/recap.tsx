@@ -247,13 +247,14 @@ function RouteComponent() {
   const workspace = useWorkspace();
   const me = authClient.useSession().data?.user.id;
   const cardRef = useRef<HTMLDivElement>(null);
+  // "Now" for the page: moves on each minute, so it turns live when the hunt starts and stops
+  // when it ends while open, and the team stats (rates, the chart's end) keep up.
+  const now = useNow({updateInterval: LIVE_REFRESH_MS}).getTime();
+  const huntStartsAt = workspace.huntStartsAt ? new Date(workspace.huntStartsAt).getTime() : null;
+  const huntEndsAt = workspace.huntEndsAt ? new Date(workspace.huntEndsAt).getTime() : null;
   // During the hunt (not before it starts, nor after it ends) this is a live leaderboard.
-  const [now] = useState(() => Date.now());
-  // The team stats' "now" (rates, the chart's end): moves on each minute, with the live refresh.
-  const statsNow = useNow({updateInterval: LIVE_REFRESH_MS}).getTime();
-  const isOver = Boolean(workspace.huntEndsAt && now >= new Date(workspace.huntEndsAt).getTime());
-  const isLive =
-    !isOver && !(workspace.huntStartsAt && now < new Date(workspace.huntStartsAt).getTime());
+  const isOver = huntEndsAt !== null && now >= huntEndsAt;
+  const isLive = !isOver && !(huntStartsAt !== null && now < huntStartsAt);
   // Always "Stats", like its tab: the team's pace, the awards race and (after the hunt) the recap.
   const pageTitle = m.ws_recap_title();
   const {data} = useQuery({
@@ -266,16 +267,16 @@ function RouteComponent() {
   const metaIds = new Set(puzzles.filter(p => p.isMetaPuzzle).map(p => p.id));
 
   if (!data) return <RecapSkeleton />;
-  const recap = computeRecap(data, solvedNow, metaIds);
+  const recap = computeRecap(data, solvedNow, metaIds, huntStartsAt);
   const teamStats = computeTeamStats({
     events: data.events,
     puzzles: workspace.rounds.flatMap(round =>
       round.puzzles.map(puzzle => ({...puzzle, roundId: round.id}))
     ),
     rounds: workspace.rounds,
-    huntStartsAt: workspace.huntStartsAt ? new Date(workspace.huntStartsAt).getTime() : null,
-    huntEndsAt: workspace.huntEndsAt ? new Date(workspace.huntEndsAt).getTime() : null,
-    now: statsNow,
+    huntStartsAt,
+    huntEndsAt,
+    now,
   });
   const you = recap.you(me);
   const puzzleNames = new Map(puzzles.map(p => [p.id, p.name]));

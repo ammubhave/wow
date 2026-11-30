@@ -55,4 +55,13 @@ describe("invitation email limits", () => {
     expect(Object.keys(refused)).toEqual(emails.slice(INVITATION_EMAILS_PER_DAY));
     expect(new Set(Object.values(refused))).toEqual(new Set(["workspace"]));
   });
+
+  it("takes a lower daily cap (one person's email changes)", async () => {
+    const room = env.WORKSPACE_ROOMS.getByName(`change-email:${crypto.randomUUID()}`);
+    const emails = ["a@example.com", "b@example.com", "c@example.com"];
+    expect(await room.takeInvitationEmails(emails, 2)).toEqual({"c@example.com": "workspace"});
+    expect(await room.takeInvitationEmails(["d@example.com"], 2)).toEqual({
+      "d@example.com": "workspace",
+    });
+  });
 });

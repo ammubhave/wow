@@ -12,6 +12,12 @@ import {useWebSocket as useWebSocketBase} from "react-use-websocket/dist/lib/use
 
 import {apiSocketProtocols} from "./api-endpoint";
 import {REMOVED_CLOSE_CODE} from "./socket-close";
+import {
+  HEARTBEAT_INTERVAL_MS,
+  HEARTBEAT_PING,
+  HEARTBEAT_PONG,
+  HEARTBEAT_TIMEOUT_MS,
+} from "./socket-heartbeat";
 
 /**
  * react-use-websocket, reconnecting with backoff for as long as it takes (unless the room cut you
@@ -22,10 +28,14 @@ import {REMOVED_CLOSE_CODE} from "./socket-close";
  *
  * With `share`, messages go out on the socket the hooks share, not the library's own reference
  * to it (see `sharedSender`).
+ *
+ * With `keepAlive`, pings the room now and then and reconnects if it stops answering (see
+ * `keepAlive`). Only for sockets whose room answers pings (setWebSocketAutoResponse with
+ * HEARTBEAT_PING), or they'd reconnect every minute.
  */
 export function useWebSocket<T = unknown>(
   url: string | (() => string | Promise<string>) | null,
-  options: Options = {},
+  {keepAlive: withKeepAlive = false, ...options}: Options & {keepAlive?: boolean} = {},
   connect = true
 ): WebSocketHook<T> {
   const socket = useWebSocketBase<T>(
@@ -37,6 +47,11 @@ export function useWebSocket<T = unknown>(
       // Signs in with the extension's access token, if it has one (see api-endpoint.ts).
       protocols: apiSocketProtocols(),
       ...options,
+      // A pong is never anyone's message (whichever hook on a shared socket asked for pings).
+      onMessage: event => {
+        if (event.data !== HEARTBEAT_PONG) options.onMessage?.(event);
+      },
+      filter: event => event.data !== HEARTBEAT_PONG && (options.filter?.(event) ?? true),
       // Cut off for no longer being in the workspace: trying again would only be refused.
       shouldReconnect: event =>
         event.code !== REMOVED_CLOSE_CODE && (options.shouldReconnect?.(event) ?? false),
@@ -48,6 +63,14 @@ export function useWebSocket<T = unknown>(
     options.share && typeof url === "string" && !options.queryParams && !options.fromSocketIO
       ? url
       : null;
+  const {getWebSocket} = socket;
+  useEffect(() => {
+    if (!withKeepAlive || socket.readyState !== ReadyState.OPEN) return;
+    // The socket itself: a shared one's `getWebSocket` is a proxy that refuses method calls.
+    const raw = sharedUrl === null ? getWebSocket() : sharedWebSockets[sharedUrl];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a browser WebSocket here.
+    if (raw) keepAlive(raw as unknown as KeepAliveSocket);
+  }, [withKeepAlive, socket.readyState, sharedUrl, getWebSocket]);
   // Memoized by hand on purpose: the sender holds what's queued while the socket is closed, so it
   // must never be recreated (the compiler's memoization is an optimization, not a promise).
   const sender = useMemo(
@@ -102,6 +125,76 @@ export function sharedSender(current: () => SocketLike | undefined) {
       if (socket) for (const message of queue.splice(0)) socket.send!(message);
     },
   };
+}
+
+/** The parts of a WebSocket `keepAlive` uses (the library's handlers are its `on…` properties). */
+export type KeepAliveSocket = {
+  readyState: number;
+  send(message: string): void;
+  close(code?: number, reason?: string): void;
+  addEventListener(type: "message" | "close", listener: () => void): void;
+  onopen: unknown;
+  onmessage: unknown;
+  onerror: unknown;
+  onclose: ((event: Pick<CloseEvent, "code" | "reason" | "wasClean">) => void) | null;
+};
+
+/** WebSocket.OPEN (the library's ReadyState is an enum of the same numbers). */
+const OPEN = 1;
+
+/** Sockets being kept alive, so hooks sharing one don't each ping it. */
+const keptAlive = new WeakSet<object>();
+
+/**
+ * Pings `ws` every HEARTBEAT_INTERVAL_MS; if a ping goes unanswered (nothing at all heard since)
+ * for HEARTBEAT_TIMEOUT_MS, the connection is dead (a laptop that slept, a network that changed)
+ * though the browser may not notice for minutes: it's dropped and the hooks reconnect.
+ *
+ * Dropping it doesn't wait for the browser's close handshake, which never completes on a dead
+ * connection: the library's handlers are detached (so nothing late from the old socket gets
+ * applied on top of the new one's state) and its close handler is called right away.
+ */
+export function keepAlive(
+  ws: KeepAliveSocket,
+  interval = HEARTBEAT_INTERVAL_MS,
+  timeout = HEARTBEAT_TIMEOUT_MS
+) {
+  if (keptAlive.has(ws)) return;
+  keptAlive.add(ws);
+  let heardAt = Date.now();
+  let pingedAt: number | undefined;
+  ws.addEventListener("message", () => {
+    heardAt = Date.now();
+  });
+  // Timers are throttled in background tabs, so this judges by when the last ping went out, not
+  // by how often it runs.
+  const timer = setInterval(() => {
+    if (ws.readyState !== OPEN) return;
+    const now = Date.now();
+    if (pingedAt !== undefined && heardAt < pingedAt && now - pingedAt >= timeout) {
+      clearInterval(timer);
+      const onclose = ws.onclose;
+      // The library's own handlers, which it sets this way.
+      // oxlint-disable-next-line unicorn/prefer-add-event-listener
+      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+      try {
+        ws.close(4000, "Heartbeat timed out");
+      } catch {
+        // Already closing.
+      }
+      onclose?.({code: 4000, reason: "Heartbeat timed out", wasClean: false});
+      return;
+    }
+    // Waiting on an answer: don't move the goalposts.
+    if (pingedAt !== undefined && heardAt < pingedAt) return;
+    try {
+      ws.send(HEARTBEAT_PING);
+      pingedAt = now;
+    } catch {
+      // Closing; its close handler reconnects.
+    }
+  }, interval);
+  ws.addEventListener("close", () => clearInterval(timer));
 }
 
 /**

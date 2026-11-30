@@ -7,12 +7,13 @@ import {toast} from "sonner";
 import {z} from "zod";
 
 import {AuthLayout, FormError, GoogleButton, OrDivider} from "@/components/auth-layout";
-import {Captcha, captchaHeaders} from "@/components/captcha";
+import {Captcha, captchaHeaders, captchaPending} from "@/components/captcha";
 import {useAppForm} from "@/components/form";
 import {AuthSkeleton} from "@/components/page-skeletons";
 import {authClient} from "@/lib/auth-client";
 import {authErrorMessage, keepRedirect, leavesApp, redirectToSearch} from "@/lib/auth-helpers";
 import {getSession} from "@/lib/session";
+import {normalizeUserName, userNameField} from "@/lib/user-name";
 import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_public/signup")({
@@ -36,13 +37,11 @@ function RouteComponent() {
   const form = useAppForm({
     defaultValues: {name: "", email: "", password: "", token: ""},
     onSubmit: async ({value}) => {
+      // Enter pressed before Turnstile is done (the button waits for it).
+      if (captchaPending(value.token)) return;
       setError(null);
-      if (["simhunt", "eggö", "admin"].includes(value.name.trim().toLowerCase())) {
-        setError(m.pub_signup_name_reserved());
-        return;
-      }
       await authClient.signUp.email({
-        name: value.name,
+        name: normalizeUserName(value.name),
         email: value.email,
         password: value.password,
         notificationsDisabled: false,
@@ -54,7 +53,9 @@ function RouteComponent() {
             await router.navigate({href: redirectTo, reloadDocument: leavesApp(redirectTo)});
           },
           onError: context => {
+            // The token was spent: wait for the next.
             turnstileRef.current?.reset();
+            form.setFieldValue("token", "");
             setError(authErrorMessage(context.error, m.pub_signup_failed()));
           },
         },
@@ -73,9 +74,7 @@ function RouteComponent() {
           <OrDivider>{m.pub_auth_or_with_email()}</OrDivider>
           <form.AppForm>
             <form.Form onChange={() => setError(null)}>
-              <form.AppField
-                name="name"
-                validators={{onSubmit: z.string().trim().min(1, m.pub_signup_name_required())}}>
+              <form.AppField name="name" validators={{onSubmit: userNameField}}>
                 {field => (
                   <field.TextField
                     variant="secondary"
@@ -118,7 +117,13 @@ function RouteComponent() {
         </Card.Content>
         <Card.Footer className="mt-4 flex-col gap-2">
           <form.AppForm>
-            <form.SubmitButton fullWidth>{m.pub_signup_submit()}</form.SubmitButton>
+            <form.Subscribe selector={state => state.values.token}>
+              {token => (
+                <form.SubmitButton fullWidth isDisabled={captchaPending(token)}>
+                  {m.pub_signup_submit()}
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
           </form.AppForm>
           <p className="text-muted text-center text-xs/relaxed">
             <ParaglideMessage

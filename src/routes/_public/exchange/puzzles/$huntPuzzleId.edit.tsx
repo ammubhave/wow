@@ -4,6 +4,7 @@ import {createFileRoute, useBlocker, useNavigate} from "@tanstack/react-router";
 import {PlusIcon, TrashIcon} from "lucide-react";
 import {Suspense, useEffect, useRef, useState} from "react";
 import {toast} from "sonner";
+import {z} from "zod";
 
 import {ChangeExchangePuzzleDraftSwitch} from "@/components/change-exchange-puzzle-draft-switch";
 import {ControlledAlertDialog} from "@/components/controlled-dialog";
@@ -33,6 +34,17 @@ function KeyedRouteComponent() {
     </Suspense>
   );
 }
+
+const isBlank = (text: string) => text.trim() === "";
+
+/**
+ * A partial's or hint's field: needed once the other half of its row is filled in (a wholly empty
+ * row is just left out when saving).
+ */
+const rowFieldError = (value: string, other: string) =>
+  isBlank(value) && !isBlank(other)
+    ? {message: m.ws_exchange_edit_row_field_required()}
+    : undefined;
 
 function RouteComponent() {
   const {huntPuzzleId} = Route.useParams();
@@ -75,7 +87,8 @@ function RouteComponent() {
       hints: puzzle.hunt_puzzles.hints ?? [],
     },
     onSubmit: async ({value}) => {
-      // Errors are reported by `onError`.
+      // Errors are reported by `onError`. Rows left wholly empty are dropped (half-filled ones
+      // were caught by their fields' validators).
       const saved = await mutation
         .mutateAsync({
           huntPuzzleId: puzzle.hunt_puzzles.id,
@@ -83,8 +96,8 @@ function RouteComponent() {
           contents: value.contents,
           solution: value.solution,
           answer: value.answer,
-          partials: value.partials,
-          hints: value.hints,
+          partials: value.partials.filter(p => !isBlank(p.answer) || !isBlank(p.message)),
+          hints: value.hints.filter(h => !isBlank(h.title) || !isBlank(h.message)),
         })
         .then(() => true)
         .catch(() => false);
@@ -126,7 +139,11 @@ function RouteComponent() {
         <form.Form className="flex-1">
           <div className="flex items-center gap-2">
             <div className="flex-1">
-              <form.AppField name="title">
+              <form.AppField
+                name="title"
+                validators={{
+                  onSubmit: z.string().trim().min(1, m.ws_exchange_edit_title_required()),
+                }}>
                 {field => (
                   <field.TextField
                     aria-label={m.pub_exchange_add_puzzle_title_label()}
@@ -150,7 +167,11 @@ function RouteComponent() {
                 <tr>
                   <td className="pe-3">{m.pub_puzz_answer_label()}</td>
                   <td className="w-64">
-                    <form.AppField name="answer">
+                    <form.AppField
+                      name="answer"
+                      validators={{
+                        onSubmit: z.string().trim().min(1, m.ws_exchange_edit_answer_required()),
+                      }}>
                       {field => (
                         <field.TextField
                           aria-label={m.pub_puzz_answer_label()}
@@ -184,7 +205,15 @@ function RouteComponent() {
                                 <tr key={i}>
                                   {/* Short: a single word or phrase. */}
                                   <td className="w-56 pe-2">
-                                    <form.AppField name={`partials[${i}].answer`}>
+                                    <form.AppField
+                                      name={`partials[${i}].answer`}
+                                      validators={{
+                                        onSubmit: ({value, fieldApi}) =>
+                                          rowFieldError(
+                                            value,
+                                            fieldApi.form.getFieldValue(`partials[${i}].message`)
+                                          ),
+                                      }}>
                                       {subField => (
                                         <subField.TextField
                                           aria-label={m.pub_exchange_edit_partial_answer()}
@@ -197,7 +226,15 @@ function RouteComponent() {
                                   </td>
                                   {/* Wide: the nudge shown to the solver is a sentence. */}
                                   <td className="pe-2">
-                                    <form.AppField name={`partials[${i}].message`}>
+                                    <form.AppField
+                                      name={`partials[${i}].message`}
+                                      validators={{
+                                        onSubmit: ({value, fieldApi}) =>
+                                          rowFieldError(
+                                            value,
+                                            fieldApi.form.getFieldValue(`partials[${i}].answer`)
+                                          ),
+                                      }}>
                                       {subField => (
                                         <subField.TextField
                                           aria-label={m.pub_exchange_edit_partial_message()}
@@ -257,7 +294,15 @@ function RouteComponent() {
                                 // oxlint-disable-next-line react/no-array-index-key -- TanStack Form array rows are addressed by index (`name[i].field`) and items have no id
                                 <tr key={i}>
                                   <td className="w-56 pe-2">
-                                    <form.AppField name={`hints[${i}].title`}>
+                                    <form.AppField
+                                      name={`hints[${i}].title`}
+                                      validators={{
+                                        onSubmit: ({value, fieldApi}) =>
+                                          rowFieldError(
+                                            value,
+                                            fieldApi.form.getFieldValue(`hints[${i}].message`)
+                                          ),
+                                      }}>
                                       {subField => (
                                         <subField.TextField
                                           aria-label={m.pub_exchange_edit_hint_title()}
@@ -268,7 +313,15 @@ function RouteComponent() {
                                     </form.AppField>
                                   </td>
                                   <td className="pe-2">
-                                    <form.AppField name={`hints[${i}].message`}>
+                                    <form.AppField
+                                      name={`hints[${i}].message`}
+                                      validators={{
+                                        onSubmit: ({value, fieldApi}) =>
+                                          rowFieldError(
+                                            value,
+                                            fieldApi.form.getFieldValue(`hints[${i}].title`)
+                                          ),
+                                      }}>
                                       {subField => (
                                         <subField.TextField
                                           aria-label={m.pub_exchange_edit_hint_message()}

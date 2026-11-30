@@ -1,5 +1,6 @@
-import {Card} from "@heroui/react";
-import {createFileRoute, useRouter} from "@tanstack/react-router";
+import {Card, linkVariants} from "@heroui/react";
+import {ParaglideMessage} from "@inlang/paraglide-js-react";
+import {createFileRoute, Link, useRouter} from "@tanstack/react-router";
 import {useState} from "react";
 import {toast} from "sonner";
 import {z} from "zod";
@@ -15,12 +16,44 @@ export const Route = createFileRoute("/_public/reset-password")({
   component: RouteComponent,
   pendingComponent: () => <AuthSkeleton fields={1} buttons={0} />,
   head: () => ({meta: [{title: m.pub_reset_head_title()}]}),
-  validateSearch: z.object({token: z.string()}),
+  // better-auth sends a used or expired link here with `?error=INVALID_TOKEN` and no token.
+  validateSearch: z.object({token: z.string().optional(), error: z.string().optional()}),
 });
 
 function RouteComponent() {
+  const {token, error} = Route.useSearch();
+  if (!token || error) return <LinkExpired />;
+  return <ResetForm token={token} />;
+}
+
+function LinkExpired() {
+  return (
+    <AuthLayout>
+      <Card>
+        <Card.Header>
+          <Card.Title className="text-lg font-semibold">{m.pub_reset_title()}</Card.Title>
+        </Card.Header>
+        <Card.Content>
+          <p className="text-muted text-sm">
+            <ParaglideMessage
+              message={m.pub_reset_link_expired}
+              markup={{
+                link: ({children}) => (
+                  <Link className={linkVariants().base()} to="/forgot-password">
+                    {children}
+                  </Link>
+                ),
+              }}
+            />
+          </p>
+        </Card.Content>
+      </Card>
+    </AuthLayout>
+  );
+}
+
+function ResetForm({token}: {token: string}) {
   const router = useRouter();
-  const {token} = Route.useSearch();
   const [error, setError] = useState<string | null>(null);
   const form = useAppForm({
     defaultValues: {password: ""},
@@ -31,6 +64,11 @@ function RouteComponent() {
         {
           onSuccess: async () => {
             toast.success(m.pub_reset_success());
+            // Every session of the account just ended (revokeSessionsOnPasswordReset), maybe this
+            // browser's: ask past the session cookie's cache, so the login page doesn't take this
+            // browser for still signed in.
+            await authClient.getSession({query: {disableCookieCache: true}});
+            authClient.$store.notify("$sessionSignal");
             await router.navigate({to: "/login"});
           },
           onError: context => {

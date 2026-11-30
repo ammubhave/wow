@@ -2,6 +2,7 @@ import {and, count, eq, inArray, ne, or, sql} from "drizzle-orm";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {DELETED_USER_ID} from "@/lib/deleted-user";
 
 import {toWorkspaceRole} from "../workspace-access";
 import {procedure} from "./base";
@@ -155,6 +156,8 @@ export const meRouter = {
         .where(
           and(
             ne(schema.puzzleContributor.userId, userId),
+            // Deleted accounts' history isn't a teammate.
+            ne(schema.puzzleContributor.userId, DELETED_USER_ID),
             inArray(schema.puzzleContributor.puzzleId, myContributions),
             inArray(schema.puzzle.status, SOLVED),
             inArray(schema.round.workspaceId, myWorkspaces)

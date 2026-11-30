@@ -19,7 +19,7 @@ import {
 
 import {callSoundsOn, playJoinSound, playLeaveSound} from "./call-sounds";
 import type {TrackKind, VoiceEngine} from "./engine";
-import {watchSpeaking} from "./media";
+import {resumeAudio, watchSpeaking} from "./media";
 
 type Tracks = VoiceUpdate["tracks"];
 
@@ -74,13 +74,18 @@ export function usePushed<T, S = T>(
   return selected ?? (select ? select(fallback) : (fallback as unknown as S));
 }
 
-/** Loads the media engine (its code is a separate chunk) and starts publishing. */
+/**
+ * Loads the media engine (its code is a separate chunk) and starts publishing. Null if `isGone`
+ * by the time the code has loaded (you left the workspace meanwhile): no call is started.
+ */
 async function createEngine(
   workspaceSlug: string,
   audioElement: HTMLAudioElement,
-  onTrack: (kind: TrackKind, track: VoiceTrack | undefined) => void
+  onTrack: (kind: TrackKind, track: VoiceTrack | undefined) => void,
+  isGone: () => boolean
 ) {
   const {VoiceEngine} = await import("./engine");
+  if (isGone()) return null;
   const engine = new VoiceEngine(workspaceSlug, audioElement);
   engine.publish(onTrack);
   return engine;
@@ -107,9 +112,11 @@ export function VoiceProvider({
     shouldReconnect: () => true,
     filter: () => false,
     onMessage: event => {
-      // You unmuted in another tab or on another device: mute here.
       const message: {type?: unknown} = JSON.parse(event.data);
+      // You unmuted in another tab or on another device: mute here.
       if (message.type === "voiceMute") engineRef.current?.mic.stopBroadcasting();
+      // The room didn't know this call's SFU session (see VoiceError): start a new one.
+      if (message.type === "voiceError") onVoiceErrorRef.current();
     },
   });
 
@@ -125,7 +132,12 @@ export function VoiceProvider({
   const audioRef = useRef<HTMLAudioElement>(null);
   const engineRef = useRef<VoiceEngine | null>(null);
   // The engine being created (its code loads lazily), so a double-click doesn't make two.
-  const creatingRef = useRef<Promise<VoiceEngine> | null>(null);
+  const creatingRef = useRef<Promise<VoiceEngine | null> | null>(null);
+  // Whether this provider is gone (you left the workspace), for an engine still being created.
+  const goneRef = useRef(false);
+  const onVoiceErrorRef = useRef<() => void>(() => {});
+  // When the call last started over after a VoiceError, so it can't loop.
+  const restartedAtRef = useRef(0);
 
   // Chimes as people come and go in your call, and when you join or leave one (call-sounds.ts).
   // Everyone already in a call you join arrives a moment after you do: that's one chime, not many.
@@ -202,17 +214,18 @@ export function VoiceProvider({
 
   const leave = useCallback(() => {
     if (roomRef.current !== null) trackEvent("voice_left");
-    engine?.close();
+    // The ref, not state: the engine can still be on its way into state.
+    engineRef.current?.close();
     engineRef.current = null;
     setEngine(null);
     roomRef.current = null;
     setRoomState(null);
     setTracks({});
     setMuted(true);
-  }, [engine]);
+  }, []);
 
   const joinOrThrow = useCallback(
-    async (next: string): Promise<VoiceEngine> => {
+    async (next: string): Promise<VoiceEngine | null> => {
       // The ref, not state: a second click right after the engine was created must reuse it.
       const existing = engineRef.current;
       if (existing && next === roomRef.current) return existing;
@@ -229,18 +242,28 @@ export function VoiceProvider({
         setRoomState(next);
         return existing;
       }
-      creatingRef.current ??= createEngine(workspaceSlug, audioRef.current!, (kind, track) =>
-        setTracks(current => ({...current, [kind]: track}))
+      creatingRef.current ??= createEngine(
+        workspaceSlug,
+        audioRef.current!,
+        (kind, track) => setTracks(current => ({...current, [kind]: track})),
+        () => goneRef.current
       )
         .then(created => {
-          engineRef.current = created;
-          setEngine(created);
+          if (created && goneRef.current) {
+            created.close();
+            return null;
+          }
+          if (created) {
+            engineRef.current = created;
+            setEngine(created);
+          }
           return created;
         })
         .finally(() => {
           creatingRef.current = null;
         });
       const created = await creatingRef.current;
+      if (!created) return null;
       roomRef.current = next;
       setRoomState(next);
       return created;
@@ -252,6 +275,10 @@ export function VoiceProvider({
   // say) is said here rather than lost.
   const join = useCallback(
     async (next: string) => {
+      // Inside the click, before anything is awaited: Safari (and every iOS browser) only lets
+      // audio start from a user gesture, so without this you'd hear nothing until you unmuted.
+      audioRef.current?.play().catch(() => {});
+      resumeAudio();
       try {
         return await joinOrThrow(next);
       } catch (error) {
@@ -274,8 +301,46 @@ export function VoiceProvider({
     [join]
   );
 
-  // Hang up when leaving the workspace.
-  useEffect(() => () => engineRef.current?.close(), []);
+  // The call can't connect, or lost its connection for good (see VoiceEngine.failed$): say so,
+  // and leave rather than sit in a silent call.
+  useEffect(() => {
+    if (!engine) return undefined;
+    const subscription = engine.failed$.subscribe(failure => {
+      toast.error(
+        failure === "connect" ? m.cn_voice_connect_failed() : m.cn_voice_connection_lost(),
+        {id: "voice-join"}
+      );
+      leave();
+    });
+    return () => subscription.unsubscribe();
+  }, [engine, leave]);
+
+  // The room refused this call's state (a session it no longer knows): start the call over with
+  // a new session, in the same room. Once a minute at most; after that, say so and leave.
+  useEffect(() => {
+    onVoiceErrorRef.current = () => {
+      const current = roomRef.current;
+      if (!engineRef.current || current === null) return;
+      leave();
+      if (Date.now() - restartedAtRef.current < 60_000) {
+        toast.error(m.cn_voice_connection_lost(), {id: "voice-join"});
+        return;
+      }
+      restartedAtRef.current = Date.now();
+      void join(current);
+    };
+  }, [join, leave]);
+
+  // Hang up when leaving the workspace, including a call whose code is still loading (see
+  // createEngine).
+  useEffect(() => {
+    goneRef.current = false;
+    return () => {
+      goneRef.current = true;
+      engineRef.current?.close();
+      engineRef.current = null;
+    };
+  }, []);
 
   const value = useMemo<VoiceContextValue>(
     () => ({

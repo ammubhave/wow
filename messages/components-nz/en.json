@@ -429,5 +429,7 @@
   "cn_skeleton_stats": "Stats",
   "cn_skeleton_general": "General",
   "cn_skeleton_members": "Members",
-  "cn_skeleton_administration": "Administration"
+  "cn_skeleton_administration": "Administration",
+  "cn_voice_connect_failed": "Could not connect to the call. Try again in a minute.",
+  "cn_voice_connection_lost": "Lost the connection to the call. You can join it again."
 }

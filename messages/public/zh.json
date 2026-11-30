@@ -400,5 +400,18 @@
   "pub_api_oauth_discord_unverified": "无法确认机器人已在该 Discord 服务器中。请重试。",
   "pub_api_oauth_discord_taken": "该 Discord 服务器已连接到另一个工作区。",
   "pub_api_oauth_google_expired": "此 Google 链接已过期。请从设置重新开始。",
-  "pub_api_oauth_google_denied": "Google 访问被拒绝。请重试并允许访问。"
+  "pub_api_oauth_google_denied": "Google 访问被拒绝。请重试并允许访问。",
+  "pub_reset_link_expired": "此重置链接已被使用或已过期。{#link}获取新链接{/link}。",
+  "pub_auth_code_invalid_user": "此链接属于另一个账户。请登录该账户后再打开链接。",
+  "pub_auth_code_captcha_failed": "无法确认你不是机器人。请重试。",
+  "pub_auth_code_captcha_missing": "请等待人机验证完成后再试。",
+  "pub_auth_code_captcha_unavailable": "人机验证暂时无法使用。请稍后再试。",
+  "pub_profile_email_too_many": "今天更改邮箱的次数过多。请明天再试。",
+  "pub_profile_email_pending": "等待你确认 {email}。请打开我们发到该邮箱的链接。",
+  "pub_profile_email_link_expired": "该确认链接已过期。请再次更改邮箱以获取新链接。",
+  "pub_profile_email_link_invalid": "该确认链接无效。请再次更改邮箱以获取新链接。",
+  "pub_profile_google_email_mismatch": "该 Google 账户的邮箱与此账户不同。请选择邮箱相同的 Google 账户。",
+  "pub_profile_google_linked_elsewhere": "该 Google 账户已关联到另一个 WOW 账户。",
+  "pub_profile_set_password_signout": "设置后，你将在所有设备上退出登录（包括这里）。之后请用新密码登录。",
+  "pub_profile_save_failed": "无法保存你的个人资料。请重试。"
 }

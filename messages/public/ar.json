@@ -428,5 +428,18 @@
   "pub_api_oauth_discord_unverified": "تعذّر التأكد من وجود البوت على خادم Discord هذا. حاول مرة أخرى.",
   "pub_api_oauth_discord_taken": "خادم Discord هذا متصل بالفعل بمساحة عمل أخرى.",
   "pub_api_oauth_google_expired": "انتهت صلاحية رابط Google هذا. ابدأ من جديد من الإعدادات.",
-  "pub_api_oauth_google_denied": "تم رفض الوصول إلى Google. حاول مرة أخرى واسمح بالوصول."
+  "pub_api_oauth_google_denied": "تم رفض الوصول إلى Google. حاول مرة أخرى واسمح بالوصول.",
+  "pub_reset_link_expired": "رابط إعادة التعيين هذا استُخدم من قبل أو انتهت صلاحيته. {#link}احصل على رابط جديد{/link}.",
+  "pub_auth_code_invalid_user": "هذا الرابط لحساب آخر. سجّل الدخول إلى ذلك الحساب، ثم افتح الرابط مرة أخرى.",
+  "pub_auth_code_captcha_failed": "تعذّر التأكد من أنك لست روبوتًا. حاول مرة أخرى.",
+  "pub_auth_code_captcha_missing": "انتظر حتى ينتهي التحقق من أنك لست روبوتًا، ثم حاول مرة أخرى.",
+  "pub_auth_code_captcha_unavailable": "التحقق من أنك لست روبوتًا لا يعمل الآن. حاول مرة أخرى بعد قليل.",
+  "pub_profile_email_too_many": "طلبت تغيير بريدك الإلكتروني مرات كثيرة اليوم. حاول مرة أخرى غدًا.",
+  "pub_profile_email_pending": "بانتظار تأكيدك لـ {email}. افتح الرابط الذي أرسلناه إليه.",
+  "pub_profile_email_link_expired": "انتهت صلاحية رابط التأكيد هذا. غيّر بريدك الإلكتروني مرة أخرى لتحصل على رابط جديد.",
+  "pub_profile_email_link_invalid": "رابط التأكيد هذا لا يعمل. غيّر بريدك الإلكتروني مرة أخرى لتحصل على رابط جديد.",
+  "pub_profile_google_email_mismatch": "بريد حساب Google هذا مختلف عن بريد هذا الحساب. اختر حساب Google الذي يحمل البريد نفسه.",
+  "pub_profile_google_linked_elsewhere": "حساب Google هذا مرتبط بالفعل بحساب WOW آخر.",
+  "pub_profile_set_password_signout": "بعد تعيينها، سيُسجَّل خروجك من كل مكان، ومن هنا أيضًا. ثم سجّل الدخول بكلمة المرور الجديدة.",
+  "pub_profile_save_failed": "تعذّر حفظ ملفك الشخصي. حاول مرة أخرى."
 }

@@ -64,7 +64,13 @@ export type VoiceHello = {type: "voiceHello"; connectionId: string};
  */
 export type VoiceMute = {type: "voiceMute"};
 
-export type VoiceServerMessage = VoiceState | VoiceSpeaking | VoiceHello | VoiceMute;
+/**
+ * Sent to the socket whose call state the room refused: it claimed tracks of an SFU session the
+ * room doesn't know as yours (most likely one whose record was pruned). The browser starts over.
+ */
+export type VoiceError = {type: "voiceError"; error: "unknownSession"};
+
+export type VoiceServerMessage = VoiceState | VoiceSpeaking | VoiceHello | VoiceMute | VoiceError;
 
 /** Who is in a call room, and how many of them share their camera or screen. */
 export type VoiceRoomCounts = {people: number; cameras: number; screens: number};

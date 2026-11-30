@@ -23,6 +23,20 @@ export function captchaHeaders(token: string): Record<string, string> | undefine
   return siteKey && token ? {"x-captcha-response": token} : undefined;
 }
 
+/**
+ * The "token" a form gets when Turnstile itself fails (it couldn't load, or can't decide): the form
+ * may send then, and the server's refusal says to try again, rather than a button that never
+ * comes on.
+ */
+const TURNSTILE_FAILED = "turnstile-failed";
+
+/**
+ * Whether a form must wait for Turnstile before sending: it's on and has no token yet. A token
+ * works once, so after a failed try the form resets the widget and clears its token, and waits
+ * for the next.
+ */
+export const captchaPending = (token: string) => Boolean(siteKey) && !token;
+
 export function Captcha({
   ref,
   onToken,
@@ -52,6 +66,7 @@ export function Captcha({
       }}
       onSuccess={onToken}
       onExpire={() => onToken("")}
+      onError={() => onToken(TURNSTILE_FAILED)}
     />
   );
 }

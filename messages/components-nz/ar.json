@@ -448,5 +448,7 @@
   "cn_skeleton_stats": "الإحصاءات",
   "cn_skeleton_general": "عام",
   "cn_skeleton_members": "الأعضاء",
-  "cn_skeleton_administration": "الإدارة"
+  "cn_skeleton_administration": "الإدارة",
+  "cn_voice_connect_failed": "تعذّر الاتصال بالمكالمة. حاول مرة أخرى بعد دقيقة.",
+  "cn_voice_connection_lost": "انقطع الاتصال بالمكالمة. يمكنك الانضمام إليها مرة أخرى."
 }

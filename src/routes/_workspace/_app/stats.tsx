@@ -29,8 +29,10 @@ const isSolved = (status: string | null) => status === "solved" || status === "b
 
 /** Hours and minutes, for totals: "12h 05m", "42m". */
 function formatHours(seconds: number) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.round((seconds % 3600) / 60);
+  // Rounded to the minute first, so 1h 59m 40s is "2h 00m", not "1h 60m".
+  const total = Math.round(seconds / 60);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
   return hours > 0
     ? m.pub_stats_hours_minutes({hours, minutes: String(minutes).padStart(2, "0")})
     : m.pub_stats_minutes({minutes});

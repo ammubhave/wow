@@ -1,5 +1,5 @@
 import {Avatar, Button, InputGroup, ScrollShadow, SearchField, Skeleton} from "@heroui/react";
-import {useInfiniteQuery, useQuery} from "@tanstack/react-query";
+import {keepPreviousData, useInfiniteQuery, useQuery} from "@tanstack/react-query";
 import {createFileRoute, Link, useNavigate} from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
@@ -42,10 +42,10 @@ export const Route = createFileRoute("/_workspace/$workspaceSlug/_home/inbox")({
 
 type ListedEmail = RouterOutputs["workspaces"]["emails"]["list"]["emails"][number];
 
-/** The workspace's emails, newest first, a page at a time. */
-function emailsQueryOptions(workspaceSlug: string) {
+/** The workspace's emails (those matching `q`, if given), newest first, a page at a time. */
+function emailsQueryOptions(workspaceSlug: string, q?: string) {
   return orpc.workspaces.emails.list.infiniteOptions({
-    input: (cursor: {receivedAt: number; id: string} | null) => ({workspaceSlug, cursor}),
+    input: (cursor: {receivedAt: number; id: string} | null) => ({workspaceSlug, cursor, q}),
     initialPageParam: null,
     getNextPageParam: page => page.nextCursor,
   });
@@ -87,17 +87,15 @@ const INBOX_LIST = "min-h-0 flex-col gap-3 overflow-clip px-4 pt-6 pb-2 md:px-8 
 function RouteComponent() {
   const {workspaceSlug} = Route.useParams();
   const {email: openId} = Route.useSearch();
-  const emails = useInfiniteQuery(emailsQueryOptions(workspaceSlug));
   const [search, setSearch] = useState("");
-  const all = emails.data?.pages.flatMap(page => page.emails) ?? [];
-  const query = search.trim().toLowerCase();
-  const shown = query
-    ? all.filter(email =>
-        [email.fromName, email.fromAddress, email.subject, email.preview].some(field =>
-          field?.toLowerCase().includes(query)
-        )
-      )
-    : all;
+  // Searched on the server (it has every email, not just the pages loaded here), once typing
+  // pauses; the last results stay up meanwhile.
+  const query = useDebounced(search.trim(), 250);
+  const emails = useInfiniteQuery({
+    ...emailsQueryOptions(workspaceSlug, query || undefined),
+    placeholderData: keepPreviousData,
+  });
+  const shown = emails.data?.pages.flatMap(page => page.emails) ?? [];
   const index = openId ? shown.findIndex(email => email.id === openId) : -1;
 
   return (
@@ -177,11 +175,21 @@ function RouteComponent() {
             nextId={index !== -1 && index < shown.length - 1 ? shown[index + 1]!.id : undefined}
           />
         ) : (
-          <NothingOpen workspaceSlug={workspaceSlug} hasEmails={all.length > 0} />
+          <NothingOpen workspaceSlug={workspaceSlug} hasEmails={query !== "" || shown.length > 0} />
         )}
       </div>
     </div>
   );
+}
+
+/** `value`, once it has stayed the same for `delay` ms. */
+function useDebounced<T>(value: T, delay: number) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timeout);
+  }, [value, delay]);
+  return debounced;
 }
 
 /** The workspace's address, to give the hunt, and a button to copy it. */

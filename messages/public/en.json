@@ -400,5 +400,18 @@
   "pub_api_oauth_discord_unverified": "Could not confirm that the bot is on that Discord server. Try again.",
   "pub_api_oauth_discord_taken": "That Discord server is already connected to another workspace.",
   "pub_api_oauth_google_expired": "This Google link expired. Start again from settings.",
-  "pub_api_oauth_google_denied": "Google access was denied. Try again and allow access."
+  "pub_api_oauth_google_denied": "Google access was denied. Try again and allow access.",
+  "pub_reset_link_expired": "This reset link was already used or has expired. {#link}Get a new one{/link}.",
+  "pub_auth_code_invalid_user": "This link is for a different account. Log in to that account, then open the link again.",
+  "pub_auth_code_captcha_failed": "We couldn't confirm you're not a robot. Try again.",
+  "pub_auth_code_captcha_missing": "Wait for the robot check to finish, then try again.",
+  "pub_auth_code_captcha_unavailable": "The robot check isn't working right now. Try again in a moment.",
+  "pub_profile_email_too_many": "Too many email changes today. Try again tomorrow.",
+  "pub_profile_email_pending": "Waiting for you to confirm {email}. Open the link we sent there.",
+  "pub_profile_email_link_expired": "That confirmation link has expired. Change your email again to get a new one.",
+  "pub_profile_email_link_invalid": "That confirmation link doesn't work. Change your email again to get a new one.",
+  "pub_profile_google_email_mismatch": "That Google account has a different email from this account. Choose the Google account with the same email.",
+  "pub_profile_google_linked_elsewhere": "That Google account is already connected to another WOW account.",
+  "pub_profile_set_password_signout": "Once you set it, you'll be logged out everywhere, here too. Then log in with your new password.",
+  "pub_profile_save_failed": "Could not save your profile. Try again."
 }

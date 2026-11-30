@@ -42,6 +42,24 @@ export function socialSignInErrorMessage(code: string) {
   return m.core_lib_auth_google_failed();
 }
 
+/**
+ * The `?error=` better-auth sends the profile page back with: connecting Google failed (its
+ * lowercase OAuth codes), or an email change's confirmation link didn't work (API codes).
+ */
+export function profileErrorMessage(code: string) {
+  if (code === "email_does_not_match") return m.pub_profile_google_email_mismatch();
+  if (code === "account_already_linked_to_different_user") {
+    return m.pub_profile_google_linked_elsewhere();
+  }
+  if (code === "TOKEN_EXPIRED") return m.pub_profile_email_link_expired();
+  if (code === "INVALID_TOKEN" || code === "USER_NOT_FOUND") {
+    return m.pub_profile_email_link_invalid();
+  }
+  if (code === code.toUpperCase())
+    return authErrorMessage({code}, m.pub_profile_email_link_invalid());
+  return m.ca_account_connect_google_error();
+}
+
 /** better-auth's error codes people can meet, in the app's language (the library's text is English). */
 const AUTH_ERROR_MESSAGES: Record<string, () => string> = {
   USER_NOT_FOUND: m.core_lib_auth_code_user_not_found,
@@ -62,6 +80,14 @@ const AUTH_ERROR_MESSAGES: Record<string, () => string> = {
   SOCIAL_ACCOUNT_ALREADY_LINKED: m.core_lib_auth_code_social_account_already_linked,
   LINKED_ACCOUNT_ALREADY_EXISTS: m.core_lib_auth_code_linked_account_already_exists,
   PASSWORD_ALREADY_SET: m.core_lib_auth_code_password_already_set,
+  // A link (an email change's confirmation) opened while signed in as someone else.
+  INVALID_USER: m.pub_auth_code_invalid_user,
+  // The captcha plugin's (UNKNOWN_ERROR is its "couldn't reach Turnstile").
+  VERIFICATION_FAILED: m.pub_auth_code_captcha_failed,
+  MISSING_RESPONSE: m.pub_auth_code_captcha_missing,
+  UNKNOWN_ERROR: m.pub_auth_code_captcha_unavailable,
+  // Ours (src/lib/auth.ts): a day's email changes used up.
+  CHANGE_EMAIL_LIMIT: m.pub_profile_email_too_many,
 };
 
 /** A better-auth error, as a message to show beside the form. */
@@ -72,13 +98,13 @@ export function authErrorMessage(
     | undefined,
   fallback: string
 ) {
+  const known = error?.code ? AUTH_ERROR_MESSAGES[error.code] : undefined;
+  if (known) return known();
   if (error?.status === 429) return m.core_lib_auth_too_many_attempts();
   // The API's own input checks ("[body.email] Invalid email address; …") aren't for people.
   if (error?.message?.includes("[body.")) return m.core_lib_auth_check_fields();
   if (error?.code === "PASSWORD_TOO_SHORT" || error?.message === "Password too short") {
     return m.core_lib_auth_password_short();
   }
-  const known = error?.code ? AUTH_ERROR_MESSAGES[error.code] : undefined;
-  if (known) return known();
   return error?.message || fallback;
 }

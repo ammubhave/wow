@@ -1,10 +1,20 @@
-import {runInDurableObject} from "cloudflare:test";
+import {runDurableObjectAlarm, runInDurableObject} from "cloudflare:test";
 import {env} from "cloudflare:workers";
 import {afterEach, beforeAll, describe, expect, it, vi} from "vite-plus/test";
 
-import type {WorkspaceRoom} from "@/server/do/workspace";
+import {db} from "@/lib/db";
+import * as schema from "@/lib/db/schema";
+import {HEARTBEAT_PING, HEARTBEAT_PONG} from "@/lib/socket-heartbeat";
+import {
+  migrateVoiceSessions,
+  WORKSPACE_PATCHES_PARAM,
+  WORKSPACE_USER_HEADER,
+  type WorkspaceRoom,
+} from "@/server/do/workspace";
+import type {VoiceState, VoiceUpdate} from "@/server/voice";
 
 import {migrate} from "./db";
+import {openSocket} from "./socket";
 
 beforeAll(migrate);
 afterEach(() => vi.restoreAllMocks());
@@ -24,12 +34,13 @@ describe("voice session records", () => {
     });
   });
 
-  it("drops records too old to still be in a call", async () => {
+  it("drops records unused for too long to still be in a call", async () => {
     const stub = workspaceRoom();
     await stub.registerVoiceSession("old", "ada");
     await runInDurableObject(stub, (_room: WorkspaceRoom, state) => {
       state.storage.sql.exec(
-        "UPDATE voice_session SET created_at = ? WHERE id = 'old'",
+        "UPDATE voice_session SET created_at = ?, last_used_at = ? WHERE id = 'old'",
+        Date.now() - 49 * HOUR,
         Date.now() - 49 * HOUR
       );
     });
@@ -39,5 +50,175 @@ describe("voice session records", () => {
       expect(room.voiceSessionOwner("old")).toBeUndefined();
       expect(room.voiceSessionOwner("new")).toBe("ada");
     });
+  });
+});
+
+/** When each session's record was last used. */
+const lastUsed = (state: DurableObjectState, id: string) =>
+  state.storage.sql
+    .exec<{at: number | null}>("SELECT last_used_at AS at FROM voice_session WHERE id = ?", id)
+    .toArray()[0]?.at;
+
+describe("voice session records, by last use", () => {
+  it("keeps a session that's still in use, however long ago it started", async () => {
+    const stub = workspaceRoom();
+    await stub.registerVoiceSession("long-call", "ada");
+    await stub.registerVoiceSession("old-unused", "ada");
+    await stub.registerVoiceSession("from-before", "ada");
+    await runInDurableObject(stub, (_room: WorkspaceRoom, state) => {
+      const sql = state.storage.sql;
+      sql.exec(
+        "UPDATE voice_session SET created_at = ?, last_used_at = ? WHERE id = 'long-call'",
+        Date.now() - 72 * HOUR,
+        Date.now() - HOUR
+      );
+      sql.exec(
+        "UPDATE voice_session SET created_at = ?, last_used_at = ? WHERE id = 'old-unused'",
+        Date.now() - 72 * HOUR,
+        Date.now() - 49 * HOUR
+      );
+      // Recorded before last_used_at existed.
+      sql.exec(
+        "UPDATE voice_session SET created_at = ?, last_used_at = NULL WHERE id = 'from-before'",
+        Date.now() - 49 * HOUR
+      );
+    });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    await stub.registerVoiceSession("new", "ada");
+    await runInDurableObject(stub, (room: WorkspaceRoom) => {
+      expect(room.voiceSessionOwner("long-call")).toBe("ada");
+      expect(room.voiceSessionOwner("old-unused")).toBeUndefined();
+      expect(room.voiceSessionOwner("from-before")).toBeUndefined();
+      expect(room.voiceSessionOwner("new")).toBe("ada");
+    });
+  });
+
+  it("adds the last-use column to a room from before it existed", async () => {
+    const stub = workspaceRoom();
+    await runInDurableObject(stub, (_room: WorkspaceRoom, state) => {
+      const sql = state.storage.sql;
+      sql.exec("DROP TABLE voice_session");
+      sql.exec(
+        "CREATE TABLE voice_session (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL)"
+      );
+      sql.exec("INSERT INTO voice_session VALUES ('s1', 'ada', 1)");
+      migrateVoiceSessions(sql);
+      // Running again (every time the room starts) changes nothing.
+      migrateVoiceSessions(sql);
+      expect(lastUsed(state, "s1")).toBeNull();
+      expect(sql.exec("SELECT user_id FROM voice_session").one().user_id).toBe("ada");
+    });
+  });
+});
+
+const user = (id: string) => ({id, name: id, email: null, image: null});
+
+/** A room for a real workspace, and a way to open sockets to it as someone. */
+async function workspaceWithSockets() {
+  const workspaceId = crypto.randomUUID();
+  await db
+    .insert(schema.organization)
+    .values({
+      id: workspaceId,
+      name: "Waffles",
+      slug: `waffles-${workspaceId}`,
+      createdAt: new Date(),
+    });
+  const stub = env.WORKSPACE_ROOMS.getByName(workspaceId);
+  await stub.initialize(workspaceId);
+  const connect = async (id: string) => {
+    const socket = await openSocket(stub, `https://wow.test/?${WORKSPACE_PATCHES_PARAM}`, {
+      [WORKSPACE_USER_HEADER]: JSON.stringify(user(id)),
+    });
+    const {connectionId} = await socket.next<{connectionId: string}>(m => m.type === "voiceHello");
+    return {...socket, connectionId};
+  };
+  return {stub, connect};
+}
+
+const inCall = (sessionId: string): VoiceUpdate => ({
+  type: "voice",
+  room: "lobby",
+  muted: true,
+  camera: false,
+  screen: false,
+  tracks: {mic: {sessionId, trackName: "mic"}},
+});
+
+/** The next voice state listing exactly these connections in the lobby. */
+const lobbyIs = (connectionIds: string[]) => (m: VoiceState) =>
+  m.type === "voice" &&
+  JSON.stringify((m.rooms.lobby ?? []).map(p => p.connectionId).toSorted()) ===
+    JSON.stringify(connectionIds.toSorted());
+
+describe("voice state over the workspace socket", () => {
+  it("refreshes a session's last use whenever its owner reports it", async () => {
+    const {stub, connect} = await workspaceWithSockets();
+    await stub.registerVoiceSession("s1", "ada");
+    await runInDurableObject(stub, (_room: WorkspaceRoom, state) => {
+      state.storage.sql.exec("UPDATE voice_session SET last_used_at = 0 WHERE id = 's1'");
+    });
+    const ada = await connect("ada");
+    ada.send(inCall("s1"));
+    await ada.next(lobbyIs([ada.connectionId]));
+    await runInDurableObject(stub, (_room: WorkspaceRoom, state) => {
+      expect(lastUsed(state, "s1")).toBeGreaterThan(Date.now() - 60_000);
+    });
+  });
+
+  it("tells the browser when it claims a session the room doesn't know", async () => {
+    const {connect} = await workspaceWithSockets();
+    const ada = await connect("ada");
+    ada.send(inCall("forgotten"));
+    expect(await ada.next(m => m.type === "voiceError")).toEqual({
+      type: "voiceError",
+      error: "unknownSession",
+    });
+  });
+
+  it("drops the old socket's call when the same tab comes back on a new one", async () => {
+    const {stub, connect} = await workspaceWithSockets();
+    await stub.registerVoiceSession("s1", "ada");
+    const bob = await connect("bob");
+    const before = await connect("ada");
+    before.send(inCall("s1"));
+    await bob.next(lobbyIs([before.connectionId]));
+    // The old socket is still open as far as the room knows.
+    const after = await connect("ada");
+    after.send(inCall("s1"));
+    await bob.next(lobbyIs([after.connectionId]));
+    expect((await before.closed).code).toBe(4408);
+  });
+
+  it("answers pings", async () => {
+    const {connect} = await workspaceWithSockets();
+    const ada = await connect("ada");
+    ada.sendRaw(HEARTBEAT_PING);
+    expect(await ada.next(m => m === HEARTBEAT_PONG)).toBe(HEARTBEAT_PONG);
+  });
+
+  it("drops someone from the call once their socket stops pinging", async () => {
+    const {stub, connect} = await workspaceWithSockets();
+    await stub.registerVoiceSession("s1", "ada");
+    await stub.registerVoiceSession("s3", "cy");
+    const bob = await connect("bob");
+    const ada = await connect("ada");
+    // From before heartbeats: never pings, so it's never judged by them.
+    const cy = await connect("cy");
+    ada.sendRaw(HEARTBEAT_PING);
+    await ada.next(m => m === HEARTBEAT_PONG);
+    ada.send(inCall("s1"));
+    cy.send(inCall("s3"));
+    await bob.next(lobbyIs([ada.connectionId, cy.connectionId]));
+
+    // Ada pinged just now: still there.
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    await expect(bob.next(lobbyIs([cy.connectionId]), 200)).rejects.toThrow();
+
+    // Four minutes on, without another ping from her.
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 4 * 60_000);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect((await ada.closed).code).toBe(4408);
+    await bob.next(lobbyIs([cy.connectionId]));
   });
 });

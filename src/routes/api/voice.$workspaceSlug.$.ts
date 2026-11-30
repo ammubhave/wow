@@ -3,6 +3,7 @@ import {routePartyTracksRequest} from "partytracks/server";
 import {z} from "zod";
 
 import {getWorkspaceRoom} from "@/server/do/workspace";
+import {partyTracksRequest} from "@/server/voice-proxy";
 import {authorizeWorkspaceRequest} from "@/server/workspace-access";
 
 // What partytracks sends to add tracks to a session; "remote" ones are pulls of someone else's.
@@ -28,17 +29,31 @@ const sfuError = (status: number, errorCode: string, errorDescription: string) =
 // room as the authority (it knows who's in which call):
 // - new sessions are rate limited per person, and recorded as theirs, so presence can't claim
 //   someone else's tracks;
-// - pulling a track requires being visibly in the same room as whoever published it.
+// - pulling a track requires being visibly in the same room as whoever published it;
+// - only the requests partytracks makes are forwarded (see partyTracksRequest).
+// Refusals are JSON in the SFU's shape: refused a session, partytracks gets no session id, which
+// the voice engine notices at once (see callFailure$) and tells you.
 async function handle(request: Request, workspaceSlug: string) {
   const authz = await authorizeWorkspaceRequest(request, workspaceSlug);
-  if (authz.response) return authz.response;
+  if (authz.response) {
+    return sfuError(
+      authz.response.status,
+      "unauthorized",
+      "Not allowed in this workspace's calls."
+    );
+  }
   const appId = process.env.SFU_APP_ID;
   const token = process.env.SFU_APP_TOKEN;
-  if (!appId || !token)
-    return new Response("Voice calls are not configured on this server.", {status: 503});
+  if (!appId || !token) {
+    return sfuError(503, "not_configured", "Voice calls are not configured on this server.");
+  }
 
   const prefix = `/api/voice/${workspaceSlug}`;
-  const path = new URL(request.url).pathname.slice(prefix.length);
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith(`${prefix}/`)) return sfuError(404, "not_found", "Not found.");
+  const path = url.pathname.slice(prefix.length);
+  const kind = partyTracksRequest(request.method, path, url.search)?.kind;
+  if (!kind) return sfuError(404, "not_found", "Not a voice request this server makes.");
   const room = getWorkspaceRoom(authz.workspace.id);
   const userId = authz.session.user.id;
   const forward = () =>
@@ -54,7 +69,7 @@ async function handle(request: Request, workspaceSlug: string) {
       request,
     });
 
-  if (path === "/sessions/new") {
+  if (kind === "newSession") {
     if (!(await room.allowVoiceSession(userId))) {
       return sfuError(429, "rate_limited", "Too many voice connections. Try again in a minute.");
     }
@@ -70,7 +85,7 @@ async function handle(request: Request, workspaceSlug: string) {
     return response;
   }
 
-  if (request.method === "POST" && /^\/sessions\/[^/]+\/tracks\/new$/.test(path)) {
+  if (kind === "newTracks") {
     const body = newTracksSchema.safeParse(
       await request
         .clone()

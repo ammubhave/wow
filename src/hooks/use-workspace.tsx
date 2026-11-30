@@ -60,6 +60,9 @@ export function WorkspaceProvider({
   const {readyState} = useWebSocket(workspaceSocketUrl(workspaceSlug), {
     share: true,
     shouldReconnect: () => true,
+    // A dead connection is otherwise noticed only when the browser gets round to it: you'd miss
+    // board updates, and drop out of a call, without knowing (the room answers pings).
+    keepAlive: true,
     // Nothing reads `lastMessage`; don't keep every message in React state.
     filter: () => false,
     // Removed from the workspace (or account deleted elsewhere): the room cut us off, and won't
@@ -134,7 +137,7 @@ export function WorkspaceProvider({
         return;
       }
       default:
-        // Handled elsewhere (voiceMute: VoiceProvider).
+        // Handled elsewhere (voiceMute, voiceError: VoiceProvider).
         return;
     }
   }

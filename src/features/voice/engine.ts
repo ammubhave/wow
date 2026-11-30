@@ -9,10 +9,12 @@ import {
   PartyTracks,
   type TrackMetadata,
 } from "partytracks/client";
-import {map, Observable, of, type Subscription} from "rxjs";
+import {map, Observable, of, ReplaySubject, type Subscription} from "rxjs";
 
 import {apiUrl, liveApiAuthHeaders} from "@/lib/api-endpoint";
 import type {VoiceTrack} from "@/server/voice";
+
+import {type CallFailure, callFailure$} from "./connection";
 
 // Cost and quality: the SFU bills only for data sent out (past a free terabyte a month), so video
 // is kept modest. Webcams are small tiles; screen shares need sharp text but few frames.
@@ -43,6 +45,11 @@ export class VoiceEngine {
     activateSource: false,
     video: {constraints: {frameRate: {max: 10}}},
   });
+  /**
+   * Emits (once) if the call can't connect, or lost its connection for good. partytracks itself
+   * keeps retrying forever, unseen; whoever owns the engine should say so and close it.
+   */
+  readonly failed$ = new ReplaySubject<CallFailure>(1);
   readonly #audioSink: ReturnType<typeof createAudioSink>;
   readonly #subscriptions: Subscription[] = [];
 
@@ -53,6 +60,9 @@ export class VoiceEngine {
       headers: liveApiAuthHeaders(),
     });
     this.#audioSink = createAudioSink({audioElement});
+    this.#subscriptions.push(
+      callFailure$(this.partyTracks.session$).subscribe(failure => this.failed$.next(failure))
+    );
   }
 
   /** Publishes all of this person's tracks; `onTrack` receives each one's id for presence. */

@@ -12,7 +12,7 @@ import {
   LastUsedChip,
   OrDivider,
 } from "@/components/auth-layout";
-import {Captcha, captchaHeaders} from "@/components/captcha";
+import {Captcha, captchaHeaders, captchaPending} from "@/components/captcha";
 import {useAppForm} from "@/components/form";
 import {AuthSkeleton} from "@/components/page-skeletons";
 import {authClient} from "@/lib/auth-client";
@@ -57,6 +57,8 @@ function RouteComponent() {
   const form = useAppForm({
     defaultValues: {email: "", password: "", token: ""},
     onSubmit: async ({value}) => {
+      // Enter pressed before Turnstile is done (the button waits for it).
+      if (captchaPending(value.token)) return;
       setError(null);
       await authClient.signIn.email({
         email: value.email,
@@ -65,7 +67,9 @@ function RouteComponent() {
           headers: captchaHeaders(value.token),
           onSuccess: onSignedIn,
           onError: context => {
+            // The token was spent: wait for the next.
             turnstileRef.current?.reset();
+            form.setFieldValue("token", "");
             setError(authErrorMessage(context.error, m.pub_login_failed()));
           },
         },
@@ -153,10 +157,17 @@ function RouteComponent() {
         </Card.Content>
         <Card.Footer className="mt-4 flex-col gap-2">
           <form.AppForm>
-            <form.SubmitButton fullWidth className="relative">
-              {m.pub_nav_log_in()}
-              <LastUsedChip method="email" />
-            </form.SubmitButton>
+            <form.Subscribe selector={state => state.values.token}>
+              {token => (
+                <form.SubmitButton
+                  fullWidth
+                  className="relative"
+                  isDisabled={captchaPending(token)}>
+                  {m.pub_nav_log_in()}
+                  <LastUsedChip method="email" />
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
           </form.AppForm>
           <p className="text-muted text-center text-xs/relaxed">
             <ParaglideMessage

@@ -152,7 +152,8 @@ function RouteComponent() {
   function suggestId() {
     if (idEdited.current) return;
     const id = slugify(form.getFieldValue("teamName")).slice(0, 40).replace(/-$/, "");
-    form.setFieldValue("workspaceSlug", id);
+    // Without its listeners: the ID's own onChange would mark it as typed by hand.
+    form.setFieldValue("workspaceSlug", id, {dontRunListeners: true});
   }
 
   return (

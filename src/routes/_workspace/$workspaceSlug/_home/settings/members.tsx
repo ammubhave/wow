@@ -101,9 +101,13 @@ function RouteComponent() {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* An archived workspace takes no new members. Owners invite by email too; anyone can share
-          the link and password. */}
+      {/* An archived workspace takes no new members, but its owners can still cancel the
+          invitations left pending. Owners invite by email too; anyone can share the link and
+          password. */}
       {myRole === "owner" && !isReadOnly && <InviteCard workspaceSlug={workspaceSlug} />}
+      {myRole === "owner" && isReadOnly && (
+        <ArchivedPendingInvitations workspaceSlug={workspaceSlug} />
+      )}
       {myRole !== "owner" && !isReadOnly && (
         <Card>
           <Card.Header>
@@ -339,10 +343,7 @@ const daysLeft = (date: Date) => Math.max(1, Math.ceil((date.getTime() - Date.no
 function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
   const [text, setText] = useState("");
   const {valid, invalid} = parseEmails(text);
-  const pending = useQuery(orpc.workspaces.invitations.list.queryOptions({input: {workspaceSlug}}));
   const send = useMutation(orpc.workspaces.invitations.send.mutationOptions());
-  const resend = useMutation(orpc.workspaces.invitations.resend.mutationOptions());
-  const cancel = useMutation(orpc.workspaces.invitations.cancel.mutationOptions());
 
   const onSend = () =>
     send.mutate(
@@ -391,65 +392,95 @@ function InviteCard({workspaceSlug}: {workspaceSlug: string}) {
           </Button>
         </div>
         <ShareLinkAndPassword workspaceSlug={workspaceSlug} />
-        {pending.data && pending.data.length > 0 && (
-          <section aria-label={m.ws_members_pending_aria()} className="flex flex-col gap-2">
-            <h3 className="text-muted text-xs font-medium tracking-wide uppercase">
-              {m.ws_members_pending_title({count: pending.data.length})}
-            </h3>
-            <ul className="flex flex-col">
-              {pending.data.map(invitation => (
-                <li key={invitation.id} className="flex items-center gap-2 py-2">
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm font-medium">{invitation.email}</span>
-                    <span className="text-muted text-xs">
-                      {m.ws_members_pending_line({
-                        inviter: invitation.inviterName,
-                        count: daysLeft(invitation.expiresAt),
-                      })}
-                    </span>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    isDisabled={resend.isPending}
-                    aria-label={m.ws_members_resend_aria({email: invitation.email})}
-                    onPress={() =>
-                      resend.mutate(
-                        {workspaceSlug, invitationId: invitation.id},
-                        {
-                          onSuccess: () =>
-                            toast.success(m.ws_members_resent_toast({email: invitation.email})),
-                          onError: error =>
-                            toast.error(errorMessage(error, m.ws_members_resend_failed_toast())),
-                        }
-                      )
-                    }>
-                    <RotateCwIcon />
-                    {m.ws_members_resend_button()}
-                  </Button>
-                  <IconButton
-                    size="sm"
-                    variant="ghost"
-                    isDisabled={cancel.isPending}
-                    label={m.ws_members_cancel_invitation_aria({email: invitation.email})}
-                    onPress={() =>
-                      cancel.mutate(
-                        {workspaceSlug, invitationId: invitation.id},
-                        {
-                          onSuccess: () =>
-                            toast.success(m.ws_members_cancelled_toast({email: invitation.email})),
-                          onError: error =>
-                            toast.error(errorMessage(error, m.ws_members_cancel_failed_toast())),
-                        }
-                      )
-                    }>
-                    <XIcon />
-                  </IconButton>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <PendingInvitations workspaceSlug={workspaceSlug} canResend />
+      </Card.Content>
+    </Card>
+  );
+}
+
+/** The invitations still pending, to resend (unless archived) or cancel. */
+function PendingInvitations({
+  workspaceSlug,
+  canResend,
+}: {
+  workspaceSlug: string;
+  canResend: boolean;
+}) {
+  const pending = useQuery(orpc.workspaces.invitations.list.queryOptions({input: {workspaceSlug}}));
+  const resend = useMutation(orpc.workspaces.invitations.resend.mutationOptions());
+  const cancel = useMutation(orpc.workspaces.invitations.cancel.mutationOptions());
+  if (!pending.data || pending.data.length === 0) return null;
+  return (
+    <section aria-label={m.ws_members_pending_aria()} className="flex flex-col gap-2">
+      <h3 className="text-muted text-xs font-medium tracking-wide uppercase">
+        {m.ws_members_pending_title({count: pending.data.length})}
+      </h3>
+      <ul className="flex flex-col">
+        {pending.data.map(invitation => (
+          <li key={invitation.id} className="flex items-center gap-2 py-2">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-medium">{invitation.email}</span>
+              <span className="text-muted text-xs">
+                {m.ws_members_pending_line({
+                  inviter: invitation.inviterName,
+                  count: daysLeft(invitation.expiresAt),
+                })}
+              </span>
+            </div>
+            {canResend && (
+              <Button
+                size="sm"
+                variant="ghost"
+                isDisabled={resend.isPending}
+                aria-label={m.ws_members_resend_aria({email: invitation.email})}
+                onPress={() =>
+                  resend.mutate(
+                    {workspaceSlug, invitationId: invitation.id},
+                    {
+                      onSuccess: () =>
+                        toast.success(m.ws_members_resent_toast({email: invitation.email})),
+                      onError: error =>
+                        toast.error(errorMessage(error, m.ws_members_resend_failed_toast())),
+                    }
+                  )
+                }>
+                <RotateCwIcon />
+                {m.ws_members_resend_button()}
+              </Button>
+            )}
+            <IconButton
+              size="sm"
+              variant="ghost"
+              isDisabled={cancel.isPending}
+              label={m.ws_members_cancel_invitation_aria({email: invitation.email})}
+              onPress={() =>
+                cancel.mutate(
+                  {workspaceSlug, invitationId: invitation.id},
+                  {
+                    onSuccess: () =>
+                      toast.success(m.ws_members_cancelled_toast({email: invitation.email})),
+                    onError: error =>
+                      toast.error(errorMessage(error, m.ws_members_cancel_failed_toast())),
+                  }
+                )
+              }>
+              <XIcon />
+            </IconButton>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** An archived workspace invites nobody new, but its leftover invitations can still be cancelled. */
+function ArchivedPendingInvitations({workspaceSlug}: {workspaceSlug: string}) {
+  const pending = useQuery(orpc.workspaces.invitations.list.queryOptions({input: {workspaceSlug}}));
+  if (!pending.data || pending.data.length === 0) return null;
+  return (
+    <Card>
+      <Card.Content>
+        <PendingInvitations workspaceSlug={workspaceSlug} canResend={false} />
       </Card.Content>
     </Card>
   );

@@ -15,7 +15,7 @@ import {intlLocale} from "@/lib/direction";
 import {m} from "@/paraglide/messages";
 
 import {FormError, GoogleLogo} from "./auth-layout";
-import {Captcha, captchaHeaders} from "./captcha";
+import {Captcha, captchaHeaders, captchaPending} from "./captcha";
 import {ControlledAlertDialog, ControlledModal} from "./controlled-dialog";
 import {useAppForm} from "./form";
 
@@ -63,7 +63,13 @@ function MethodRow({
 }
 
 async function connectGoogle() {
-  const {error} = await authClient.linkSocial({provider: "google", callbackURL: "/profile"});
+  const {error} = await authClient.linkSocial({
+    provider: "google",
+    callbackURL: "/profile",
+    // A Google account that can't be connected (another email, or another WOW account's) comes
+    // back with `?error=`, which the profile page explains.
+    errorCallbackURL: "/profile",
+  });
   if (error) toast.error(authErrorMessage(error, m.ca_account_connect_google_error()));
 }
 
@@ -236,7 +242,10 @@ function ChangePasswordDialog({
   );
 }
 
-/** Accounts made with Google have no password; send a link to set one, like a reset. */
+/**
+ * Accounts made with Google have no password; send a link to set one, like a reset. Like a reset,
+ * setting it signs the account out everywhere (revokeSessionsOnPasswordReset), here too.
+ */
 function SetPasswordDialog({
   email,
   isOpen,
@@ -251,6 +260,7 @@ function SetPasswordDialog({
   const [isSending, setIsSending] = useState(false);
   const turnstileRef = useRef<TurnstileInstance>(null);
   const send = async () => {
+    if (captchaPending(token)) return;
     setError(null);
     setIsSending(true);
     const result = await authClient.requestPasswordReset({
@@ -260,7 +270,9 @@ function SetPasswordDialog({
     });
     setIsSending(false);
     if (result.error) {
+      // The token was spent: wait for the next.
       turnstileRef.current?.reset();
+      setToken("");
       setError(authErrorMessage(result.error, m.ca_account_send_email_error()));
       return;
     }
@@ -287,6 +299,7 @@ function SetPasswordDialog({
                 }}
               />
             </p>
+            <p className="text-muted text-sm">{m.pub_profile_set_password_signout()}</p>
             <Captcha ref={turnstileRef} onToken={setToken} />
             <FormError error={error} />
           </Modal.Body>
@@ -294,7 +307,10 @@ function SetPasswordDialog({
             <Button slot="close" variant="tertiary">
               {m.ca_common_cancel()}
             </Button>
-            <Button isPending={isSending} onPress={() => void send()}>
+            <Button
+              isPending={isSending}
+              isDisabled={captchaPending(token)}
+              onPress={() => void send()}>
               {m.ca_account_send_link()}
             </Button>
           </Modal.Footer>
@@ -346,13 +362,9 @@ export function SessionsCard({current}: {current: Session}) {
     queryFn: async () => {
       const {data, error} = await authClient.listSessions();
       if (error) throw new Error(error.message);
-      // The server lists at most 100, which can leave this one out.
-      const all = data.some(session => session.token === currentToken) ? data : [current, ...data];
-      // This device first, then the most recently active.
-      return all.toSorted(
-        (a, b) =>
-          Number(b.token === currentToken) - Number(a.token === currentToken) ||
-          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      // The most recently active first.
+      return data.toSorted(
+        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
       );
     },
   });
@@ -369,9 +381,12 @@ export function SessionsCard({current}: {current: Session}) {
     else toast.success(m.ca_account_signed_out_others());
     await refresh();
   };
+  // This device first, as the live session has it now, not as it was when the list was fetched:
+  // changing the password replaces this session with a new one. (The server lists at most 100,
+  // which can leave this one out.)
   const others = (sessions.data ?? []).filter(session => session.token !== currentToken);
   const [showAll, setShowAll] = useState(false);
-  const all = sessions.data ?? [];
+  const all = sessions.data ? [current, ...others] : [];
   const shown = showAll ? all : all.slice(0, SESSIONS_SHOWN);
 
   return (

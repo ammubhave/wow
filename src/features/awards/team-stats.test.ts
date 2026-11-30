@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vite-plus/test";
 
-import {computeTeamStats, formatDuration, HOUR, median} from "./team-stats";
+import {computeTeamStats, formatDuration, HOUR, median, solveTimes} from "./team-stats";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2027, 0, 15, 17); // hunt start
@@ -110,6 +110,55 @@ describe("computeTeamStats", () => {
       now: T0 + 5 * MIN,
     });
     expect(early.perHour).toBeNull();
+  });
+});
+
+describe("setup before the hunt", () => {
+  // A round and a test puzzle added the day before; the hunt starts at T0.
+  const withSetup = [
+    {at: T0 - 24 * HOUR, type: "create", puzzleId: "c", field: null},
+    ...events.filter(e => e.puzzleId !== "c"),
+  ];
+
+  it("counts the rate from the hunt's start, not from setting up", () => {
+    const stats = computeTeamStats({
+      events: withSetup,
+      puzzles,
+      rounds,
+      huntStartsAt: T0,
+      huntEndsAt: T0 + 48 * HOUR,
+      now: T0 + 4 * HOUR,
+    });
+    expect(stats.perHour).toBeCloseTo(3 / 4);
+  });
+});
+
+describe("solve times", () => {
+  it("keeps the solve time when Solved becomes Backsolved", () => {
+    const stats = computeTeamStats({
+      events: [
+        ...events,
+        {at: T0 + 3 * HOUR, type: "updateStatus", puzzleId: "a", field: "backsolved"},
+      ],
+      puzzles: puzzles.map(p => (p.id === "a" ? {...p, status: "backsolved"} : p)),
+      rounds,
+      huntStartsAt: T0,
+      huntEndsAt: T0 + 48 * HOUR,
+      now: T0 + 4 * HOUR,
+    });
+    expect(stats.timed.find(s => s.puzzleId === "a")?.solvedAt).toBe(T0 + 30 * MIN);
+  });
+
+  it("takes the latest solve after an un-solve", () => {
+    const solved = solveTimes([
+      {at: 1, type: "updateStatus", puzzleId: "a", field: "solved"},
+      {at: 2, type: "updateStatus", puzzleId: "a", field: "backsolved"},
+      {at: 3, type: "updateStatus", puzzleId: "a", field: "stuck"},
+      {at: 4, type: "updateStatus", puzzleId: "a", field: "backsolved"},
+      {at: 5, type: "updateStatus", puzzleId: "a", field: "solved"},
+      {at: 6, type: "create", puzzleId: "b", field: "solved"},
+    ]);
+    expect([...solved]).toEqual([["a", 4]]);
   });
 });
 

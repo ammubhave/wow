@@ -1,8 +1,10 @@
 import {Avatar, Card, Label, Link} from "@heroui/react";
 import {ParaglideMessage} from "@inlang/paraglide-js-react";
-import {createFileRoute} from "@tanstack/react-router";
+import {createFileRoute, useNavigate} from "@tanstack/react-router";
+import {useEffect, useState} from "react";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
+import {z} from "zod";
 
 import {DangerZoneCard, SessionsCard, SignInMethodsCard} from "@/components/account-settings";
 import {useAppForm} from "@/components/form";
@@ -12,16 +14,30 @@ import {ProfileSkeleton} from "@/components/page-skeletons";
 import {PasskeysCard} from "@/components/passkeys-card";
 import {userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {authClient} from "@/lib/auth-client";
+import {authErrorMessage, profileErrorMessage} from "@/lib/auth-helpers";
+import {normalizeUserName, userNameField} from "@/lib/user-name";
 import {m} from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_workspace/_app/profile")({
   component: RouteComponent,
   pendingComponent: ProfileSkeleton,
   head: () => ({meta: [{title: m.pub_profile_head_title()}]}),
+  // better-auth comes back here with `?error=` when connecting Google or confirming a new email
+  // failed.
+  validateSearch: z.object({error: z.string().optional()}),
 });
 
 function RouteComponent() {
   const {data} = authClient.useSession();
+  const {error} = Route.useSearch();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!error) return;
+    // An id, so showing it twice (React's dev double effects) shows one.
+    toast.error(profileErrorMessage(error), {id: "profile-error"});
+    // Shown once: a reload or a shared link shouldn't show it again.
+    void navigate({to: "/profile", search: {}, replace: true});
+  }, [error, navigate]);
   // Right after a fresh load the session may still be on its way.
   if (!data) return <ProfileSkeleton />;
   return (
@@ -43,40 +59,49 @@ function ProfileCard({
 }: {
   user: NonNullable<ReturnType<typeof authClient.useSession>["data"]>["user"];
 }) {
+  // The new address an email change is waiting on: the account keeps the current one until it's
+  // confirmed, and so does the field (saving the name again mustn't ask again).
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const form = useAppForm({
     defaultValues: {name: user.name, email: user.email},
     onSubmit: async ({value}) => {
       const result = {saved: true};
-      if (user.name !== value.name) {
+      const name = normalizeUserName(value.name);
+      const email = value.email.trim();
+      let emailChangeSent = false;
+      if (user.name !== name) {
         await authClient.updateUser(
-          {name: value.name},
+          {name},
           {
             onSuccess: async () => {
               toast.success(m.pub_profile_saved());
             },
             onError: error => {
               result.saved = false;
-              toast.error(error.error.message);
+              toast.error(authErrorMessage(error.error, m.pub_profile_save_failed()));
             },
           }
         );
       }
-      if (user.email !== value.email) {
+      if (user.email.toLowerCase() !== email.toLowerCase()) {
         await authClient.changeEmail(
-          {newEmail: value.email, callbackURL: "/profile"},
+          {newEmail: email, callbackURL: "/profile"},
           {
             onSuccess: () => {
+              emailChangeSent = true;
+              setPendingEmail(email);
               toast.success(m.pub_profile_email_confirm());
             },
             onError: error => {
               result.saved = false;
-              toast.error(error.error.message);
+              toast.error(authErrorMessage(error.error, m.pub_profile_save_failed()));
             },
           }
         );
       }
-      // Saved: the form is clean again (its Save button says so).
-      if (result.saved) form.reset(value);
+      // Saved: the form is clean again (its Save button says so). The email stays the current one
+      // until the new one is confirmed.
+      if (result.saved) form.reset({name, email: emailChangeSent ? user.email : email});
     },
   });
   return (
@@ -94,10 +119,15 @@ function ProfileCard({
                   variant="secondary"
                   label={m.pub_auth_email_label()}
                   autoComplete="email"
+                  description={
+                    pendingEmail && pendingEmail !== user.email
+                      ? m.pub_profile_email_pending({email: pendingEmail})
+                      : undefined
+                  }
                 />
               )}
             </form.AppField>
-            <form.AppField name="name">
+            <form.AppField name="name" validators={{onSubmit: userNameField}}>
               {field => (
                 <field.TextField
                   variant="secondary"

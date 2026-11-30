@@ -1,11 +1,12 @@
-import {and, eq} from "drizzle-orm";
+import {and, eq, gt, isNull, or} from "drizzle-orm";
 import {z} from "zod";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {getLocale} from "@/paraglide/runtime";
-import {PUSH_KINDS} from "@/server/notifications";
+import {PUSH_KINDS, type PushKind} from "@/server/notifications";
 
+import type {Session} from "../request-session";
 import {procedure} from "./base";
 
 /**
@@ -29,11 +30,19 @@ const isPushService = (endpoint: string) => {
 
 const base64Url = z.string().regex(/^[\w-]+$/);
 
+/**
+ * The sign-in a subscription belongs to: the website's session. (The Chrome extension's OAuth
+ * tokens have no session row; it never subscribes, but if it did, the subscription would be
+ * treated like one from before sessions were kept.)
+ */
+const sessionIdOf = (session: Session["session"]) =>
+  session.id.startsWith("oauth:") ? null : session.id;
+
 /** Web Push: the devices that get your notifications when WOW isn't open (src/server/push.ts). */
 export const pushRouter = {
   /**
    * Turns on (or updates) push for this device, for the kinds of notification it wants. A device
-   * someone else signed in on before moves to you.
+   * someone else signed in on before moves to you. It lasts as long as this sign-in does.
    */
   subscribe: procedure
     .input(
@@ -47,6 +56,7 @@ export const pushRouter = {
     .handler(async ({context, input}) => {
       const values = {
         userId: context.session.user.id,
+        sessionId: sessionIdOf(context.session.session),
         p256dh: input.p256dh,
         auth: input.auth,
         kinds: [...new Set(input.kinds)],
@@ -63,23 +73,38 @@ export const pushRouter = {
     }),
 
   /**
-   * What a device of yours gets pushed (null if nothing). The Chrome extension asks about its own
-   * browser's subscription, so it doesn't notify you of @mentions push already brings.
+   * What a device of yours gets pushed (null if nothing: not subscribed, someone else's, or its
+   * sign-in has ended). The Chrome extension asks about its own browser's subscription, so it
+   * doesn't notify you of @mentions push already brings; the website asks so it doesn't show
+   * whoever signed in before you as "on" for you. `current`: it belongs to this sign-in (if not,
+   * the website saves it again, to move it here).
    */
   status: procedure
     .input(z.object({endpoint: z.string().max(2048)}))
     .handler(async ({context, input}) => {
       const subscription = await db
-        .select({kinds: schema.pushSubscription.kinds})
+        .select({
+          kinds: schema.pushSubscription.kinds,
+          sessionId: schema.pushSubscription.sessionId,
+        })
         .from(schema.pushSubscription)
+        .leftJoin(schema.session, eq(schema.session.id, schema.pushSubscription.sessionId))
         .where(
           and(
             eq(schema.pushSubscription.endpoint, input.endpoint),
-            eq(schema.pushSubscription.userId, context.session.user.id)
+            eq(schema.pushSubscription.userId, context.session.user.id),
+            // Only while its sign-in lasts, as for sending (src/server/push.ts).
+            or(isNull(schema.pushSubscription.sessionId), gt(schema.session.expiresAt, new Date()))
           )
         )
         .get();
-      return subscription ? {kinds: subscription.kinds} : null;
+      if (!subscription) return null;
+      return {
+        kinds: subscription.kinds.filter((kind): kind is PushKind =>
+          PUSH_KINDS.some(known => known === kind)
+        ),
+        current: subscription.sessionId === sessionIdOf(context.session.session),
+      };
     }),
 
   /** Turns off push for this device. */
