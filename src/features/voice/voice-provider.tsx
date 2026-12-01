@@ -44,6 +44,11 @@ type VoiceContextValue = {
   /** Resolves to null if the call couldn't be joined (which it says). */
   join: (room: string) => Promise<VoiceEngine | null>;
   leave: () => void;
+  /**
+   * Gets a call connection ready ahead of a likely join (the pointer is on a join button), so
+   * joining is near instant. Nobody hears it until you join; it's dropped if you don't.
+   */
+  warm: () => void;
   /** Unmutes, joining `room` first if you're not in it (which mutes you anywhere else). */
   unmute: (room: string) => Promise<void>;
   mute: () => void;
@@ -56,6 +61,9 @@ const VoiceContext = createContext<VoiceContextValue | null>(null);
 const NO_ROOMS: Record<string, VoiceParticipant[]> = {};
 const NO_SPEAKERS: string[] = [];
 const NOBODY: ReadonlySet<string> = new Set();
+const NO_TRACKS: Tracks = {};
+/** A warmed-up call connection nobody joined with is dropped after this long. */
+const WARM_MS = 60_000;
 
 /**
  * Reads voice state the workspace socket keeps in the query cache (see WorkspaceProvider). With
@@ -145,6 +153,13 @@ export function VoiceProvider({
   const engineRef = useRef<VoiceEngine | null>(null);
   // The engine being created (its code loads lazily), so a double-click doesn't make two.
   const creatingRef = useRef<Promise<VoiceEngine | null> | null>(null);
+  // An engine started ahead of a likely join (see `warm`): connected, publishing only silence and
+  // empty camera and screen slots, which nobody pulls (so the SFU sends nothing anyone pays for).
+  // Joining adopts it, and then only has to say where you are and pull the room.
+  const warmRef = useRef<{
+    engine: Promise<VoiceEngine | null>;
+    discard: ReturnType<typeof setTimeout>;
+  } | null>(null);
   // Whether this provider is gone (you left the workspace), for an engine still being created.
   const goneRef = useRef(false);
   const onVoiceErrorRef = useRef<() => void>(() => {});
@@ -179,6 +194,9 @@ export function VoiceProvider({
 
   // Tell the room our state whenever it changes, and again after the socket reconnects (the
   // server forgets a closed socket's call).
+  // Tracks only count in a room: a warmed-up engine's (see `warm`) aren't sent until you join, so
+  // warming up doesn't wake the room.
+  const sentTracks = room === null ? NO_TRACKS : tracks;
   useEffect(() => {
     if (readyState !== ReadyState.OPEN) return;
     const update: VoiceUpdate = {
@@ -187,11 +205,11 @@ export function VoiceProvider({
       muted,
       camera,
       screen,
-      tracks,
+      tracks: sentTracks,
       talk: talkSession,
     };
     sendJsonMessage(update);
-  }, [readyState, room, muted, camera, screen, tracks, talkSession, sendJsonMessage]);
+  }, [readyState, room, muted, camera, screen, sentTracks, talkSession, sendJsonMessage]);
 
   // Mirror the engine's device state (e.g. screen sharing stopped from the browser's own bar).
   useEffect(() => {
@@ -284,6 +302,26 @@ export function VoiceProvider({
     setMuted(true);
   }, []);
 
+  // Starts a call engine (connecting and publishing, but in no room yet). Null if you left the
+  // workspace while its code loaded.
+  const startEngine = useCallback(
+    () =>
+      createEngine(
+        workspaceSlug,
+        audioRef.current!,
+        (kind, track) => setTracks(current => ({...current, [kind]: track})),
+        () => goneRef.current
+      ).then(created => {
+        if (created && goneRef.current) {
+          created.close();
+          return null;
+        }
+        return created;
+      }),
+    // oxlint-disable-next-line react/memo-dependencies -- false positive: used in createEngine().
+    [workspaceSlug]
+  );
+
   const joinOrThrow = useCallback(
     async (next: string): Promise<VoiceEngine | null> => {
       // The ref, not state: a second click right after the engine was created must reuse it.
@@ -302,35 +340,60 @@ export function VoiceProvider({
         setRoomState(next);
         return existing;
       }
-      creatingRef.current ??= createEngine(
-        workspaceSlug,
-        audioRef.current!,
-        (kind, track) => setTracks(current => ({...current, [kind]: track})),
-        () => goneRef.current
-      )
-        .then(created => {
-          if (created && goneRef.current) {
-            created.close();
-            return null;
-          }
-          if (created) {
-            engineRef.current = created;
-            setEngine(created);
-          }
-          return created;
-        })
-        .finally(() => {
-          creatingRef.current = null;
-        });
+      if (!creatingRef.current) {
+        const warmed = warmRef.current;
+        warmRef.current = null;
+        if (warmed) clearTimeout(warmed.discard);
+        creatingRef.current = (warmed?.engine ?? startEngine())
+          .then(created => {
+            if (created) {
+              engineRef.current = created;
+              setEngine(created);
+            }
+            return created;
+          })
+          .finally(() => {
+            creatingRef.current = null;
+          });
+      }
       const created = await creatingRef.current;
       if (!created) return null;
       roomRef.current = next;
       setRoomState(next);
       return created;
     },
-    // oxlint-disable-next-line react/memo-dependencies -- false positive: used in createEngine().
-    [workspaceSlug]
+    [startEngine]
   );
+
+  const warm = useCallback(() => {
+    if (engineRef.current || creatingRef.current || warmRef.current) return;
+    const starting = startEngine();
+    const drop = () => {
+      if (warmRef.current?.engine !== starting) return;
+      clearTimeout(warmRef.current.discard);
+      warmRef.current = null;
+      setTracks({});
+      void starting.then(created => created?.close());
+    };
+    warmRef.current = {engine: starting, discard: setTimeout(drop, WARM_MS)};
+    // One that can't connect is dropped quietly: joining starts afresh (and says if that fails).
+    void starting.then(created => created?.failed$.subscribe(drop)).catch(drop);
+  }, [startEngine]);
+
+  // The call code is a separate download: fetched while idle once anyone's in a call, so the first
+  // join doesn't wait for it.
+  const anyCalls = Object.keys(rooms).length > 0;
+  useEffect(() => {
+    if (!anyCalls) return undefined;
+    const prefetch = () => void import("./engine").catch(() => {});
+    if (typeof requestIdleCallback === "function") {
+      const id = requestIdleCallback(prefetch, {timeout: 10_000});
+      return () => cancelIdleCallback(id);
+    }
+    const timer = setTimeout(prefetch, 3000);
+    return () => clearTimeout(timer);
+  }, [anyCalls]);
+
   // Joining is a click away from everywhere (`void`ed): a failure (the call service unreachable,
   // say) is said here rather than lost.
   const join = useCallback(
@@ -399,6 +462,12 @@ export function VoiceProvider({
       goneRef.current = true;
       engineRef.current?.close();
       engineRef.current = null;
+      const warmed = warmRef.current;
+      warmRef.current = null;
+      if (warmed) {
+        clearTimeout(warmed.discard);
+        void warmed.engine.then(created => created?.close());
+      }
     };
   }, []);
 
@@ -415,6 +484,7 @@ export function VoiceProvider({
       talkingWhileMuted: muted && selfSpeaking,
       join,
       leave,
+      warm,
       unmute,
       mute: () => engine?.mic.stopBroadcasting(),
       toggleCamera: () => {
@@ -426,7 +496,21 @@ export function VoiceProvider({
         engine?.screenshare.toggleBroadcasting();
       },
     }),
-    [rooms, speaking, me, room, engine, muted, camera, screen, selfSpeaking, join, leave, unmute]
+    [
+      rooms,
+      speaking,
+      me,
+      room,
+      engine,
+      muted,
+      camera,
+      screen,
+      selfSpeaking,
+      join,
+      leave,
+      warm,
+      unmute,
+    ]
   );
 
   return (

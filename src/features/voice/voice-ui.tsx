@@ -76,9 +76,13 @@ function useRoomLabel(room: string | null) {
 function CallControls({room}: {room: string}) {
   const voice = useVoice();
   if (voice.room !== room) {
-    // Not in this room: listen in, or jump straight to talking (which moves you here).
+    // Not in this room: listen in, or jump straight to talking (which moves you here). Pointing at
+    // either gets the call connection ready, so the click joins near instantly.
     return (
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div
+        className="flex shrink-0 items-center gap-0.5"
+        onPointerEnter={voice.warm}
+        onFocus={voice.warm}>
         <IconButton label={m.core_voice_listen_in()} onPress={() => void voice.join(room)}>
           <HeadphonesIcon />
         </IconButton>
@@ -227,7 +231,10 @@ export function LobbyButton() {
       ? m.core_voice_listen_lobby_names({names})
       : m.core_voice_listen_lobby();
   return (
-    <Badge.Anchor>
+    // Pointing at it gets the call connection ready, so the click joins near instantly.
+    <Badge.Anchor
+      onPointerEnter={isHere ? undefined : voice.warm}
+      onFocus={isHere ? undefined : voice.warm}>
       <Tooltip delay={300}>
         <Tooltip.Trigger>
           <Button
@@ -352,8 +359,11 @@ export function CallBar() {
   const others = participants.filter(p => p.connectionId !== me);
   // You, in this call from another tab or device too: never played here, or you'd hear yourself.
   const myUserId = sessionUserId ?? participants.find(p => p.connectionId === me)?.user.id;
-  const othersToHear = others.filter(p => p.user.id !== myUserId);
-  const videos = others.flatMap(p => [
+  // Pulled only once the room lists you here: it refuses pulls from anyone it hasn't seen join
+  // (partytracks would retry, after a growing wait).
+  const isListed = participants.some(p => p.connectionId === me);
+  const othersToHear = isListed ? others.filter(p => p.user.id !== myUserId) : [];
+  const videos = (isListed ? others : []).flatMap(p => [
     ...(p.screen && p.tracks.screenVideo
       ? [{key: `${p.connectionId}-screen`, track: p.tracks.screenVideo, isScreen: true, p}]
       : []),
