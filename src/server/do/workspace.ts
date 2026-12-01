@@ -26,6 +26,7 @@ import {
   type VoiceUsageSample,
   type VoiceUser,
   voiceClientMessageSchema,
+  voiceSessionIds,
   voiceUsageSince,
 } from "@/server/voice";
 
@@ -79,9 +80,10 @@ CREATE INDEX IF NOT EXISTS voice_session_created_at ON voice_session (created_at
 /// Session records are pruned once unused this long. By last use, not age: someone can stay in a
 /// call for days.
 const VOICE_SESSION_TTL_MS = 1000 * 60 * 60 * 48;
-/// New SFU sessions allowed per user per minute (joining, reconnects), well under Cloudflare's
-/// per-app limit, so one misbehaving client can't exhaust it for the team.
-const VOICE_SESSIONS_PER_MINUTE = 10;
+/// New SFU sessions allowed per user per minute (joining, reconnects, and each tab's talk
+/// connection, see TALK_CHANNEL), well under Cloudflare's per-app limit, so one misbehaving client
+/// can't exhaust it for the team.
+const VOICE_SESSIONS_PER_MINUTE = 20;
 type VoiceSessionRecord = {userId: string; createdAt: number};
 /// A socket in a call whose browser hasn't pinged for this long is taken to be gone (closed
 /// laptop, lost network): it's cut off and leaves the call. Generous, as background tabs ping late.
@@ -526,8 +528,9 @@ export class WorkspaceRoom extends DurableObject<Env> {
     }
     const attachment = this.#attachment(ws);
     if (!attachment) return;
-    // Tracks can only be claimed from SFU sessions this person created (no posing as a teammate).
-    const sessionIds = [...new Set(Object.values(update.tracks).map(track => track.sessionId))];
+    // Tracks (and a talk channel) can only be claimed from SFU sessions this person created (no
+    // posing as a teammate).
+    const sessionIds = voiceSessionIds(update);
     if (sessionIds.length > 0) {
       const ownsAll = sessionIds.every(id => this.voiceSessionOwner(id) === attachment.user.id);
       if (!ownsAll) {
@@ -547,7 +550,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
       for (const socket of openSockets(this.ctx)) {
         if (socket === ws) continue;
         const other = this.#attachment(socket);
-        const theirs = Object.values(other?.voice?.tracks ?? {}).map(track => track.sessionId);
+        const theirs = other?.voice ? voiceSessionIds(other.voice) : [];
         if (other?.user.id === attachment.user.id && theirs.some(id => sessionIds.includes(id))) {
           closeStale(socket, "Replaced by a newer connection");
         }
@@ -635,9 +638,10 @@ export class WorkspaceRoom extends DurableObject<Env> {
     // Now and then, drop records of sessions unused for too long to still be in a call. Those in
     // someone's call state right now count as used, however quiet the call.
     if (Math.random() < 0.05) {
-      const live = openSockets(this.ctx).flatMap(ws =>
-        Object.values(this.#attachment(ws)?.voice?.tracks ?? {}).map(track => track.sessionId)
-      );
+      const live = openSockets(this.ctx).flatMap(ws => {
+        const voice = this.#attachment(ws)?.voice;
+        return voice ? voiceSessionIds(voice) : [];
+      });
       this.#touchVoiceSessions([...new Set(live)]);
       this.ctx.storage.sql.exec(
         "DELETE FROM voice_session WHERE coalesce(last_used_at, created_at) < ?",

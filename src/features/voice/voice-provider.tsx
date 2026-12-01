@@ -6,6 +6,7 @@ import {toast} from "sonner";
 
 import {voiceMeQueryKey, voiceRoomsQueryKey, voiceSpeakingQueryKey} from "@/hooks/use-workspace";
 import {track as trackEvent} from "@/lib/analytics";
+import {apiUrl, liveApiAuthHeaders} from "@/lib/api-endpoint";
 import {isDoNotDisturb} from "@/lib/do-not-disturb";
 import {useWebSocket} from "@/lib/use-websocket";
 import {workspaceSocketUrl} from "@/lib/workspace-socket";
@@ -20,16 +21,15 @@ import {
 import {callSoundsOn, playJoinSound, playLeaveSound} from "./call-sounds";
 import type {TrackKind, VoiceEngine} from "./engine";
 import {resumeAudio, watchSpeaking} from "./media";
+import {TalkLink} from "./talk-link";
 
 type Tracks = VoiceUpdate["tracks"];
 
 type VoiceContextValue = {
   /** Who's in which room, for everyone in the workspace. */
   rooms: Record<string, VoiceParticipant[]>;
-  /** Connection ids of whoever is talking right now in your call (detected locally). */
+  /** Connection ids of whoever is talking right now, in any call (see TalkLink). */
   speaking: ReadonlySet<string>;
-  /** Records whether someone in your call is talking (from their audio, see RemoteAudio). */
-  setSpeaking: (connectionId: string, speaking: boolean) => void;
   /** This tab's connection id (to find yourself among a room's participants). */
   me: string | undefined;
   /** The room this tab is in (listening to), if any. */
@@ -55,6 +55,7 @@ const VoiceContext = createContext<VoiceContextValue | null>(null);
 
 const NO_ROOMS: Record<string, VoiceParticipant[]> = {};
 const NO_SPEAKERS: string[] = [];
+const NOBODY: ReadonlySet<string> = new Set();
 
 /**
  * Reads voice state the workspace socket keeps in the query cache (see WorkspaceProvider). With
@@ -97,7 +98,7 @@ async function createEngine(
  * Voice calls for the workspace. Lives in the workspace layout, so you stay in a call while moving
  * around; joining another room moves you (always muted). Presence goes over the shared
  * workspace socket, so everyone sees who's in which call without joining; media goes through the
- * SFU, and who's talking is detected locally from it (never sent).
+ * SFU, and who's talking over SFU data channels (TalkLink), never through the workspace room.
  */
 export function VoiceProvider({
   workspaceSlug,
@@ -119,7 +120,10 @@ export function VoiceProvider({
       // You unmuted in another tab or on another device: mute here.
       if (message.type === "voiceMute") engineRef.current?.mic.stopBroadcasting();
       // The room didn't know this call's SFU session (see VoiceError): start a new one.
-      if (message.type === "voiceError") onVoiceErrorRef.current();
+      if (message.type === "voiceError") {
+        talkLinkRef.current?.restart();
+        onVoiceErrorRef.current();
+      }
     },
   });
 
@@ -132,6 +136,11 @@ export function VoiceProvider({
   const [screen, setScreen] = useState(false);
   const [tracks, setTracks] = useState<Tracks>({});
   const [selfSpeaking, setSelfSpeaking] = useState(false);
+  // Who's talking (see TalkLink): this tab's talk channel's session while it publishes one, and the
+  // sessions of whoever is heard talking.
+  const talkLinkRef = useRef<TalkLink | null>(null);
+  const [talkSession, setTalkSession] = useState<string | undefined>();
+  const [talkingSessions, setTalkingSessions] = useState<ReadonlySet<string>>(NOBODY);
   const audioRef = useRef<HTMLAudioElement>(null);
   const engineRef = useRef<VoiceEngine | null>(null);
   // The engine being created (its code loads lazily), so a double-click doesn't make two.
@@ -172,9 +181,17 @@ export function VoiceProvider({
   // server forgets a closed socket's call).
   useEffect(() => {
     if (readyState !== ReadyState.OPEN) return;
-    const update: VoiceUpdate = {type: "voice", room, muted, camera, screen, tracks};
+    const update: VoiceUpdate = {
+      type: "voice",
+      room,
+      muted,
+      camera,
+      screen,
+      tracks,
+      talk: talkSession,
+    };
     sendJsonMessage(update);
-  }, [readyState, room, muted, camera, screen, tracks, sendJsonMessage]);
+  }, [readyState, room, muted, camera, screen, tracks, talkSession, sendJsonMessage]);
 
   // Mirror the engine's device state (e.g. screen sharing stopped from the browser's own bar).
   useEffect(() => {
@@ -208,29 +225,52 @@ export function VoiceProvider({
     };
   }, [engine]);
 
-  // Who's talking is never sent: everyone in the call detects it from the audio they hear, and you
-  // from your own mic (only while unmuted, as that's when others hear you).
-  const queryClient = useQueryClient();
-  const setSpeaking = useCallback(
-    (connectionId: string, isSpeaking: boolean) =>
-      queryClient.setQueryData<string[]>(voiceSpeakingQueryKey(workspaceSlug), current => {
-        const others = (current ?? []).filter(id => id !== connectionId);
-        return isSpeaking ? [...others, connectionId] : others;
-      }),
-    [queryClient, workspaceSlug]
-  );
+  // Who's talking: you from your own mic (only while unmuted, as that's when others hear you), sent
+  // on your talk channel; everyone else from theirs. Pulled for everyone in any call, so the board
+  // shows who's talking anywhere.
   const isTalking = selfSpeaking && !muted && room !== null;
+  const watchKey = Object.values(rooms)
+    .flat()
+    .flatMap(p => (p.talk && p.connectionId !== me ? [p.talk] : []))
+    .toSorted()
+    .join(" ");
   useEffect(() => {
-    if (me === undefined) return;
-    setSpeaking(me, isTalking);
-  }, [me, isTalking, setSpeaking]);
-  // A different call (or none): nobody from the last one is talking any more.
-  const speakingRoom = useRef(room);
+    const watch = watchKey.split(" ").filter(Boolean);
+    const publish = room !== null;
+    if (!talkLinkRef.current && !publish && watch.length === 0) return;
+    talkLinkRef.current ??= new TalkLink({
+      prefix: apiUrl(`/api/voice/${workspaceSlug}`),
+      headers: liveApiAuthHeaders,
+      onPublished: setTalkSession,
+      onTalk: (sessionId, talking) =>
+        setTalkingSessions(current => {
+          if (current.has(sessionId) === talking) return current;
+          const next = new Set(current);
+          if (talking) next.add(sessionId);
+          else next.delete(sessionId);
+          return next;
+        }),
+    });
+    talkLinkRef.current.update({publish, watch});
+  }, [watchKey, room, workspaceSlug]);
+  useEffect(() => talkLinkRef.current?.setTalking(isTalking), [isTalking]);
+  useEffect(
+    () => () => {
+      talkLinkRef.current?.close();
+      talkLinkRef.current = null;
+    },
+    []
+  );
+
+  // Kept in the query cache, so the board's badges can select just their own room's part.
+  const queryClient = useQueryClient();
   useEffect(() => {
-    if (speakingRoom.current === room) return;
-    speakingRoom.current = room;
-    queryClient.setQueryData<string[]>(voiceSpeakingQueryKey(workspaceSlug), []);
-  }, [room, queryClient, workspaceSlug]);
+    const ids = Object.values(rooms)
+      .flat()
+      .filter(p => (p.connectionId === me ? isTalking : p.talk && talkingSessions.has(p.talk)))
+      .map(p => p.connectionId);
+    queryClient.setQueryData<string[]>(voiceSpeakingQueryKey(workspaceSlug), ids);
+  }, [rooms, me, isTalking, talkingSessions, queryClient, workspaceSlug]);
 
   const leave = useCallback(() => {
     if (roomRef.current !== null) trackEvent("voice_left");
@@ -366,7 +406,6 @@ export function VoiceProvider({
     () => ({
       rooms,
       speaking,
-      setSpeaking,
       me,
       room,
       engine,
@@ -387,21 +426,7 @@ export function VoiceProvider({
         engine?.screenshare.toggleBroadcasting();
       },
     }),
-    [
-      rooms,
-      speaking,
-      setSpeaking,
-      me,
-      room,
-      engine,
-      muted,
-      camera,
-      screen,
-      selfSpeaking,
-      join,
-      leave,
-      unmute,
-    ]
+    [rooms, speaking, me, room, engine, muted, camera, screen, selfSpeaking, join, leave, unmute]
   );
 
   return (

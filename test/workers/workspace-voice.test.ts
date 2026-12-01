@@ -176,6 +176,22 @@ describe("voice state over the workspace socket", () => {
     });
   });
 
+  it("passes on a talk channel only from a session of your own", async () => {
+    const {stub, connect} = await workspaceWithSockets();
+    await stub.registerVoiceSession("s1", "ada");
+    await stub.registerVoiceSession("t1", "ada");
+    await stub.registerVoiceSession("t2", "bob");
+    const ada = await connect("ada");
+    ada.send({...inCall("s1"), talk: "t2"});
+    expect(await ada.next(m => m.type === "voiceError")).toEqual({
+      type: "voiceError",
+      error: "unknownSession",
+    });
+    ada.send({...inCall("s1"), talk: "t1"});
+    const state = await ada.next<VoiceState>(lobbyIs([ada.connectionId]));
+    expect(state.rooms.lobby?.[0]?.talk).toBe("t1");
+  });
+
   it("drops the old socket's call when the same tab comes back on a new one", async () => {
     const {stub, connect} = await workspaceWithSockets();
     await stub.registerVoiceSession("s1", "ada");

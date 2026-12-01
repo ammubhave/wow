@@ -10,8 +10,18 @@ import {z} from "zod";
  */
 export const VOICE_LOBBY = "lobby";
 
-const trackSchema = z.object({sessionId: z.string().max(128), trackName: z.string().max(128)});
+const sessionIdSchema = z.string().min(1).max(128);
+const trackSchema = z.object({sessionId: sessionIdSchema, trackName: z.string().max(128)});
 export type VoiceTrack = z.infer<typeof trackSchema>;
+
+/**
+ * Who's talking travels over SFU data channels, never through the workspace room (which would wake
+ * per word). Each tab keeps one small SFU session of its own for it (see talk-link.ts): while in a
+ * call it publishes a data channel of this name there, sending whether it's talking; every tab that
+ * shows a call pulls the channels of the people in it. Only channels of this name may be
+ * published or pulled through the voice proxy.
+ */
+export const TALK_CHANNEL = "talk";
 
 /** What a client reports about itself (sent over the workspace websocket). */
 export const voiceUpdateSchema = z.object({
@@ -27,13 +37,23 @@ export const voiceUpdateSchema = z.object({
     screenVideo: trackSchema.optional(),
     screenAudio: trackSchema.optional(),
   }),
+  /** The SFU session publishing this tab's TALK_CHANNEL, once it does (none from older clients). */
+  talk: sessionIdSchema.optional(),
 });
 export type VoiceUpdate = z.infer<typeof voiceUpdateSchema>;
 
+/** The SFU sessions a call state claims as its own: its tracks', and its talk channel's. */
+export const voiceSessionIds = (update: Pick<VoiceUpdate, "tracks" | "talk">) => [
+  ...new Set([
+    ...Object.values(update.tracks).map(track => track.sessionId),
+    ...(update.talk ? [update.talk] : []),
+  ]),
+];
+
 /**
- * What clients send: only their own call state. Who's talking isn't sent at all: each browser
- * detects it from the audio it already receives (see RemoteAudio), so a call never wakes the room
- * per word. Older clients still send `{type: "speaking"}`, which fails this and is ignored.
+ * What clients send: only their own call state. Who's talking goes over data channels instead
+ * (see TALK_CHANNEL). Older clients still send `{type: "speaking"}`, which fails this and is
+ * ignored.
  */
 export const voiceClientMessageSchema = voiceUpdateSchema;
 

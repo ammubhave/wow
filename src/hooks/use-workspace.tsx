@@ -27,8 +27,8 @@ import type {VoiceServerMessage} from "@/server/voice";
 /** Who's in which voice room. */
 export const voiceRoomsQueryKey = (workspaceSlug: string) => ["voiceRooms", workspaceSlug] as const;
 /**
- * Connection ids of whoever is talking right now in this tab's call (you included). Never sent by
- * the room: VoiceProvider detects it from the audio this tab already hears (see RemoteAudio).
+ * Connection ids of whoever is talking right now, in any call (you included). Never sent by the
+ * room: VoiceProvider keeps it from the talk channels it pulls (see TalkLink).
  */
 export const voiceSpeakingQueryKey = (workspaceSlug: string) =>
   ["voiceSpeaking", workspaceSlug] as const;

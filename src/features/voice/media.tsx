@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {type Observable, shareReplay} from "rxjs";
+import type {Observable} from "rxjs";
 
 import type {VoiceParticipant} from "@/server/voice";
 
@@ -18,7 +18,7 @@ export function resumeAudio() {
 
 /**
  * Calls `onChange` when the voice on `track` starts or stops (a level threshold with a short
- * hold, so it doesn't flicker between words). Runs locally: nothing is sent anywhere.
+ * hold, so it doesn't flicker between words).
  */
 export function watchSpeaking(track: MediaStreamTrack, onChange: (speaking: boolean) => void) {
   audioContext ??= new AudioContext();
@@ -50,13 +50,9 @@ export function watchSpeaking(track: MediaStreamTrack, onChange: (speaking: bool
   };
 }
 
-/**
- * Plays a teammate's mic (and screen-share audio) while you're in their room, and shows when they
- * talk by listening to that same audio: nothing about it is sent anywhere.
- */
+/** Plays a teammate's mic (and screen-share audio) while you're in their room. */
 export function RemoteAudio({participant}: {participant: VoiceParticipant}) {
-  const {engine, setSpeaking} = useVoice();
-  const {connectionId} = participant;
+  const {engine} = useVoice();
   const {mic, screenAudio} = participant.tracks;
   const micKey = mic && `${mic.sessionId}/${mic.trackName}`;
   const screenAudioKey =
@@ -64,20 +60,8 @@ export function RemoteAudio({participant}: {participant: VoiceParticipant}) {
 
   useEffect(() => {
     if (!engine || !mic) return undefined;
-    // One pull for both playing and watching (a second would pull the track from the SFU twice).
-    const track$ = engine.pull(mic).pipe(shareReplay({bufferSize: 1, refCount: true}));
-    const playing = engine.play(track$);
-    let stopWatching: (() => void) | undefined;
-    const watching = track$.subscribe(track => {
-      stopWatching?.();
-      stopWatching = watchSpeaking(track, speaking => setSpeaking(connectionId, speaking));
-    });
-    return () => {
-      watching.unsubscribe();
-      stopWatching?.();
-      setSpeaking(connectionId, false);
-      playing.unsubscribe();
-    };
+    const playing = engine.play(engine.pull(mic));
+    return () => playing.unsubscribe();
     // Re-pull only when the track itself changes.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, micKey]);

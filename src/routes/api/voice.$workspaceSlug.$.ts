@@ -3,7 +3,7 @@ import {routePartyTracksRequest} from "partytracks/server";
 import {z} from "zod";
 
 import {getWorkspaceRoom} from "@/server/do/workspace";
-import {partyTracksRequest} from "@/server/voice-proxy";
+import {isAllowedDataChannelBody, partyTracksRequest} from "@/server/voice-proxy";
 import {authorizeWorkspaceRequest} from "@/server/workspace-access";
 
 // What partytracks sends to add tracks to a session; "remote" ones are pulls of someone else's.
@@ -30,7 +30,8 @@ const sfuError = (status: number, errorCode: string, errorDescription: string) =
 // - new sessions are rate limited per person, and recorded as theirs, so presence can't claim
 //   someone else's tracks;
 // - pulling a track requires being visibly in the same room as whoever published it;
-// - only the requests partytracks makes are forwarded (see partyTracksRequest).
+// - only the requests partytracks makes are forwarded (see partyTracksRequest), plus the talk
+//   connection's data channel ones, for its one channel (see isAllowedDataChannelBody).
 // Refusals are JSON in the SFU's shape: refused a session, partytracks gets no session id, which
 // the voice engine notices at once (see callFailure$) and tells you.
 async function handle(request: Request, workspaceSlug: string) {
@@ -105,6 +106,20 @@ async function handle(request: Request, workspaceSlug: string) {
         // partytracks retries with backoff.
         return sfuError(403, "forbidden", "Join the call to hear it.");
       }
+    }
+  }
+
+  if (
+    kind === "establishDataChannels" ||
+    kind === "newDataChannels" ||
+    kind === "closeDataChannels"
+  ) {
+    const body: unknown = await request
+      .clone()
+      .json()
+      .catch(() => null);
+    if (!isAllowedDataChannelBody(kind, body)) {
+      return sfuError(400, "bad_request", "Not a data channel request this server makes.");
     }
   }
 
