@@ -106,3 +106,21 @@ export function isAllowedDataChannelBody(
 ) {
   return DATA_CHANNEL_BODIES[kind].safeParse(body).success;
 }
+
+/**
+ * The request to hand partytracks' `routePartyTracksRequest`, which passes on every header it's
+ * given to Cloudflare's Realtime API (overwriting only Authorization): with the original, that was
+ * the person's WOW session cookie, the extension's access token, their IP address and browser.
+ * The SFU needs none of it, only the body and its type (and length: partytracks only forwards a
+ * body whose Content-Length says there is one).
+ */
+export async function sfuBoundRequest(request: Request): Promise<Request> {
+  const body =
+    request.method === "GET" || request.method === "HEAD" ? null : await request.arrayBuffer();
+  const headers = new Headers();
+  if (body) {
+    headers.set("Content-Type", request.headers.get("Content-Type") ?? "application/json");
+    headers.set("Content-Length", String(body.byteLength));
+  }
+  return new Request(request.url, {method: request.method, headers, body});
+}

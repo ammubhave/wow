@@ -1,6 +1,7 @@
-import {describe, expect, it} from "vite-plus/test";
+import {routePartyTracksRequest} from "partytracks/server";
+import {afterEach, describe, expect, it, vi} from "vite-plus/test";
 
-import {isAllowedDataChannelBody, partyTracksRequest} from "./voice-proxy";
+import {isAllowedDataChannelBody, partyTracksRequest, sfuBoundRequest} from "./voice-proxy";
 
 describe("partyTracksRequest", () => {
   it("knows each request partytracks makes", () => {
@@ -106,5 +107,62 @@ describe("isAllowedDataChannelBody", () => {
     expect(isAllowedDataChannelBody("closeDataChannels", {dataChannels: [{id: 3}]})).toBe(true);
     expect(isAllowedDataChannelBody("closeDataChannels", {dataChannels: [{id: 0}]})).toBe(false);
     expect(isAllowedDataChannelBody("closeDataChannels", {dataChannels: [{id: "3"}]})).toBe(false);
+  });
+});
+
+describe("sfuBoundRequest", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** What partytracks sends Cloudflare's Realtime API for `request`. */
+  async function forwarded(request: Request) {
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({})
+    );
+    vi.stubGlobal("fetch", fetch);
+    await routePartyTracksRequest({
+      appId: "app",
+      token: "sfu-token",
+      prefix: "/api/voice/w",
+      lockSessionToInitiator: false,
+      request: await sfuBoundRequest(request),
+    });
+    const [url, init] = fetch.mock.calls[0]!;
+    const body = init?.body ? await new Response(init.body).text() : null;
+    return {url: String(url), headers: new Headers(init?.headers), body};
+  }
+
+  const personal = {
+    Cookie: "better-auth.session_token=secret",
+    Authorization: "Bearer extension-token",
+    "CF-Connecting-IP": "203.0.113.7",
+    "User-Agent": "Their browser",
+    Origin: "https://www.wafflehaus.io",
+  };
+
+  it("passes on the body, and none of the person's headers", async () => {
+    const json = JSON.stringify({tracks: [{location: "local", mid: "0", trackName: "mic"}]});
+    const {url, headers, body} = await forwarded(
+      new Request("https://wow.test/api/voice/w/sessions/s1/tracks/new", {
+        method: "POST",
+        headers: {...personal, "Content-Type": "application/json"},
+        body: json,
+      })
+    );
+    expect(url).toBe("https://rtc.live.cloudflare.com/v1/apps/app/sessions/s1/tracks/new");
+    expect(body).toBe(json);
+    expect([...headers.keys()].toSorted()).toEqual([
+      "authorization",
+      "content-length",
+      "content-type",
+    ]);
+    expect(headers.get("Authorization")).toBe("Bearer sfu-token");
+  });
+
+  it("sends a request without a body as one", async () => {
+    const {headers, body} = await forwarded(
+      new Request("https://wow.test/api/voice/w/sessions/s1", {headers: personal})
+    );
+    expect(body).toBeNull();
+    expect([...headers.keys()]).toEqual(["authorization"]);
   });
 });

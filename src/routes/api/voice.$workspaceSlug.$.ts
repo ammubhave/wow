@@ -3,7 +3,7 @@ import {routePartyTracksRequest} from "partytracks/server";
 import {z} from "zod";
 
 import {getWorkspaceRoom} from "@/server/do/workspace";
-import {isAllowedDataChannelBody, partyTracksRequest} from "@/server/voice-proxy";
+import {isAllowedDataChannelBody, partyTracksRequest, sfuBoundRequest} from "@/server/voice-proxy";
 import {authorizeWorkspaceRequest} from "@/server/workspace-access";
 
 // What partytracks sends to add tracks to a session; "remote" ones are pulls of someone else's.
@@ -61,7 +61,7 @@ async function handle(request: Request, workspaceSlug: string) {
   if ("sessionId" in parsed && !(await room.isVoiceSessionOwner(parsed.sessionId, userId))) {
     return sfuError(403, "forbidden", "Not your voice session.");
   }
-  const forward = () =>
+  const forward = async () =>
     routePartyTracksRequest({
       appId,
       token,
@@ -73,7 +73,8 @@ async function handle(request: Request, workspaceSlug: string) {
       // record, not partytracks' cookie. The extension signs in with a token from another origin,
       // so that cookie never came back, and every request to its sessions was refused.
       lockSessionToInitiator: false,
-      request,
+      // Without the person's cookies, token and other headers (see sfuBoundRequest).
+      request: await sfuBoundRequest(request),
     });
 
   if (kind === "newSession") {
