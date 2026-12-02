@@ -1,7 +1,7 @@
-import {Subject} from "rxjs";
+import {BehaviorSubject, Subject} from "rxjs";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vite-plus/test";
 
-import {type CallFailure, callFailure$} from "./connection";
+import {type CallFailure, callFailure$, PRIME_MS, sendWhile$} from "./connection";
 
 /** A peer connection whose state the test sets. */
 class FakePeerConnection extends EventTarget {
@@ -81,5 +81,70 @@ describe("callFailure$", () => {
     session$.next({peerConnection: new FakePeerConnection(), sessionId: undefined});
     vi.advanceTimersByTime(100_000);
     expect(failures).toEqual(["connect"]);
+  });
+});
+
+/** A pushed track's encodings, given its connection and whether it is broadcasting. */
+function track(encodings?: RTCRtpEncodingParameters[]) {
+  const session$ = new Subject<{peerConnection: FakePeerConnection; sessionId: unknown}>();
+  const broadcasting$ = new BehaviorSubject(false);
+  const sent: RTCRtpEncodingParameters[][] = [];
+  const subscription = sendWhile$(session$, broadcasting$, encodings).subscribe(e => sent.push(e));
+  const active = () => sent.at(-1)?.every(encoding => encoding.active);
+  return {session$, broadcasting$, sent, active, subscription};
+}
+
+describe("sendWhile$", () => {
+  it("sends an idle track until the SFU has had it for a while, then pauses it", () => {
+    const {session$, active} = track();
+    expect(active()).toBe(true);
+    const pc = new FakePeerConnection();
+    session$.next({peerConnection: pc, sessionId: "s1"});
+    vi.advanceTimersByTime(60_000);
+    // Not connected yet: nothing has reached the SFU, so keep sending.
+    expect(active()).toBe(true);
+    pc.set("connected");
+    vi.advanceTimersByTime(PRIME_MS - 1);
+    expect(active()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(active()).toBe(false);
+  });
+
+  it("sends while broadcasting, and pauses again when it stops", () => {
+    const {session$, broadcasting$, active} = track();
+    const pc = new FakePeerConnection();
+    pc.connectionState = "connected";
+    session$.next({peerConnection: pc, sessionId: "s1"});
+    vi.advanceTimersByTime(PRIME_MS);
+    expect(active()).toBe(false);
+    broadcasting$.next(true);
+    expect(active()).toBe(true);
+    broadcasting$.next(false);
+    expect(active()).toBe(false);
+  });
+
+  it("sends again for a while on a new connection (a new session's track is new to the SFU)", () => {
+    const {session$, active} = track();
+    const first = new FakePeerConnection();
+    session$.next({peerConnection: first, sessionId: "s1"});
+    first.set("connected");
+    vi.advanceTimersByTime(PRIME_MS);
+    expect(active()).toBe(false);
+    // A blip on the same connection changes nothing: the SFU still has the track.
+    first.set("disconnected");
+    first.set("connected");
+    expect(active()).toBe(false);
+
+    const second = new FakePeerConnection();
+    session$.next({peerConnection: second, sessionId: "s2"});
+    expect(active()).toBe(true);
+    second.set("connected");
+    vi.advanceTimersByTime(PRIME_MS);
+    expect(active()).toBe(false);
+  });
+
+  it("keeps the track's other encoding settings", () => {
+    const {sent} = track([{maxBitrate: 400_000, maxFramerate: 20}]);
+    expect(sent).toEqual([[{maxBitrate: 400_000, maxFramerate: 20, active: true}]]);
   });
 });

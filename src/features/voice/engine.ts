@@ -14,7 +14,7 @@ import {map, Observable, of, ReplaySubject, type Subscription} from "rxjs";
 import {apiUrl, liveApiAuthHeaders} from "@/lib/api-endpoint";
 import type {VoiceTrack} from "@/server/voice";
 
-import {type CallFailure, callFailure$} from "./connection";
+import {type CallFailure, callFailure$, sendWhile$} from "./connection";
 
 // Cost and quality: the SFU bills only for data sent out (past a free terabyte a month), so video
 // is kept modest. Webcams are small tiles; screen shares need sharp text but few frames.
@@ -30,8 +30,8 @@ const toVoiceTrack = (metadata: TrackMetadata): VoiceTrack | undefined =>
 
 /**
  * One person's connection to the SFU while in a call: their mic, camera and screen (all pushed up
- * front; muting or turning the camera off swaps in an empty track, so others' subscriptions stay
- * valid), plus pulling teammates' tracks.
+ * front; muting or turning the camera off swaps in an empty track and pauses sending it, so
+ * others' subscriptions stay valid), plus pulling teammates' tracks.
  */
 export class VoiceEngine {
   readonly partyTracks: PartyTracks;
@@ -67,19 +67,19 @@ export class VoiceEngine {
 
   /** Publishes all of this person's tracks; `onTrack` receives each one's id for presence. */
   publish(onTrack: (kind: TrackKind, track: VoiceTrack | undefined) => void) {
+    // Each sends nothing while off (once the SFU has seen it): see sendWhile$.
+    const push = (
+      track: {broadcastTrack$: Observable<MediaStreamTrack>; isBroadcasting$: Observable<boolean>},
+      encodings?: RTCRtpEncodingParameters[]
+    ) =>
+      this.partyTracks.push(track.broadcastTrack$, {
+        sendEncodings$: sendWhile$(this.partyTracks.session$, track.isBroadcasting$, encodings),
+      });
     const pushes: [TrackKind, Observable<TrackMetadata>][] = [
-      ["mic", this.partyTracks.push(this.mic.broadcastTrack$)],
-      [
-        "camera",
-        this.partyTracks.push(this.camera.broadcastTrack$, {sendEncodings$: of(CAMERA_ENCODINGS)}),
-      ],
-      [
-        "screenVideo",
-        this.partyTracks.push(this.screenshare.video.broadcastTrack$, {
-          sendEncodings$: of(SCREEN_ENCODINGS),
-        }),
-      ],
-      ["screenAudio", this.partyTracks.push(this.screenshare.audio.broadcastTrack$)],
+      ["mic", push(this.mic)],
+      ["camera", push(this.camera, CAMERA_ENCODINGS)],
+      ["screenVideo", push(this.screenshare.video, SCREEN_ENCODINGS)],
+      ["screenAudio", push(this.screenshare.audio)],
     ];
     for (const [kind, metadata$] of pushes) {
       this.#subscriptions.push(
