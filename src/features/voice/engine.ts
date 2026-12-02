@@ -53,11 +53,13 @@ export class VoiceEngine {
   readonly #audioSink: ReturnType<typeof createAudioSink>;
   readonly #subscriptions: Subscription[] = [];
 
-  constructor(workspaceSlug: string, audioElement: HTMLAudioElement) {
+  /** `iceServers`: see iceServersFor (undefined: partytracks fetches them). */
+  constructor(workspaceSlug: string, audioElement: HTMLAudioElement, iceServers?: RTCIceServer[]) {
     // The extension's access token, kept current (see api-endpoint.ts); none on the website.
     this.partyTracks = new PartyTracks({
       prefix: apiUrl(`/api/voice/${workspaceSlug}`),
       headers: liveApiAuthHeaders(),
+      iceServers,
     });
     this.#audioSink = createAudioSink({audioElement});
     this.#subscriptions.push(

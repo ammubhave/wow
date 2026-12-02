@@ -28,7 +28,7 @@ const sfuError = (status: number, errorCode: string, errorDescription: string) =
 // The SFU has no permissions of its own, so this is where access is enforced, with the workspace
 // room as the authority (it knows who's in which call):
 // - new sessions are rate limited per person, and recorded as theirs, so presence can't claim
-//   someone else's tracks;
+//   someone else's tracks, and only they may change them (everything sent to an existing session);
 // - pulling a track requires being visibly in the same room as whoever published it;
 // - only the requests partytracks makes are forwarded (see partyTracksRequest), plus the talk
 //   connection's data channel ones, for its one channel (see isAllowedDataChannelBody).
@@ -53,10 +53,14 @@ async function handle(request: Request, workspaceSlug: string) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith(`${prefix}/`)) return sfuError(404, "not_found", "Not found.");
   const path = url.pathname.slice(prefix.length);
-  const kind = partyTracksRequest(request.method, path, url.search)?.kind;
-  if (!kind) return sfuError(404, "not_found", "Not a voice request this server makes.");
+  const parsed = partyTracksRequest(request.method, path, url.search);
+  if (!parsed) return sfuError(404, "not_found", "Not a voice request this server makes.");
+  const {kind} = parsed;
   const room = getWorkspaceRoom(authz.workspace.id);
   const userId = authz.session.user.id;
+  if ("sessionId" in parsed && !(await room.isVoiceSessionOwner(parsed.sessionId, userId))) {
+    return sfuError(403, "forbidden", "Not your voice session.");
+  }
   const forward = () =>
     routePartyTracksRequest({
       appId,
@@ -65,8 +69,10 @@ async function handle(request: Request, workspaceSlug: string) {
       turnServerAppId: process.env.TURN_SERVER_APP_ID,
       turnServerAppToken: process.env.TURN_SERVER_APP_TOKEN,
       prefix,
-      // Only the browser that created an SFU session may change it (a signed, HttpOnly cookie).
-      lockSessionToInitiator: true,
+      // Only whoever created an SFU session may change it: checked above, against the room's
+      // record, not partytracks' cookie. The extension signs in with a token from another origin,
+      // so that cookie never came back, and every request to its sessions was refused.
+      lockSessionToInitiator: false,
       request,
     });
 

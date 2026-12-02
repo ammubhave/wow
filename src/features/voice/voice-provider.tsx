@@ -20,6 +20,7 @@ import {
 
 import {callSoundsOn, playJoinSound, playLeaveSound} from "./call-sounds";
 import type {TrackKind, VoiceEngine} from "./engine";
+import {iceServersFor} from "./ice-servers";
 import {resumeAudio, watchSpeaking} from "./media";
 import {TalkLink} from "./talk-link";
 
@@ -95,9 +96,13 @@ async function createEngine(
   onTrack: (kind: TrackKind, track: VoiceTrack | undefined) => void,
   isGone: () => boolean
 ) {
-  const {VoiceEngine} = await import("./engine");
+  // Both at once: the engine's code is usually loaded already (see the prefetch below).
+  const [{VoiceEngine}, iceServers] = await Promise.all([
+    import("./engine"),
+    iceServersFor(apiUrl(`/api/voice/${workspaceSlug}`), liveApiAuthHeaders()),
+  ]);
   if (isGone()) return null;
-  const engine = new VoiceEngine(workspaceSlug, audioElement);
+  const engine = new VoiceEngine(workspaceSlug, audioElement, iceServers);
   engine.publish(onTrack);
   return engine;
 }

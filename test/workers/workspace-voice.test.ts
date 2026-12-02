@@ -93,6 +93,24 @@ describe("voice session records, by last use", () => {
     });
   });
 
+  it("lets only a session's creator change it, and counts that as a use", async () => {
+    const stub = workspaceRoom();
+    await stub.registerVoiceSession("talk", "ada");
+    await runInDurableObject(stub, (_room: WorkspaceRoom, state) => {
+      state.storage.sql.exec("UPDATE voice_session SET last_used_at = 0 WHERE id = 'talk'");
+    });
+    expect(await stub.isVoiceSessionOwner("talk", "bob")).toBe(false);
+    expect(await stub.isVoiceSessionOwner("unknown", "ada")).toBe(false);
+    await runInDurableObject(stub, (_room: WorkspaceRoom, state) => {
+      expect(lastUsed(state, "talk")).toBe(0);
+    });
+    // The voice proxy asking for her (a talk connection only pulling, in nobody's call state).
+    expect(await stub.isVoiceSessionOwner("talk", "ada")).toBe(true);
+    await runInDurableObject(stub, (_room: WorkspaceRoom, state) => {
+      expect(lastUsed(state, "talk")).toBeGreaterThan(Date.now() - 60_000);
+    });
+  });
+
   it("adds the last-use column to a room from before it existed", async () => {
     const stub = workspaceRoom();
     await runInDurableObject(stub, (_room: WorkspaceRoom, state) => {

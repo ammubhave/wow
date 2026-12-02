@@ -687,6 +687,15 @@ export class WorkspaceRoom extends DurableObject<Env> {
     }
   }
 
+  /// Voice: whether `userId` created SFU session `sessionId`, so may change it (the voice proxy
+  /// asks before forwarding anything to an existing session). Marks it in use if so: a session
+  /// only ever pulling talk channels (see TalkLink) is in nobody's call state to keep it.
+  async isVoiceSessionOwner(sessionId: string, userId: string) {
+    const owns = this.voiceSessionOwner(sessionId) === userId;
+    if (owns) this.#touchVoiceSessions([sessionId]);
+    return owns;
+  }
+
   /// Marks SFU sessions as in use now (see VOICE_SESSION_TTL_MS).
   #touchVoiceSessions(sessionIds: string[]) {
     const now = Date.now();
