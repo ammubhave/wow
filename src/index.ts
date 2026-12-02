@@ -20,7 +20,11 @@ const isScannerProbe = (pathname: string) =>
 
 export default {
   async fetch(request) {
-    if (isScannerProbe(new URL(request.url).pathname)) {
+    const {pathname} = new URL(request.url);
+    // Also a file under /assets/ that isn't there (files that are never reach the Worker): code
+    // from an earlier deploy, which a tab opened before it still asks for. A plain 404 rather
+    // than the app's not-found page: a whole render for a browser that wanted a script.
+    if (isScannerProbe(pathname) || pathname.startsWith("/assets/")) {
       return new Response("Not found", {status: 404});
     }
     try {

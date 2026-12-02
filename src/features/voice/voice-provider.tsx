@@ -9,6 +9,7 @@ import {track as trackEvent} from "@/lib/analytics";
 import {apiUrl, liveApiAuthHeaders} from "@/lib/api-endpoint";
 import {isDoNotDisturb} from "@/lib/do-not-disturb";
 import {REMOVED_CLOSE_CODE} from "@/lib/socket-close";
+import {canReloadForStaleChunk, isChunkLoadError, reloadForStaleChunk} from "@/lib/stale-chunks";
 import {useWebSocket} from "@/lib/use-websocket";
 import {workspaceSocketUrl} from "@/lib/workspace-socket";
 import {m} from "@/paraglide/messages";
@@ -439,6 +440,12 @@ export function VoiceProvider({
       try {
         return await joinOrThrow(next);
       } catch (error) {
+        // The call code (a separate chunk) is from before a deploy and gone from the server:
+        // every join would fail the same way until the page loads the current build, so do that.
+        if (isChunkLoadError(error) && canReloadForStaleChunk()) {
+          reloadForStaleChunk();
+          return null;
+        }
         console.error("Couldn't join the call", error);
         toast.error(m.core_voice_join_error(), {id: "voice-join"});
         return null;

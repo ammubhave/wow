@@ -10,6 +10,7 @@ import {PageSkeleton} from "./components/page-skeletons";
 import {animatePageChanges} from "./components/page-transition";
 import {isArchivedError} from "./lib/archived";
 import {fadeInAfterSkeletons} from "./lib/skeleton-fade";
+import {recoverFromStaleChunks} from "./lib/stale-chunks";
 // Import the generated route tree
 import {routeTree} from "./routeTree.gen";
 
@@ -61,7 +62,8 @@ export const getRouter = () => {
     defaultPendingMinMs: 0,
     // Unknown URLs, workspaces and puzzles.
     defaultNotFoundComponent: () => <NotFoundPage />,
-    // A page that failed to load or crashed (instead of the router's developer error screen).
+    // A page that failed to load or crashed (instead of the router's developer error screen); one
+    // whose code is from before a deploy loads again instead (see ErrorPage).
     defaultErrorComponent: ErrorPage,
     // Errors that a route's error screen catches never reach the window, so PostHog's exception
     // autocapture misses them: report them here.
@@ -78,6 +80,8 @@ export const getRouter = () => {
     animatePageChanges(router);
     // And content that was loading fades in over its skeleton (see skeleton-fade.ts).
     fadeInAfterSkeletons();
+    // A tab from before a deploy loads the current build rather than code that's gone.
+    recoverFromStaleChunks(router);
   }
   return router;
 };

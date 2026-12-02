@@ -3,6 +3,7 @@ import {posthog} from "posthog-js";
 import {Component, lazy, type ReactNode, Suspense} from "react";
 
 import {SheetSkeleton} from "@/components/page-skeletons";
+import {canReloadForStaleChunk, isChunkLoadError, reloadForStaleChunk} from "@/lib/stale-chunks";
 import {m} from "@/paraglide/messages";
 
 // Univer is large (a few MB), so it's in its own chunk, loaded by the first sheet opened (or
@@ -31,20 +32,27 @@ export function preloadSheet() {
  */
 class SheetErrorBoundary extends Component<
   {children: ReactNode},
-  {failed: boolean; attempt: number}
+  {failed: boolean; stale: boolean; attempt: number}
 > {
-  override state = {failed: false, attempt: 0};
+  override state = {failed: false, stale: false, attempt: 0};
 
-  static getDerivedStateFromError() {
-    return {failed: true};
+  // The sheet's code is from before a deploy and gone from the server: reopening can't help (the
+  // failed load is remembered), but loading the page again gets the current build.
+  static getDerivedStateFromError(error: unknown) {
+    return {failed: true, stale: isChunkLoadError(error) && canReloadForStaleChunk()};
   }
 
   override componentDidCatch(error: unknown) {
+    if (this.state.stale) {
+      reloadForStaleChunk();
+      return;
+    }
     if (import.meta.env.PROD) posthog.captureException(error, {area: "built-in sheet"});
     else console.error(error);
   }
 
   override render() {
+    if (this.state.stale) return <SheetSkeleton label={m.cn_skeleton_loading_sheet()} />;
     if (this.state.failed) {
       return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
