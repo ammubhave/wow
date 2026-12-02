@@ -4,12 +4,7 @@ import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useS
 import {ReadyState} from "react-use-websocket/dist/lib/constants";
 import {toast} from "sonner";
 
-import {
-  useWorkspace,
-  voiceMeQueryKey,
-  voiceRoomsQueryKey,
-  voiceSpeakingQueryKey,
-} from "@/hooks/use-workspace";
+import {voiceMeQueryKey, voiceRoomsQueryKey, voiceSpeakingQueryKey} from "@/hooks/use-workspace";
 import {track as trackEvent} from "@/lib/analytics";
 import {apiUrl, liveApiAuthHeaders} from "@/lib/api-endpoint";
 import {isDoNotDisturb} from "@/lib/do-not-disturb";
@@ -20,10 +15,7 @@ import {workspaceSocketUrl} from "@/lib/workspace-socket";
 import {m} from "@/paraglide/messages";
 import {
   VOICE_LOBBY,
-  type VoiceModerated,
-  type VoiceModeration,
   type VoiceParticipant,
-  type VoiceServerMessage,
   type VoiceTrack,
   type VoiceUpdate,
 } from "@/server/voice";
@@ -33,7 +25,6 @@ import {callSoundsOn, playJoinSound, playLeaveSound, playToggleSound} from "./ca
 import type {TrackKind, VoiceEngine} from "./engine";
 import {iceServersFor} from "./ice-servers";
 import {watchVoice} from "./media";
-import {callRoomName} from "./room-name";
 import {TalkLink} from "./talk-link";
 import {CANT_TELL, type VoiceState, VoiceGate} from "./voice-activity";
 import {voiceShortcut, watchPushToTalk} from "./voice-keys";
@@ -54,11 +45,6 @@ type VoiceContextValue = {
   muted: boolean;
   /** You hear nobody, and your mic is muted (as in Discord). */
   deafened: boolean;
-  /**
-   * Muted (or deafened) by a moderator, and by whom: you can't unmute (or undeafen) until one lifts
-   * it. The room enforces it; this only shows it, and keeps the controls from trying.
-   */
-  moderation: VoiceModeration | null;
   camera: boolean;
   screen: boolean;
   /** You're talking while muted (for a nudge). Detected locally; nothing is sent. */
@@ -162,13 +148,9 @@ export function VoiceProvider({
       if (event.code === REMOVED_CLOSE_CODE) onRemovedRef.current();
     },
     onMessage: event => {
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the room's messages, or the board (no voice type).
-      const message = JSON.parse(event.data) as VoiceServerMessage | {type?: undefined};
-      // You unmuted in another tab or on another device (or a moderator muted you): mute here.
+      const message: {type?: unknown} = JSON.parse(event.data);
+      // You unmuted in another tab or on another device: mute here.
       if (message.type === "voiceMute") engineRef.current?.mic.stopBroadcasting();
-      if (message.type === "voiceModerated") onModeratedRef.current(message);
-      if (message.type === "voiceMoved") onMovedRef.current(message.room, message.by);
-      if (message.type === "voiceDisconnected") onDisconnectedRef.current(message.by);
       // The room didn't know this call's SFU session (see VoiceError): start a new one.
       if (message.type === "voiceError") {
         talkLinkRef.current?.restart();
@@ -185,9 +167,6 @@ export function VoiceProvider({
   const [engine, setEngine] = useState<VoiceEngine | null>(null);
   const [muted, setMuted] = useState(true);
   const [deafened, setDeafened] = useState(false);
-  const [moderation, setModeration] = useState<VoiceModeration | null>(null);
-  // Mirrors `moderation`, for handlers that run before a re-render.
-  const moderationRef = useRef<VoiceModeration | null>(null);
   // Mirrors `deafened`, and whether you were muted when you deafened (undeafening restores it).
   const deafenedRef = useRef(false);
   const mutedBeforeDeafenRef = useRef(true);
@@ -222,9 +201,6 @@ export function VoiceProvider({
   const goneRef = useRef(false);
   const onVoiceErrorRef = useRef<() => void>(() => {});
   const onRemovedRef = useRef<() => void>(() => {});
-  const onModeratedRef = useRef<(message: VoiceModerated) => void>(() => {});
-  const onMovedRef = useRef<(room: string, by: string) => void>(() => {});
-  const onDisconnectedRef = useRef<(by: string) => void>(() => {});
   // When the call last started over after a VoiceError, so it can't loop.
   const restartedAtRef = useRef(0);
 
@@ -342,9 +318,7 @@ export function VoiceProvider({
   }, [engine, applyVoice]);
 
   // Push to talk, while you're in a call (and this page has focus: see voice-keys.ts).
-  // Not while a moderator has you muted: the mic stays shut anyway.
-  const talkKey =
-    settings.inputMode === "pushToTalk" && !moderation ? settings.pushToTalkKey.code : null;
+  const talkKey = settings.inputMode === "pushToTalk" ? settings.pushToTalkKey.code : null;
   useEffect(() => {
     if (!engine || room === null || !talkKey) return undefined;
     const stop = watchPushToTalk(window, talkKey, held => {
@@ -576,13 +550,6 @@ export function VoiceProvider({
       const wasHere = roomRef.current === target && engineRef.current !== null;
       const joined = await join(target);
       if (!joined) return;
-      // Muted by a moderator: in the call, but still muted.
-      if (moderationRef.current) {
-        toast.info(m.core_voice_server_muted_by({name: moderationRef.current.by}), {
-          id: "voice-moderation",
-        });
-        return;
-      }
       joined.mic.startBroadcasting();
       if (deafenedRef.current) setDeafened(false);
       if (wasHere) playToggleSound("unmute");
@@ -609,10 +576,8 @@ export function VoiceProvider({
     const current = engineRef.current;
     if (!current || roomRef.current === null) return;
     if (deafenedRef.current) {
-      // Deafened by a moderator: only one can undo it.
-      if (moderationRef.current?.deafened) return;
       setDeafened(false);
-      if (!mutedBeforeDeafenRef.current && !moderationRef.current) current.mic.startBroadcasting();
+      if (!mutedBeforeDeafenRef.current) current.mic.startBroadcasting();
       playToggleSound("undeafen");
     } else {
       mutedBeforeDeafenRef.current = muted;
@@ -671,57 +636,6 @@ export function VoiceProvider({
     };
   }, [join, leave]);
 
-  // A moderator muted or deafened you, or lifted it (also said again on connecting while it lasts,
-  // which isn't news). The room keeps you muted whatever this tab does.
-  useEffect(() => {
-    onModeratedRef.current = ({muted: serverMuted, deafened: serverDeafened, by}) => {
-      const previous = moderationRef.current;
-      const next = serverMuted ? {muted: true, deafened: serverDeafened, by} : null;
-      moderationRef.current = next;
-      setModeration(next);
-      if (next) {
-        engineRef.current?.mic.stopBroadcasting();
-        if (serverDeafened && !deafenedRef.current) {
-          mutedBeforeDeafenRef.current = true;
-          setDeafened(true);
-        }
-      }
-      // Undeafened by a moderator (whether or not still muted): you hear the call again.
-      if (previous?.deafened && !next?.deafened) setDeafened(false);
-      const changed = previous?.muted !== next?.muted || previous?.deafened !== next?.deafened;
-      if (!changed) return;
-      toast.info(
-        !next
-          ? m.core_voice_server_mute_lifted({name: by})
-          : next.deafened
-            ? m.core_voice_server_deafened_toast({name: by})
-            : m.core_voice_server_muted_toast({name: by}),
-        {id: "voice-moderation"}
-      );
-    };
-  }, []);
-
-  // A moderator moved you to another call, or took you out of yours.
-  const {rounds} = useWorkspace();
-  const roundsRef = useRef(rounds);
-  useEffect(() => {
-    roundsRef.current = rounds;
-  }, [rounds]);
-  useEffect(() => {
-    onMovedRef.current = (next, by) => {
-      if (roomRef.current === null || roomRef.current === next) return;
-      void join(next);
-      toast.info(m.core_voice_moved_by({name: by, room: callRoomName(roundsRef.current, next)}), {
-        id: "voice-moderation",
-      });
-    };
-    onDisconnectedRef.current = by => {
-      if (roomRef.current === null) return;
-      leave();
-      toast.info(m.core_voice_disconnected_by({name: by}), {id: "voice-moderation"});
-    };
-  }, [join, leave]);
-
   // Hang up when leaving the workspace, including a call whose code is still loading (see
   // createEngine).
   useEffect(() => {
@@ -748,10 +662,9 @@ export function VoiceProvider({
       engine,
       muted,
       deafened,
-      moderation,
       camera,
       screen,
-      talkingWhileMuted: muted && selfSpeaking && !moderation,
+      talkingWhileMuted: muted && selfSpeaking,
       join,
       leave,
       warm,
@@ -777,7 +690,6 @@ export function VoiceProvider({
       engine,
       muted,
       deafened,
-      moderation,
       camera,
       screen,
       selfSpeaking,

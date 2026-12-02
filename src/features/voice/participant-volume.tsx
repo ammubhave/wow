@@ -37,29 +37,21 @@ function VolumeSlider({
 }
 
 /**
- * A teammate's menu in a call. Their volume, just for you (as in Discord): their voice and their
- * screen's sound, each 0-200%, or muted altogether, kept in this browser by their user id (see
- * useUserVolume), when you're in their call too (`showVolume`). Then whatever else is passed
- * (an owner's moderation, see VoiceModerationItems). Opened from the button beside their name, or
- * by right-clicking it (`isOpen`).
+ * A teammate's volume, just for you (as in Discord): their voice and their screen's sound, each
+ * 0-200%, or muted altogether. Kept in this browser by their user id (see useUserVolume). Opened
+ * from the button beside their name, or by right-clicking it (`isOpen`).
  */
 export function ParticipantVolume({
   user,
   isOpen,
   onOpenChange,
-  showVolume = true,
-  children,
 }: {
   user: VoiceUser;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  showVolume?: boolean;
-  children?: ReactNode;
 }) {
   const [volume, update] = useUserVolume(user.id);
-  const label = showVolume
-    ? m.core_voice_volume_of({name: user.name})
-    : m.core_voice_moderate_of({name: user.name});
+  const label = m.core_voice_volume_of({name: user.name});
   const isChanged =
     volume.voice !== DEFAULT_USER_VOLUME.voice ||
     volume.screen !== DEFAULT_USER_VOLUME.screen ||
@@ -74,34 +66,29 @@ export function ParticipantVolume({
       <Popover.Content placement="bottom" className="w-64">
         <Popover.Dialog aria-label={label} className="flex flex-col gap-4 p-3">
           <h2 className="truncate text-sm font-semibold">{user.name}</h2>
-          {showVolume && (
-            <>
-              <VolumeSlider
-                label={m.core_voice_volume_voice()}
-                value={volume.voice}
-                onChange={voice => update({voice})}
-              />
-              <VolumeSlider
-                label={m.core_voice_volume_screen()}
-                value={volume.screen}
-                onChange={screen => update({screen})}
-              />
-              <Switch isSelected={volume.muted} onChange={muted => update({muted})}>
-                <Switch.Content>
-                  <Switch.Control>
-                    <Switch.Thumb />
-                  </Switch.Control>
-                  <span className="text-sm">{m.core_voice_volume_mute()}</span>
-                </Switch.Content>
-              </Switch>
-              {isChanged && (
-                <Button size="sm" variant="ghost" onPress={() => update(DEFAULT_USER_VOLUME)}>
-                  {m.core_voice_volume_reset()}
-                </Button>
-              )}
-            </>
+          <VolumeSlider
+            label={m.core_voice_volume_voice()}
+            value={volume.voice}
+            onChange={voice => update({voice})}
+          />
+          <VolumeSlider
+            label={m.core_voice_volume_screen()}
+            value={volume.screen}
+            onChange={screen => update({screen})}
+          />
+          <Switch isSelected={volume.muted} onChange={muted => update({muted})}>
+            <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
+              <span className="text-sm">{m.core_voice_volume_mute()}</span>
+            </Switch.Content>
+          </Switch>
+          {isChanged && (
+            <Button size="sm" variant="ghost" onPress={() => update(DEFAULT_USER_VOLUME)}>
+              {m.core_voice_volume_reset()}
+            </Button>
           )}
-          {children}
         </Popover.Dialog>
       </Popover.Content>
     </Popover>

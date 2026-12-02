@@ -10,7 +10,6 @@ import {
   PanelBottomOpenIcon,
   PhoneOffIcon,
   SettingsIcon,
-  ShieldIcon,
   VideoIcon,
   VideoOffIcon,
   VolumeXIcon,
@@ -32,10 +31,8 @@ import {AUTO_FOCUS, type FocusChoice, focusedTile, settleFocus} from "./focus";
 import {RemoteAudio} from "./media";
 import {OnContextMenu, ParticipantVolume} from "./participant-volume";
 import {closePopOut, PopOutButton, PopOutCall, setPopOutVideo, usePopOut} from "./pop-out";
-import {callRoomName} from "./room-name";
 import {ScreenSharePicker} from "./screen-share-picker";
 import {type VideoTileData, VideoPanel} from "./video-panel";
-import {useCanModerateVoice, VoiceModerationItems} from "./voice-moderation";
 import {usePushed, useVoice} from "./voice-provider";
 import {useUserVolume} from "./voice-settings";
 import {VoiceSettingsDialog} from "./voice-settings-entry";
@@ -49,7 +46,6 @@ function IconButton({
   children,
   variant = "ghost",
   isActive = false,
-  isDisabled = false,
   keyShortcuts,
 }: {
   label: string;
@@ -58,7 +54,6 @@ function IconButton({
   children: ReactNode;
   variant?: "ghost" | "danger";
   isActive?: boolean;
-  isDisabled?: boolean;
   /** For assistive technology, as aria-keyshortcuts has it (see voice-keys.ts). */
   keyShortcuts?: string;
 }) {
@@ -72,7 +67,6 @@ function IconButton({
           aria-label={label}
           aria-pressed={isActive}
           aria-keyshortcuts={keyShortcuts}
-          isDisabled={isDisabled}
           onPress={onPress}>
           {children}
         </Button>
@@ -83,13 +77,18 @@ function IconButton({
 }
 
 function useRoomLabel(room: string | null) {
-  return callRoomName(useWorkspace().rounds, room);
+  const workspace = useWorkspace();
+  if (room === null || room === VOICE_LOBBY) return m.core_voice_room_lobby();
+  for (const round of workspace.rounds) {
+    const puzzle = round.puzzles.find(p => p.id === room);
+    if (puzzle) return puzzle.name;
+  }
+  return m.core_voice_room_voice();
 }
 
 /** Your call controls: mic, deafen, camera, screen, settings, and leave. */
 function CallControls({room}: {room: string}) {
   const voice = useVoice();
-  const {moderation} = voice;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   if (voice.room !== room) {
     // Not in this room: listen in, or jump straight to talking (which moves you here). Pointing at
@@ -111,30 +110,16 @@ function CallControls({room}: {room: string}) {
   return (
     <div className="flex shrink-0 items-center gap-0.5">
       {voice.engine && <ConnectionIndicator engine={voice.engine} />}
-      {moderation ? (
-        // Muted by a moderator: only one can lift it.
-        <IconButton label={m.core_voice_server_muted_by({name: moderation.by})} isDisabled>
-          <MicOffIcon className="text-danger" />
-        </IconButton>
-      ) : (
-        <IconButton
-          label={voice.muted ? m.core_voice_unmute() : m.core_voice_mute()}
-          onPress={voice.muted ? () => void voice.unmute(room) : voice.mute}
-          isActive={!voice.muted}
-          keyShortcuts="Control+Shift+M Meta+Shift+M">
-          {voice.muted ? <MicOffIcon /> : <MicIcon className="text-success" />}
-        </IconButton>
-      )}
       <IconButton
-        label={
-          moderation?.deafened
-            ? m.core_voice_server_deafened_by({name: moderation.by})
-            : voice.deafened
-              ? m.core_voice_undeafen()
-              : m.core_voice_deafen()
-        }
+        label={voice.muted ? m.core_voice_unmute() : m.core_voice_mute()}
+        onPress={voice.muted ? () => void voice.unmute(room) : voice.mute}
+        isActive={!voice.muted}
+        keyShortcuts="Control+Shift+M Meta+Shift+M">
+        {voice.muted ? <MicOffIcon /> : <MicIcon className="text-success" />}
+      </IconButton>
+      <IconButton
+        label={voice.deafened ? m.core_voice_undeafen() : m.core_voice_deafen()}
         onPress={voice.toggleDeafen}
-        isDisabled={moderation?.deafened}
         variant={voice.deafened ? "danger" : "ghost"}
         keyShortcuts="Control+Shift+D Meta+Shift+D">
         {voice.deafened ? <HeadphoneOffIcon /> : <HeadphonesIcon />}
@@ -175,8 +160,6 @@ function PersonChip({
   isSpeaking,
   isElsewhere,
   canAdjust = false,
-  canModerate = false,
-  room,
 }: {
   user: VoiceUser;
   call: VoiceParticipant | undefined;
@@ -185,20 +168,13 @@ function PersonChip({
   isElsewhere: boolean;
   /** Someone else in the call you're in: you can change how loud they are to you. */
   canAdjust?: boolean;
-  /** Someone else in a call, and you own the workspace: you can moderate them. */
-  canModerate?: boolean;
-  /** The call shown. */
-  room?: string;
 }) {
   const [isVolumeOpen, setIsVolumeOpen] = useState(false);
   const [volume] = useUserVolume(user.id);
   const isMutedForMe = canAdjust && volume.muted;
   const state = call
     ? [
-        call.serverDeafened
-          ? m.core_voice_state_server_deafened()
-          : call.serverMuted && m.core_voice_state_server_muted(),
-        call.deafened && !call.serverDeafened && m.core_voice_state_deafened(),
+        call.deafened && m.core_voice_state_deafened(),
         call.muted ? m.core_voice_state_muted() : m.core_voice_state_unmuted(),
         isMutedForMe && m.core_voice_state_muted_for_you(),
         call.camera && m.core_voice_state_camera_on(),
@@ -227,13 +203,9 @@ function PersonChip({
         </Avatar>
         <Chip.Label>{user.name}</Chip.Label>
         <AwardBadges userId={user.id} plain />
-        {call?.serverMuted && <ShieldIcon className="text-danger size-3" aria-hidden />}
         {call &&
           (call.muted ? (
-            <MicOffIcon
-              className={cn("size-3", call.serverMuted ? "text-danger" : "text-muted")}
-              aria-hidden
-            />
+            <MicOffIcon className="text-muted size-3" aria-hidden />
           ) : (
             <MicIcon className={cn("size-3", isSpeaking && "text-success")} aria-hidden />
           ))}
@@ -244,23 +216,11 @@ function PersonChip({
       </Chip>
     </UserHoverCard>
   );
-  if (!call || (!canAdjust && !canModerate)) return chip;
+  if (!canAdjust) return chip;
   return (
     <span className="inline-flex items-center">
       <OnContextMenu onOpen={() => setIsVolumeOpen(true)}>{chip}</OnContextMenu>
-      <ParticipantVolume
-        user={user}
-        isOpen={isVolumeOpen}
-        onOpenChange={setIsVolumeOpen}
-        showVolume={canAdjust}>
-        {canModerate && room && (
-          <VoiceModerationItems
-            room={room}
-            participant={call}
-            onDone={() => setIsVolumeOpen(false)}
-          />
-        )}
-      </ParticipantVolume>
+      <ParticipantVolume user={user} isOpen={isVolumeOpen} onOpenChange={setIsVolumeOpen} />
     </span>
   );
 }
@@ -283,11 +243,6 @@ export function PuzzleVoiceStrip({room, viewers}: {room: string; viewers: VoiceU
   const myUserId = participants.find(p => p.connectionId === voice.me)?.user.id;
   const canAdjust = (call: VoiceParticipant | undefined) =>
     voice.room === room && call !== undefined && call.user.id !== myUserId;
-  // Owners can moderate anyone else in the call, whether or not they're in it.
-  const isModerator = useCanModerateVoice();
-  const sessionUserId = authClient.useSession().data?.user.id;
-  const canModerate = (call: VoiceParticipant | undefined) =>
-    isModerator && call !== undefined && call.user.id !== (sessionUserId ?? myUserId);
   return (
     <div data-tour="voice-strip" className="flex items-start gap-2 px-2 py-2">
       <div className="flex max-h-25 min-w-0 flex-1 flex-row flex-wrap gap-0.5 overflow-y-auto">
@@ -301,8 +256,6 @@ export function PuzzleVoiceStrip({room, viewers}: {room: string; viewers: VoiceU
               isSpeaking={isSpeaking(call)}
               isElsewhere={false}
               canAdjust={canAdjust(call)}
-              canModerate={canModerate(call)}
-              room={room}
             />
           );
         })}
@@ -314,8 +267,6 @@ export function PuzzleVoiceStrip({room, viewers}: {room: string; viewers: VoiceU
             isSpeaking={isSpeaking(p)}
             isElsewhere
             canAdjust={canAdjust(p)}
-            canModerate={canModerate(p)}
-            room={room}
           />
         ))}
       </div>
