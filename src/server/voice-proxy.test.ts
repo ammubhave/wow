@@ -110,26 +110,24 @@ describe("isAllowedDataChannelBody", () => {
   });
 });
 
+/** What partytracks sends Cloudflare's Realtime API for `request`. */
+async function forwarded(request: Request) {
+  const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json({}));
+  vi.stubGlobal("fetch", fetch);
+  await routePartyTracksRequest({
+    appId: "app",
+    token: "sfu-token",
+    prefix: "/api/voice/w",
+    lockSessionToInitiator: false,
+    request: await sfuBoundRequest(request),
+  });
+  const [url, init] = fetch.mock.calls[0]!;
+  const body = init?.body ? await new Response(init.body).text() : null;
+  return {url: new Request(url).url, headers: new Headers(init?.headers), body};
+}
+
 describe("sfuBoundRequest", () => {
   afterEach(() => vi.unstubAllGlobals());
-
-  /** What partytracks sends Cloudflare's Realtime API for `request`. */
-  async function forwarded(request: Request) {
-    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      Response.json({})
-    );
-    vi.stubGlobal("fetch", fetch);
-    await routePartyTracksRequest({
-      appId: "app",
-      token: "sfu-token",
-      prefix: "/api/voice/w",
-      lockSessionToInitiator: false,
-      request: await sfuBoundRequest(request),
-    });
-    const [url, init] = fetch.mock.calls[0]!;
-    const body = init?.body ? await new Response(init.body).text() : null;
-    return {url: String(url), headers: new Headers(init?.headers), body};
-  }
 
   const personal = {
     Cookie: "better-auth.session_token=secret",
