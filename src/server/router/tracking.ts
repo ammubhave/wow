@@ -52,6 +52,12 @@ export const TRACKED_PROCEDURES: Record<string, [event: string, describe: Descri
   "workspaces.invitations.resend": ["invitation_resent", none],
   "workspaces.invitations.cancel": ["invitation_canceled", none],
   "workspaces.members.updateRole": ["member_role_changed", input => ({role: input.role})],
+  "workspaces.voice.setMuted": [
+    "voice_member_muted",
+    input => ({muted: input.muted, deafened: Boolean(input.deafened)}),
+  ],
+  "workspaces.voice.move": ["voice_member_moved", none],
+  "workspaces.voice.disconnect": ["voice_member_disconnected", none],
   "workspaces.members.set": [
     "favorites_updated",
     input => ({count: Array.isArray(input.favoritePuzzleIds) ? input.favoritePuzzleIds.length : 0}),

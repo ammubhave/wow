@@ -21,6 +21,10 @@ import {
   type VoiceHello,
   type VoiceMute,
   type VoiceError,
+  type VoiceDisconnected,
+  type VoiceModerated,
+  type VoiceModeration,
+  type VoiceMoved,
   type VoiceRoomCounts,
   type VoiceUpdate,
   type VoiceUsageSample,
@@ -95,6 +99,19 @@ const VOICE_STALE_SOCKET_MS = 1000 * 60 * 3;
 /// The close code for a socket cut off as stale, or replaced by the same tab's new one.
 const STALE_CLOSE_CODE = 4408;
 
+/// Who a moderator muted (or deafened) in calls, until one lifts it (see VoiceModeration). Stored,
+/// not kept in memory: it has to outlast the room hibernating and the person reconnecting. Per
+/// person rather than per call room, as in Discord: leaving and joining again (or another room)
+/// mustn't be a way out of it.
+const VOICE_MODERATION_SCHEMA = `
+CREATE TABLE IF NOT EXISTS voice_moderation (
+  user_id TEXT PRIMARY KEY,
+  deafened INTEGER NOT NULL,
+  by_name TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+`;
+
 /// Adds `last_used_at` to rooms created before it existed (DO SQLite has no migrations of its own;
 /// this only ever adds a column).
 export function migrateVoiceSessions(sql: SqlStorage) {
@@ -140,6 +157,18 @@ function closeStale(ws: WebSocket, reason: string) {
   } catch {
     // Already closed.
   }
+}
+
+/// The `voiceModerated` message for someone's browsers.
+const moderatedMessage = (moderation: VoiceModeration) =>
+  JSON.stringify({type: "voiceModerated", ...moderation} satisfies VoiceModerated);
+
+/// The tracks others may hear of a call state: not the mic of someone a moderator muted, so even a
+/// browser that goes on sending isn't pulled (and those already pulling it let it go).
+function heardTracks(voice: VoiceUpdate, moderation: VoiceModeration | undefined) {
+  if (!moderation?.muted) return voice.tracks;
+  const {mic: _, ...rest} = voice.tracks;
+  return rest;
 }
 
 /// Counts per call room in a voice state.
@@ -393,6 +422,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
     super(ctx, workerEnv);
     ctx.storage.sql.exec(VOICE_SESSION_SCHEMA);
     migrateVoiceSessions(ctx.storage.sql);
+    ctx.storage.sql.exec(VOICE_MODERATION_SCHEMA);
     ctx.storage.sql.exec(INVITATION_EMAIL_SCHEMA);
     ctx.storage.sql.exec(DRIVE_SHARE_SCHEMA);
     // Clients ping to keep their socket alive (see HEARTBEAT_PING); answered without waking the
@@ -552,6 +582,9 @@ export class WorkspaceRoom extends DurableObject<Env> {
     server.serializeAttachment({connectionId, user, patches} satisfies SocketAttachment);
     server.send(patches ? this.#fullMessage() : this.#message);
     server.send(JSON.stringify({type: "voiceHello", connectionId} satisfies VoiceHello));
+    // Still muted by a moderator from before (another tab, or before reconnecting): say so first.
+    const moderation = this.#voiceModerations().get(user.id);
+    if (moderation) server.send(moderatedMessage(moderation));
     server.send(JSON.stringify(this.#voiceState()));
     return new Response(null, {status: 101, webSocket: client});
   }
@@ -560,7 +593,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     this.#dropStale();
     if (typeof message !== "string") return;
-    let update;
+    let update: VoiceUpdate;
     try {
       update = voiceClientMessageSchema.parse(JSON.parse(message));
     } catch {
@@ -581,6 +614,17 @@ export class WorkspaceRoom extends DurableObject<Env> {
       }
       // In use: keeps its record from being pruned (see VOICE_SESSION_TTL_MS).
       this.#touchVoiceSessions(sessionIds);
+    }
+    // Muted (or deafened) by a moderator: it holds whatever the browser says. One that tries to
+    // unmute anyway (from before moderation, or modified) is told to mute again.
+    const moderation = this.#voiceModerations().get(attachment.user.id);
+    if (moderation && update.room !== null) {
+      const deafened = moderation.deafened || update.deafened;
+      if (!update.muted || deafened !== update.deafened) {
+        ws.send(JSON.stringify({type: "voiceMute"} satisfies VoiceMute));
+        ws.send(moderatedMessage(moderation));
+      }
+      update = {...update, muted: true, ...(deafened ? {deafened} : {})};
     }
     const unmuting = update.room !== null && !update.muted && (attachment.voice?.muted ?? true);
     ws.serializeAttachment({...attachment, voice: update.room ? update : undefined});
@@ -650,6 +694,88 @@ export class WorkspaceRoom extends DurableObject<Env> {
     closeRemoved(theirs);
     if (inCall) this.#broadcastVoice();
     return sessionIds;
+  }
+
+  /// Voice moderation: mutes (or deafens, which mutes too) someone in every call until it's lifted
+  /// (`muted` false), and tells their browsers. Who may is checked by the caller (an owner's
+  /// procedure, see workspaces.voice).
+  async setVoiceModeration(userId: string, {muted, deafened, by}: VoiceModeration) {
+    const sql = this.ctx.storage.sql;
+    const moderation: VoiceModeration = {muted: muted || deafened, deafened, by};
+    if (moderation.muted) {
+      sql.exec(
+        "INSERT OR REPLACE INTO voice_moderation (user_id, deafened, by_name, at) VALUES (?, ?, ?, ?)",
+        userId,
+        deafened ? 1 : 0,
+        by,
+        Date.now()
+      );
+    } else {
+      sql.exec("DELETE FROM voice_moderation WHERE user_id = ?", userId);
+    }
+    const message = moderatedMessage(moderation);
+    let inCall = false;
+    for (const ws of this.#socketsOf(userId)) {
+      ws.send(message);
+      const attachment = this.#attachment(ws);
+      if (!moderation.muted || !attachment?.voice) continue;
+      // Browsers from before moderation understand this one: stop sending at once.
+      ws.send(JSON.stringify({type: "voiceMute"} satisfies VoiceMute));
+      const voice: VoiceUpdate = {...attachment.voice, muted: true};
+      if (deafened) voice.deafened = true;
+      ws.serializeAttachment({...attachment, voice});
+      inCall = true;
+    }
+    // Lifting it changes how they show too (no longer server muted), in a call or not.
+    if (inCall || !moderation.muted) this.#broadcastVoice();
+  }
+
+  /// Voice moderation: tells someone's browsers in a call to move to `room` (they switch as when
+  /// joining it, muted). Whether they're in a call at all.
+  async moveVoiceUser(userId: string, room: string, by: string) {
+    const message = JSON.stringify({type: "voiceMoved", room, by} satisfies VoiceMoved);
+    const inCall = this.#socketsOf(userId).filter(ws => this.#attachment(ws)?.voice);
+    for (const ws of inCall) ws.send(message);
+    return inCall.length > 0;
+  }
+
+  /// Voice moderation: takes someone out of their call (not out of the workspace: they can join
+  /// again). Their browsers are told to leave, and they're out of it here at once, so they can't
+  /// pull its tracks either. Returns the SFU sessions their calls published from, for the caller
+  /// to close (see closeSfuSessions), so a browser that ignores this can't go on sending. Only the
+  /// calls' sessions: each tab's talk connection also watches who's talking in other calls.
+  async disconnectVoiceUser(userId: string, by: string): Promise<string[]> {
+    const message = JSON.stringify({type: "voiceDisconnected", by} satisfies VoiceDisconnected);
+    const sessionIds = new Set<string>();
+    for (const ws of this.#socketsOf(userId)) {
+      const attachment = this.#attachment(ws);
+      if (!attachment?.voice) continue;
+      for (const track of Object.values(attachment.voice.tracks)) sessionIds.add(track.sessionId);
+      ws.send(message);
+      ws.serializeAttachment({...attachment, voice: undefined});
+    }
+    if (sessionIds.size > 0) this.#broadcastVoice();
+    return [...sessionIds];
+  }
+
+  /// Someone's open sockets.
+  #socketsOf(userId: string) {
+    return openSockets(this.ctx).filter(ws => this.#attachment(ws)?.user.id === userId);
+  }
+
+  /// Who's muted (or deafened) by a moderator, by user id.
+  #voiceModerations() {
+    const rows = this.ctx.storage.sql
+      .exec<{user_id: string; deafened: number; by_name: string}>(
+        "SELECT user_id, deafened, by_name FROM voice_moderation"
+      )
+      .toArray();
+    return new Map(
+      rows.map(row => [
+        row.user_id,
+        {muted: true, deafened: row.deafened === 1, by: row.by_name} satisfies VoiceModeration,
+      ])
+    );
   }
 
   /// A closed socket's person drops out of their call (if they were in one).
@@ -818,13 +944,14 @@ export class WorkspaceRoom extends DurableObject<Env> {
   async canPullVoiceTracks(userId: string, tracks: {sessionId: string; trackName: string}[]) {
     const myRooms = new Set<string>();
     const trackRooms = new Map<string, string>();
+    const moderations = this.#voiceModerations();
     for (const ws of openSockets(this.ctx)) {
       const attachment = this.#attachment(ws);
       const voice = attachment?.voice;
       if (!attachment || !voice?.room) continue;
       const {room} = voice;
       if (attachment.user.id === userId) myRooms.add(room);
-      for (const track of Object.values(voice.tracks)) {
+      for (const track of Object.values(heardTracks(voice, moderations.get(attachment.user.id)))) {
         trackRooms.set(`${track.sessionId}/${track.trackName}`, room);
       }
     }
@@ -843,6 +970,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
   /// Everyone in a call, grouped by room. `closing` is a socket that's going away.
   #voiceState(closing?: WebSocket): VoiceState {
     const rooms: Record<string, VoiceParticipant[]> = {};
+    const moderations = this.#voiceModerations();
     for (const ws of openSockets(this.ctx)) {
       if (ws === closing) continue;
       const attachment = this.#attachment(ws);
@@ -850,7 +978,15 @@ export class WorkspaceRoom extends DurableObject<Env> {
       const {connectionId, user, voice} = attachment;
       const {type: _, room, ...call} = voice;
       if (room === null) continue;
-      (rooms[room] ??= []).push({...call, connectionId, user});
+      const moderation = moderations.get(user.id);
+      (rooms[room] ??= []).push({
+        ...call,
+        tracks: heardTracks(voice, moderation),
+        connectionId,
+        user,
+        ...(moderation && {serverMuted: true}),
+        ...(moderation?.deafened && {serverDeafened: true}),
+      });
     }
     return {type: "voice", rooms};
   }

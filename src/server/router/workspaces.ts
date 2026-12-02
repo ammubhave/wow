@@ -51,6 +51,7 @@ import {
   TAGS_MAX,
   URL_MAX,
 } from "./base";
+import {voiceModerationRouter} from "./voice-moderation";
 
 const ACTIVITY_LOG_PAGE_SIZE = 50;
 const EMAILS_PAGE_SIZE = 30;
@@ -1065,6 +1066,9 @@ export const workspacesRouter = {
         return {slug: workspace.slug};
       }),
   },
+
+  /** Owners moderating calls (see voice-moderation.ts). */
+  voice: voiceModerationRouter,
 
   members: {
     list: procedure

@@ -65,6 +65,23 @@ export type VoiceParticipant = Omit<VoiceUpdate, "type" | "room"> & {
   /** One per browser tab: the same person can be in a call from one tab only, but it's per tab. */
   connectionId: string;
   user: VoiceUser;
+  /** Muted by a moderator (see VoiceModeration): only a moderator can unmute them. */
+  serverMuted?: true;
+  /** Deafened (and muted) by a moderator. */
+  serverDeafened?: true;
+};
+
+/**
+ * Moderation in calls, by the workspace's owners (as in Discord): mute or deafen someone until an
+ * owner lifts it, move them to another call, or take them out of theirs. The owners' procedures
+ * check who may (workspaces.voice); the workspace room carries it out.
+ */
+export type VoiceModeration = {
+  muted: boolean;
+  /** Deafened implies muted. */
+  deafened: boolean;
+  /** Who did it, to show them. */
+  by: string;
 };
 
 /** Sent to every client whenever anyone joins, leaves or changes their call state. */
@@ -85,7 +102,27 @@ export type VoiceMute = {type: "voiceMute"};
  */
 export type VoiceError = {type: "voiceError"; error: "unknownSession"};
 
-export type VoiceServerMessage = VoiceState | VoiceHello | VoiceMute | VoiceError;
+/**
+ * Sent to someone's sockets when a moderator mutes or deafens them, or lifts it, and on connecting
+ * while it lasts. Older clients ignore it; they're muted with `voiceMute` too, and the room keeps
+ * them muted whatever they say.
+ */
+export type VoiceModerated = {type: "voiceModerated"} & VoiceModeration;
+
+/** Sent to someone's sockets in a call: a moderator moved them to `room`. */
+export type VoiceMoved = {type: "voiceMoved"; room: string; by: string};
+
+/** Sent to someone's sockets in a call: a moderator took them out of it. */
+export type VoiceDisconnected = {type: "voiceDisconnected"; by: string};
+
+export type VoiceServerMessage =
+  | VoiceState
+  | VoiceHello
+  | VoiceMute
+  | VoiceError
+  | VoiceModerated
+  | VoiceMoved
+  | VoiceDisconnected;
 
 /** Who is in a call room, and how many of them share their camera or screen. */
 export type VoiceRoomCounts = {people: number; cameras: number; screens: number};
