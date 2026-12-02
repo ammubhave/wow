@@ -2,7 +2,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- a polyfill, loaded with this lazy chunk.
 import "webrtc-adapter";
 import {
-  createAudioSink,
   getCamera,
   getMic,
   getScreenshare,
@@ -35,6 +34,7 @@ import {
   saveCameraQuality,
   saveScreenQuality,
 } from "./video-quality";
+import {micProcessing, readVoiceSettings} from "./voice-settings";
 
 /**
  * Keeps a captured video track at the chosen quality: what's captured (applyConstraints) and what
@@ -63,16 +63,25 @@ const toVoiceTrack = (metadata: TrackMetadata): VoiceTrack | undefined =>
     ? {sessionId: metadata.sessionId, trackName: metadata.trackName}
     : undefined;
 
+type MicProcessing = ReturnType<typeof micProcessing>;
+
 /**
  * One person's connection to the SFU while in a call: their mic, camera and screen (all pushed up
  * front; muting or turning the camera off swaps in an empty track and pauses sending it, so
  * others' subscriptions stay valid; an unmuted mic also pauses between words, see
- * voice-activity.ts), plus pulling teammates' tracks.
+ * voice-activity.ts), plus pulling teammates' tracks. Teammates are played by CallAudio.
  */
 export class VoiceEngine {
   readonly partyTracks: PartyTracks;
+  // The mic's processing (Voice & video settings). partytracks reads these each time it opens the
+  // mic, so changing them and opening it again applies them (see setMicProcessing).
+  readonly #micConstraints: MicProcessing = micProcessing(readVoiceSettings());
   // Joining only listens: the mic isn't even opened (no permission prompt) until you unmute.
-  readonly mic = getMic({broadcasting: false, activateSource: false});
+  readonly mic = getMic({
+    broadcasting: false,
+    activateSource: false,
+    constraints: this.#micConstraints,
+  });
   readonly camera = getCamera({
     broadcasting: false,
     constraints: CAMERA_PRESETS.standard.constraints,
@@ -90,24 +99,27 @@ export class VoiceEngine {
    * keeps retrying forever, unseen; whoever owns the engine should say so and close it.
    */
   readonly failed$ = new ReplaySubject<CallFailure>(1);
-  readonly #audioSink: ReturnType<typeof createAudioSink>;
   // Whether you're speaking (or it can't tell), so the unmuted mic sends: see voice-activity.ts.
   readonly #voiceActive = new BehaviorSubject(true);
   readonly #subscriptions: Subscription[] = [];
+  // Whether the mic is open (you've unmuted since joining), and unmuted, to open it again as it was.
+  #micOpen = false;
+  #micUnmuted = false;
 
   /** `iceServers`: see iceServersFor (undefined: partytracks fetches them). */
-  constructor(workspaceSlug: string, audioElement: HTMLAudioElement, iceServers?: RTCIceServer[]) {
+  constructor(workspaceSlug: string, iceServers?: RTCIceServer[]) {
     // The extension's access token, kept current (see api-endpoint.ts); none on the website.
     this.partyTracks = new PartyTracks({
       prefix: apiUrl(`/api/voice/${workspaceSlug}`),
       headers: liveApiAuthHeaders(),
       iceServers,
     });
-    this.#audioSink = createAudioSink({audioElement});
     this.camera.addTransform(keepAt(this.cameraQuality$, CAMERA_PRESETS));
     this.screenshare.video.addTransform(keepAt(this.screenQuality$, SCREEN_PRESETS));
     this.#subscriptions.push(
-      callFailure$(this.partyTracks.session$).subscribe(failure => this.failed$.next(failure))
+      callFailure$(this.partyTracks.session$).subscribe(failure => this.failed$.next(failure)),
+      this.mic.isSourceEnabled$.subscribe(open => (this.#micOpen = open)),
+      this.mic.isBroadcasting$.subscribe(unmuted => (this.#micUnmuted = unmuted))
     );
   }
 
@@ -173,9 +185,51 @@ export class VoiceEngine {
     return this.partyTracks.pull(of({location: "remote", ...track}));
   }
 
-  /** Plays a pulled audio track; unsubscribe the result to stop. */
-  play(track$: Observable<MediaStreamTrack>) {
-    return this.#audioSink.attach(track$);
+  /**
+   * Changes the mic's noise suppression, echo cancellation and automatic gain control. They're
+   * only applied as the mic opens, so an open mic is opened again (unmuted again if it was).
+   */
+  setMicProcessing(processing: MicProcessing) {
+    const current = this.#micConstraints;
+    if (
+      current.noiseSuppression === processing.noiseSuppression &&
+      current.echoCancellation === processing.echoCancellation &&
+      current.autoGainControl === processing.autoGainControl
+    ) {
+      return;
+    }
+    Object.assign(current, processing);
+    if (!this.#micOpen) return;
+    const unmuted = this.#micUnmuted;
+    this.mic.disableSource();
+    this.mic.enableSource();
+    if (unmuted) this.mic.startBroadcasting();
+  }
+
+  /**
+   * Prefers the mic and camera chosen in the settings (device ids; "" for the system default).
+   * partytracks switches a device in use over, and when the chosen one is gone uses the default.
+   */
+  preferDevices(micId: string, cameraId: string) {
+    void navigator.mediaDevices
+      .enumerateDevices()
+      .then(devices => {
+        const pick = (kind: MediaDeviceKind, id: string) => {
+          const ofKind = devices.filter(device => device.kind === kind);
+          return (
+            (id && ofKind.find(device => device.deviceId === id)) ||
+            // The default: Chrome lists it as its own entry; others list it first.
+            ofKind.find(device => device.deviceId === "default") ||
+            ofKind[0]
+          );
+        };
+        const mic = pick("audioinput", micId);
+        const camera = pick("videoinput", cameraId);
+        // Before permission is given, devices have no names, which partytracks matches them by.
+        if (mic?.label) this.mic.setPreferredDevice(mic);
+        if (camera?.label) this.camera.setPreferredDevice(camera);
+      })
+      .catch(() => {});
   }
 
   /** Hangs up: stops publishing and releases the mic, camera and screen. */
@@ -184,6 +238,5 @@ export class VoiceEngine {
     this.mic.disableSource();
     this.camera.disableSource();
     this.screenshare.disableSource();
-    this.#audioSink.cleanup();
   }
 }

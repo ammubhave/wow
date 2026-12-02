@@ -4,7 +4,8 @@
  * every packet, silence included) and nobody hears your keyboard or fan between sentences.
  *
  * The gate follows the room's background level (its noise floor: the quietest moment lately) and opens a margin above it,
- * so a noisy room doesn't hold it open and a quiet one doesn't need you to shout.
+ * so a noisy room doesn't hold it open and a quiet one doesn't need you to shout. Or, if you'd
+ * rather set it yourself (Voice & video settings), at a fixed level.
  */
 
 /** Tuning, per 10ms window of mic level (see level-meter.worklet.js). */
@@ -25,9 +26,17 @@ export const GATE = {
   lowestFloorDb: -90,
 };
 
+/** The manual threshold's range and default (dBFS), for the settings' slider. */
+export const MANUAL_THRESHOLD = {min: -80, max: -10, default: -50};
+
 /** Decides, window by window, whether you're speaking. Pure, for tests. */
 export class VoiceGate {
   open = false;
+  /** A fixed threshold (dBFS) set by hand, or null to follow the noise floor. */
+  manualThresholdDb: number | null = null;
+  /** The last window's level and the threshold it was judged against (dBFS), for a meter. */
+  levelDb = -Infinity;
+  thresholdDb: number = GATE.maxThresholdDb;
   #levels: number[] = [];
   #recent: boolean[] = [];
   #quietWindows = 0;
@@ -39,10 +48,11 @@ export class VoiceGate {
     if (this.#levels.length > GATE.floorWindows) this.#levels.shift();
     let floor = level;
     for (const past of this.#levels) floor = Math.min(floor, past);
-    const threshold = Math.min(
-      GATE.maxThresholdDb,
-      Math.max(GATE.minThresholdDb, floor + GATE.marginDb)
-    );
+    const threshold =
+      this.manualThresholdDb ??
+      Math.min(GATE.maxThresholdDb, Math.max(GATE.minThresholdDb, floor + GATE.marginDb));
+    this.levelDb = level;
+    this.thresholdDb = threshold;
     const loud = level > threshold;
 
     this.#recent.push(loud);

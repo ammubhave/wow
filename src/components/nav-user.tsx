@@ -6,6 +6,7 @@ import {
   BellOffIcon,
   BellRingIcon,
   ExternalLinkIcon,
+  HeadphonesIcon,
   LogOut,
   MessageCircleQuestionIcon,
   MonitorIcon,
@@ -22,6 +23,7 @@ import {toast} from "sonner";
 import {IconButton} from "@/components/icon-button";
 import {useTheme} from "@/components/theme-provider";
 import {forgetPushOnSignOut} from "@/features/notifications/push";
+import {VoiceSettingsDialog} from "@/features/voice/voice-settings-entry";
 import {authClient} from "@/lib/auth-client";
 import {clearChatOutboxes} from "@/lib/chat-outbox";
 import {useDoNotDisturb} from "@/lib/do-not-disturb";
@@ -39,6 +41,7 @@ export function NavUser({children}: {children?: React.ReactNode}) {
   const [doNotDisturb, setDoNotDisturb] = useDoNotDisturb();
   const [myStatus] = useMyStatus();
   const [isStatusOpen, setIsStatusOpen] = useState(false);
+  const [isVoiceSettingsOpen, setIsVoiceSettingsOpen] = useState(false);
   const router = useRouter();
   const queryClient = useQueryClient();
   const user = authClient.useSession().data?.user;
@@ -199,6 +202,14 @@ export function NavUser({children}: {children?: React.ReactNode}) {
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown.SubmenuTrigger>
+            {/* This browser's mic, speakers, camera and call settings. */}
+            <Dropdown.Item
+              id="voice-settings"
+              textValue={m.core_voice_settings_title()}
+              onAction={() => setIsVoiceSettingsOpen(true)}>
+              <HeadphonesIcon />
+              <Label>{m.core_voice_settings_title()}</Label>
+            </Dropdown.Item>
             <Dropdown.Item id="stats" textValue={m.cn_nav_user_my_stats()} href="/stats">
               <BarChart3Icon />
               <Label>{m.cn_nav_user_my_stats()}</Label>
@@ -245,6 +256,7 @@ export function NavUser({children}: {children?: React.ReactNode}) {
         </Dropdown.Popover>
       </Dropdown>
       <StatusDialog isOpen={isStatusOpen} onOpenChange={setIsStatusOpen} />
+      <VoiceSettingsDialog isOpen={isVoiceSettingsOpen} onOpenChange={setIsVoiceSettingsOpen} />
     </>
   );
 }

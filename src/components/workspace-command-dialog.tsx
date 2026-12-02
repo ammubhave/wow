@@ -1,9 +1,13 @@
 import {Command} from "@heroui-pro/react";
+import {Kbd} from "@heroui/react";
 import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {useNavigate} from "@tanstack/react-router";
 import {
   CompassIcon,
+  HeadphoneOffIcon,
   HeadphonesIcon,
+  MicIcon,
+  MicOffIcon,
   MegaphoneIcon,
   PlusIcon,
   BookOpenIcon,
@@ -25,6 +29,7 @@ import {MakeAccouncementDialog} from "@/components/make-announcement-dialog";
 import {DOC_PAGES} from "@/docs/registry";
 import {useTour} from "@/features/tour/tour-provider";
 import {useVoice} from "@/features/voice/voice-provider";
+import {VoiceSettingsDialog} from "@/features/voice/voice-settings-entry";
 import {linkLabel} from "@/hooks/use-hunt-suggestions";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
@@ -40,6 +45,8 @@ const matchesEveryWord = (textValue: string, inputValue: string) => {
     .split(/\s+/)
     .every(word => text.includes(word));
 };
+
+const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
 
 /** The bold part of a command's name (module-level: a stable component). */
 const Strong = ({children}: {children?: React.ReactNode}) => <strong>{children}</strong>;
@@ -70,6 +77,7 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
     | {type: "meta"; roundId: string}
     | {type: "puzzle"; roundId: string; parentPuzzleId?: string}
     | {type: "announce"}
+    | {type: "voiceSettings"}
     | null
   >(null);
   const run = (action: () => void) => {
@@ -122,6 +130,47 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
                   }>
                   <HeadphonesIcon />
                   <span>{inLobby ? m.cn_command_leave_lobby() : m.cn_command_join_lobby()}</span>
+                </Command.Item>
+                {/* The call's own shortcuts (⌘⇧M, ⌘⇧D) work outside the palette too. */}
+                {voice.room !== null && (
+                  <Command.Item
+                    textValue={
+                      voice.muted
+                        ? m.core_voice_cmd_unmute_search()
+                        : m.core_voice_cmd_mute_search()
+                    }
+                    onAction={() => run(voice.toggleMute)}>
+                    {voice.muted ? <MicIcon /> : <MicOffIcon />}
+                    <span>{voice.muted ? m.core_voice_unmute() : m.core_voice_mute()}</span>
+                    <Kbd className="ms-auto" variant="light">
+                      <Kbd.Abbr keyValue={isMac ? "command" : "ctrl"} />
+                      <Kbd.Abbr keyValue="shift" />
+                      <Kbd.Content>M</Kbd.Content>
+                    </Kbd>
+                  </Command.Item>
+                )}
+                {voice.room !== null && (
+                  <Command.Item
+                    textValue={
+                      voice.deafened
+                        ? m.core_voice_cmd_undeafen_search()
+                        : m.core_voice_cmd_deafen_search()
+                    }
+                    onAction={() => run(voice.toggleDeafen)}>
+                    {voice.deafened ? <HeadphonesIcon /> : <HeadphoneOffIcon />}
+                    <span>{voice.deafened ? m.core_voice_undeafen() : m.core_voice_deafen()}</span>
+                    <Kbd className="ms-auto" variant="light">
+                      <Kbd.Abbr keyValue={isMac ? "command" : "ctrl"} />
+                      <Kbd.Abbr keyValue="shift" />
+                      <Kbd.Content>D</Kbd.Content>
+                    </Kbd>
+                  </Command.Item>
+                )}
+                <Command.Item
+                  textValue={m.core_voice_cmd_settings_search()}
+                  onAction={() => run(() => setDialog({type: "voiceSettings"}))}>
+                  <SettingsIcon />
+                  <span>{m.core_voice_settings_title()}</span>
                 </Command.Item>
                 {!isReadOnly &&
                   workspace.rounds.map(round => (
@@ -304,6 +353,10 @@ export function WorkspaceCommandDialog({workspaceSlug}: {workspaceSlug: string})
         </Command.Container>
       </Command.Backdrop>
       {/* Mounted only while open, like the board's own dialogs. */}
+      <VoiceSettingsDialog
+        isOpen={dialog?.type === "voiceSettings"}
+        onOpenChange={isOpen => !isOpen && setDialog(null)}
+      />
       {dialog?.type === "round" && (
         <AddNewRoundDialog
           workspaceSlug={workspaceSlug}

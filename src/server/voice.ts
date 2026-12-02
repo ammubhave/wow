@@ -29,6 +29,8 @@ export const voiceUpdateSchema = z.object({
   // null: not in a call.
   room: z.string().min(1).max(64).nullable(),
   muted: z.boolean(),
+  /** Hearing nobody (and muted). Optional: older clients don't send it. */
+  deafened: z.boolean().optional(),
   camera: z.boolean(),
   screen: z.boolean(),
   tracks: z.object({

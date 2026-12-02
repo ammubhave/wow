@@ -1,6 +1,7 @@
 import {Avatar, Badge, Button, Chip, Tooltip} from "@heroui/react";
 import {useParams} from "@tanstack/react-router";
 import {
+  HeadphoneOffIcon,
   HeadphonesIcon,
   MicIcon,
   MicOffIcon,
@@ -8,8 +9,10 @@ import {
   PanelBottomCloseIcon,
   PanelBottomOpenIcon,
   PhoneOffIcon,
+  SettingsIcon,
   VideoIcon,
   VideoOffIcon,
+  VolumeXIcon,
 } from "lucide-react";
 import {type ReactNode, useEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
@@ -26,10 +29,13 @@ import {VOICE_LOBBY, type VoiceParticipant, type VoiceUser} from "@/server/voice
 import {ConnectionIndicator} from "./connection-indicator";
 import {AUTO_FOCUS, type FocusChoice, focusedTile, settleFocus} from "./focus";
 import {RemoteAudio} from "./media";
+import {OnContextMenu, ParticipantVolume} from "./participant-volume";
 import {closePopOut, PopOutButton, PopOutCall, setPopOutVideo, usePopOut} from "./pop-out";
 import {ScreenSharePicker} from "./screen-share-picker";
 import {type VideoTileData, VideoPanel} from "./video-panel";
 import {usePushed, useVoice} from "./voice-provider";
+import {useUserVolume} from "./voice-settings";
+import {VoiceSettingsDialog} from "./voice-settings-entry";
 
 const NO_ROOMS: Record<string, VoiceParticipant[]> = {};
 const NO_SPEAKERS: string[] = [];
@@ -40,6 +46,7 @@ function IconButton({
   children,
   variant = "ghost",
   isActive = false,
+  keyShortcuts,
 }: {
   label: string;
   /** None when it opens a popover (whose trigger it is). */
@@ -47,6 +54,8 @@ function IconButton({
   children: ReactNode;
   variant?: "ghost" | "danger";
   isActive?: boolean;
+  /** For assistive technology, as aria-keyshortcuts has it (see voice-keys.ts). */
+  keyShortcuts?: string;
 }) {
   return (
     <Tooltip delay={300}>
@@ -57,6 +66,7 @@ function IconButton({
           variant={isActive ? "secondary" : variant}
           aria-label={label}
           aria-pressed={isActive}
+          aria-keyshortcuts={keyShortcuts}
           onPress={onPress}>
           {children}
         </Button>
@@ -76,9 +86,10 @@ function useRoomLabel(room: string | null) {
   return m.core_voice_room_voice();
 }
 
-/** Your call controls: mic, camera, screen, and leave. */
+/** Your call controls: mic, deafen, camera, screen, settings, and leave. */
 function CallControls({room}: {room: string}) {
   const voice = useVoice();
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   if (voice.room !== room) {
     // Not in this room: listen in, or jump straight to talking (which moves you here). Pointing at
     // either gets the call connection ready, so the click joins near instantly.
@@ -102,8 +113,16 @@ function CallControls({room}: {room: string}) {
       <IconButton
         label={voice.muted ? m.core_voice_unmute() : m.core_voice_mute()}
         onPress={voice.muted ? () => void voice.unmute(room) : voice.mute}
-        isActive={!voice.muted}>
+        isActive={!voice.muted}
+        keyShortcuts="Control+Shift+M Meta+Shift+M">
         {voice.muted ? <MicOffIcon /> : <MicIcon className="text-success" />}
+      </IconButton>
+      <IconButton
+        label={voice.deafened ? m.core_voice_undeafen() : m.core_voice_deafen()}
+        onPress={voice.toggleDeafen}
+        variant={voice.deafened ? "danger" : "ghost"}
+        keyShortcuts="Control+Shift+D Meta+Shift+D">
+        {voice.deafened ? <HeadphoneOffIcon /> : <HeadphonesIcon />}
       </IconButton>
       <IconButton
         label={voice.camera ? m.core_voice_camera_off() : m.core_voice_camera_on()}
@@ -123,9 +142,13 @@ function CallControls({room}: {room: string}) {
         </ScreenSharePicker>
       )}
       <PopOutButton />
+      <IconButton label={m.core_voice_settings_title()} onPress={() => setIsSettingsOpen(true)}>
+        <SettingsIcon />
+      </IconButton>
       <IconButton label={m.core_voice_leave_call()} onPress={voice.leave} variant="danger">
         <PhoneOffIcon />
       </IconButton>
+      <VoiceSettingsDialog isOpen={isSettingsOpen} onOpenChange={setIsSettingsOpen} />
     </div>
   );
 }
@@ -136,16 +159,24 @@ function PersonChip({
   call,
   isSpeaking,
   isElsewhere,
+  canAdjust = false,
 }: {
   user: VoiceUser;
   call: VoiceParticipant | undefined;
   isSpeaking: boolean;
   /** In this puzzle's call but not looking at the puzzle. */
   isElsewhere: boolean;
+  /** Someone else in the call you're in: you can change how loud they are to you. */
+  canAdjust?: boolean;
 }) {
+  const [isVolumeOpen, setIsVolumeOpen] = useState(false);
+  const [volume] = useUserVolume(user.id);
+  const isMutedForMe = canAdjust && volume.muted;
   const state = call
     ? [
+        call.deafened && m.core_voice_state_deafened(),
         call.muted ? m.core_voice_state_muted() : m.core_voice_state_unmuted(),
+        isMutedForMe && m.core_voice_state_muted_for_you(),
         call.camera && m.core_voice_state_camera_on(),
         call.screen && m.core_voice_state_sharing_screen(),
         isSpeaking && m.core_voice_state_speaking(),
@@ -153,7 +184,7 @@ function PersonChip({
         .filter(Boolean)
         .join(", ")
     : undefined;
-  return (
+  const chip = (
     <UserHoverCard user={user}>
       <Chip
         color={isElsewhere ? "default" : "success"}
@@ -178,10 +209,19 @@ function PersonChip({
           ) : (
             <MicIcon className={cn("size-3", isSpeaking && "text-success")} aria-hidden />
           ))}
+        {call?.deafened && <HeadphoneOffIcon className="text-danger size-3" aria-hidden />}
+        {isMutedForMe && <VolumeXIcon className="text-muted size-3" aria-hidden />}
         {call?.camera && <VideoIcon className="size-3" aria-hidden />}
         {call?.screen && <MonitorUpIcon className="size-3" aria-hidden />}
       </Chip>
     </UserHoverCard>
+  );
+  if (!canAdjust) return chip;
+  return (
+    <span className="inline-flex items-center">
+      <OnContextMenu onOpen={() => setIsVolumeOpen(true)}>{chip}</OnContextMenu>
+      <ParticipantVolume user={user} isOpen={isVolumeOpen} onOpenChange={setIsVolumeOpen} />
+    </span>
   );
 }
 
@@ -199,6 +239,10 @@ export function PuzzleVoiceStrip({room, viewers}: {room: string; viewers: VoiceU
   const elsewhere = participants.filter(p => !viewerIds.has(p.user.id));
   const isSpeaking = (call: VoiceParticipant | undefined) =>
     call !== undefined && voice.speaking.has(call.connectionId);
+  // Someone else in the call you're in (not you, here or in another tab).
+  const myUserId = participants.find(p => p.connectionId === voice.me)?.user.id;
+  const canAdjust = (call: VoiceParticipant | undefined) =>
+    voice.room === room && call !== undefined && call.user.id !== myUserId;
   return (
     <div data-tour="voice-strip" className="flex items-start gap-2 px-2 py-2">
       <div className="flex max-h-25 min-w-0 flex-1 flex-row flex-wrap gap-0.5 overflow-y-auto">
@@ -211,6 +255,7 @@ export function PuzzleVoiceStrip({room, viewers}: {room: string; viewers: VoiceU
               call={call}
               isSpeaking={isSpeaking(call)}
               isElsewhere={false}
+              canAdjust={canAdjust(call)}
             />
           );
         })}
@@ -221,6 +266,7 @@ export function PuzzleVoiceStrip({room, viewers}: {room: string; viewers: VoiceU
             call={p}
             isSpeaking={isSpeaking(p)}
             isElsewhere
+            canAdjust={canAdjust(p)}
           />
         ))}
       </div>

@@ -52,4 +52,38 @@ describe("VoiceGate", () => {
     expect(feed(gate, -Infinity, 50).some(Boolean)).toBe(false);
     expect(feed(gate, -30, 4).at(-1)).toBe(true);
   });
+
+  it("with a manual threshold, opens only above it, however quiet the room", () => {
+    const gate = new VoiceGate();
+    gate.manualThresholdDb = -30;
+    feed(gate, -80, 200);
+    // Well over the noise floor, but under the threshold: shut.
+    expect(feed(gate, -40, 50).some(Boolean)).toBe(false);
+    expect(feed(gate, -25, 4).at(-1)).toBe(true);
+    expect(gate.thresholdDb).toBe(-30);
+  });
+
+  it("with a manual threshold, a steady noise over it keeps the gate open", () => {
+    const gate = new VoiceGate();
+    gate.manualThresholdDb = -60;
+    // Automatic would settle under this fan; a threshold set by hand is the person's call.
+    expect(feed(gate, -45, 1000).at(-1)).toBe(true);
+  });
+
+  it("goes back to following the noise floor when the manual threshold is cleared", () => {
+    const gate = new VoiceGate();
+    gate.manualThresholdDb = -60;
+    feed(gate, -45, 300);
+    gate.manualThresholdDb = null;
+    expect(feed(gate, -45, 300).at(-1)).toBe(false);
+  });
+
+  it("reports the last level and threshold, for a meter", () => {
+    const gate = new VoiceGate();
+    feed(gate, -70, 200);
+    gate.push(-20);
+    expect(gate.levelDb).toBe(-20);
+    // A floor of -70 puts it at -60, kept to the lowest allowed.
+    expect(gate.thresholdDb).toBe(GATE.minThresholdDb);
+  });
 });

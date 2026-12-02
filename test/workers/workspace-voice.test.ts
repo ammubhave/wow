@@ -211,6 +211,23 @@ describe("voice state over the workspace socket", () => {
     expect(state.rooms.lobby?.[0]?.talk).toBe("t1");
   });
 
+  it("passes on whether someone is deafened, and takes calls from clients that don't say", async () => {
+    const {stub, connect} = await workspaceWithSockets();
+    await stub.registerVoiceSession("s1", "ada");
+    await stub.registerVoiceSession("s2", "bob");
+    const ada = await connect("ada");
+    ada.send({...inCall("s1"), deafened: true});
+    const state = await ada.next<VoiceState>(lobbyIs([ada.connectionId]));
+    expect(state.rooms.lobby?.[0]?.deafened).toBe(true);
+    // An older client, from before deafening.
+    const bob = await connect("bob");
+    bob.send(inCall("s2"));
+    const both = await ada.next<VoiceState>(lobbyIs([ada.connectionId, bob.connectionId]));
+    expect(both.rooms.lobby?.find(p => p.connectionId === bob.connectionId)?.deafened).toBe(
+      undefined
+    );
+  });
+
   it("drops the old socket's call when the same tab comes back on a new one", async () => {
     const {stub, connect} = await workspaceWithSockets();
     await stub.registerVoiceSession("s1", "ada");
