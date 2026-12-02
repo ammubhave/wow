@@ -2,7 +2,6 @@ import {Avatar, Badge, Button, Chip, Tooltip} from "@heroui/react";
 import {useParams} from "@tanstack/react-router";
 import {
   HeadphonesIcon,
-  MaximizeIcon,
   MicIcon,
   MicOffIcon,
   MonitorUpIcon,
@@ -12,20 +11,24 @@ import {
   VideoIcon,
   VideoOffIcon,
 } from "lucide-react";
-import {type ReactNode, useMemo, useRef, useState} from "react";
-import {share} from "rxjs";
+import {type ReactNode, useEffect, useRef, useState} from "react";
+import {createPortal} from "react-dom";
 import {cn} from "tailwind-variants";
 
-import {IconTooltip} from "@/components/icon-button";
 import {UserHoverCard, userAvatarSrc, userInitials} from "@/components/user-hover-card";
 import {AwardBadges} from "@/features/awards/awards-provider";
 import {useWorkspace, voiceRoomsQueryKey, voiceSpeakingQueryKey} from "@/hooks/use-workspace";
 import {authClient} from "@/lib/auth-client";
 import {endSide} from "@/lib/direction";
 import {m} from "@/paraglide/messages";
-import {VOICE_LOBBY, type VoiceParticipant, type VoiceTrack, type VoiceUser} from "@/server/voice";
+import {VOICE_LOBBY, type VoiceParticipant, type VoiceUser} from "@/server/voice";
 
-import {RemoteAudio, Video} from "./media";
+import {ConnectionIndicator} from "./connection-indicator";
+import {AUTO_FOCUS, type FocusChoice, focusedTile, settleFocus} from "./focus";
+import {RemoteAudio} from "./media";
+import {closePopOut, PopOutButton, PopOutCall, setPopOutVideo, usePopOut} from "./pop-out";
+import {ScreenSharePicker} from "./screen-share-picker";
+import {type VideoTileData, VideoPanel} from "./video-panel";
 import {usePushed, useVoice} from "./voice-provider";
 
 const NO_ROOMS: Record<string, VoiceParticipant[]> = {};
@@ -39,7 +42,8 @@ function IconButton({
   isActive = false,
 }: {
   label: string;
-  onPress: () => void;
+  /** None when it opens a popover (whose trigger it is). */
+  onPress?: () => void;
   children: ReactNode;
   variant?: "ghost" | "danger";
   isActive?: boolean;
@@ -94,6 +98,7 @@ function CallControls({room}: {room: string}) {
   }
   return (
     <div className="flex shrink-0 items-center gap-0.5">
+      {voice.engine && <ConnectionIndicator engine={voice.engine} />}
       <IconButton
         label={voice.muted ? m.core_voice_unmute() : m.core_voice_mute()}
         onPress={voice.muted ? () => void voice.unmute(room) : voice.mute}
@@ -106,12 +111,18 @@ function CallControls({room}: {room: string}) {
         isActive={voice.camera}>
         {voice.camera ? <VideoIcon className="text-success" /> : <VideoOffIcon />}
       </IconButton>
-      <IconButton
-        label={voice.screen ? m.core_voice_stop_sharing() : m.core_voice_share_screen()}
-        onPress={voice.toggleScreen}
-        isActive={voice.screen}>
-        <MonitorUpIcon className={cn(voice.screen && "text-success")} />
-      </IconButton>
+      {voice.screen ? (
+        <IconButton label={m.core_voice_stop_sharing()} onPress={voice.toggleScreen} isActive>
+          <MonitorUpIcon className="text-success" />
+        </IconButton>
+      ) : (
+        <ScreenSharePicker>
+          <IconButton label={m.core_voice_share_screen()}>
+            <MonitorUpIcon />
+          </IconButton>
+        </ScreenSharePicker>
+      )}
+      <PopOutButton />
       <IconButton label={m.core_voice_leave_call()} onPress={voice.leave} variant="danger">
         <PhoneOffIcon />
       </IconButton>
@@ -296,55 +307,35 @@ export function VoiceRoomBadge({room}: {room: string}) {
   );
 }
 
-/** A teammate's camera or screen. Screens can go fullscreen. */
-function RemoteVideo({
-  track,
-  label,
-  isScreen,
-}: {
-  track: VoiceTrack;
-  label: string;
-  isScreen: boolean;
-}) {
-  const {engine} = useVoice();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const track$ = useMemo(
-    () => engine!.pull(track).pipe(share()),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- re-pull only when the track changes.
-    [engine, track.sessionId, track.trackName]
-  );
+/** Who's in the call: their faces, ringed while they talk. */
+function People({participants}: {participants: VoiceParticipant[]}) {
+  const voice = useVoice();
   return (
-    <div
-      ref={containerRef}
-      className={cn(
-        "group bg-default relative aspect-video overflow-hidden",
-        isScreen && "col-span-full"
-      )}>
-      <Video track$={track$} className="size-full object-contain" />
-      <span className="absolute start-1 bottom-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
-        {label}
-      </span>
-      {isScreen && (
-        <IconTooltip label={m.core_voice_fullscreen({label})}>
-          <Button
-            isIconOnly
-            size="sm"
-            variant="secondary"
-            aria-label={m.core_voice_fullscreen({label})}
-            // Always shown on touch screens, which can't hover.
-            className="absolute end-1 top-1 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
-            onPress={() => void containerRef.current?.requestFullscreen()}>
-            <MaximizeIcon />
-          </Button>
-        </IconTooltip>
+    <div className="flex -space-x-1.5">
+      {participants.slice(0, 5).map(p => (
+        <Avatar
+          key={p.connectionId}
+          size="sm"
+          className={cn(
+            "ring-surface size-6 ring-2 transition-shadow",
+            voice.speaking.has(p.connectionId) && "ring-success animate-speaking"
+          )}>
+          <Avatar.Image src={userAvatarSrc(p.user)} alt={p.user.name} />
+          <Avatar.Fallback>{userInitials(p.user.name)}</Avatar.Fallback>
+        </Avatar>
+      ))}
+      {participants.length > 5 && (
+        <span className="text-muted ps-2.5 text-xs tabular-nums">+{participants.length - 5}</span>
       )}
     </div>
   );
 }
 
 /**
- * While you're in a call: plays the room, shows cameras and shared screens, and (when you're not
- * looking at the call's puzzle, whose strip has the controls) a floating bar to control it.
+ * While you're in a call: plays the room, shows cameras and shared screens (a grid, or one big:
+ * see focus.ts), and (when you're not looking at the call's puzzle, whose strip has the controls)
+ * a floating bar to control it. Popped out (pop-out.tsx), the videos move to that window instead:
+ * showing them in both would pull each from the SFU twice.
  */
 export function CallBar() {
   const voice = useVoice();
@@ -352,7 +343,29 @@ export function CallBar() {
   const {puzzleId} = useParams({strict: false});
   const label = useRoomLabel(room);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
+  // What you picked to see big, for this call only.
+  const [focus, setFocus] = useState<{room: string | null; choice: FocusChoice}>({
+    room,
+    choice: AUTO_FOCUS,
+  });
+  const popOut = usePopOut();
+  const panelRef = useRef<HTMLDivElement>(null);
   const sessionUserId = authClient.useSession().data?.user.id;
+
+  // Leaving the call closes its pop-out.
+  useEffect(() => {
+    if (!room) closePopOut();
+  }, [room]);
+  // Where there's no pop-out window, the big video (or the first) goes picture-in-picture alone.
+  useEffect(() => {
+    const panel = panelRef.current;
+    setPopOutVideo(
+      panel?.querySelector<HTMLVideoElement>('[data-video-tile="focus"] video') ??
+        panel?.querySelector("video") ??
+        null
+    );
+  });
+  useEffect(() => () => setPopOutVideo(null), []);
 
   if (!room || !engine) return null;
   const participants = voice.rooms[room] ?? [];
@@ -363,46 +376,77 @@ export function CallBar() {
   // (partytracks would retry, after a growing wait).
   const isListed = participants.some(p => p.connectionId === me);
   const othersToHear = isListed ? others.filter(p => p.user.id !== myUserId) : [];
-  const videos = (isListed ? others : []).flatMap(p => [
+  const tiles: VideoTileData[] = (isListed ? others : []).flatMap(p => [
     ...(p.screen && p.tracks.screenVideo
-      ? [{key: `${p.connectionId}-screen`, track: p.tracks.screenVideo, isScreen: true, p}]
+      ? [
+          {
+            key: `${p.connectionId}-screen`,
+            track: p.tracks.screenVideo,
+            isScreen: true,
+            label: m.core_voice_screen_of({name: p.user.name}),
+            connectionId: p.connectionId,
+            muted: p.muted,
+          },
+        ]
       : []),
     ...(p.camera && p.tracks.camera
-      ? [{key: `${p.connectionId}-camera`, track: p.tracks.camera, isScreen: false, p}]
+      ? [
+          {
+            key: `${p.connectionId}-camera`,
+            track: p.tracks.camera,
+            isScreen: false,
+            label: p.user.name,
+            connectionId: p.connectionId,
+            muted: p.muted,
+          },
+        ]
       : []),
   ]);
-  const hasMedia = videos.length > 0 || voice.camera;
+  if (voice.camera) {
+    tiles.push({
+      key: "you",
+      isScreen: false,
+      label: m.core_voice_you(),
+      connectionId: me ?? "",
+      muted: voice.muted,
+    });
+  }
+  const hasMedia = tiles.length > 0;
   const showControls = room !== puzzleId;
+
+  const choice = focus.room === room ? focus.choice : AUTO_FOCUS;
+  const settled = settleFocus(tiles, choice);
+  // A picked tile that's gone (its camera turned off) goes back to automatic, for good.
+  if (settled !== choice) setFocus({room, choice: settled});
+  const focusedKey = focusedTile(tiles, settled);
+  const onFocus = (key: string | null) =>
+    setFocus({room, choice: key === null ? {kind: "grid"} : {kind: "tile", key}});
+  const panel = (isPopOut: boolean) => (
+    <VideoPanel tiles={tiles} focusedKey={focusedKey} onFocus={onFocus} isPopOut={isPopOut} />
+  );
 
   return (
     <>
       {othersToHear.map(p => (
         <RemoteAudio key={p.connectionId} participant={p} />
       ))}
+      {popOut.window &&
+        createPortal(
+          <PopOutCall
+            label={label}
+            hasVideo={hasMedia}
+            people={<People participants={participants} />}>
+            {panel(true)}
+          </PopOutCall>,
+          popOut.window.document.body
+        )}
       {/* Under the header (z-40), so its open menu covers the bar; above the page's own layers. */}
       <div className="pointer-events-none fixed inset-x-0 bottom-12 z-30 flex flex-col items-center gap-2 px-4">
-        {hasMedia && isPanelOpen && (
-          <div className="bg-overlay pointer-events-auto grid max-h-[60vh] w-full max-w-2xl grid-cols-2 gap-2 overflow-y-auto p-2 shadow-lg">
-            {videos.map(v => (
-              <RemoteVideo
-                key={v.key}
-                track={v.track}
-                isScreen={v.isScreen}
-                label={v.isScreen ? m.core_voice_screen_of({name: v.p.user.name}) : v.p.user.name}
-              />
-            ))}
-            {voice.camera && (
-              <div className="bg-default relative aspect-video overflow-hidden">
-                <Video
-                  track$={engine.camera.broadcastTrack$}
-                  className="size-full object-cover"
-                  mirrored
-                />
-                <span className="absolute start-1 bottom-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
-                  {m.core_voice_you()}
-                </span>
-              </div>
-            )}
+        {hasMedia && isPanelOpen && !popOut.window && (
+          <div
+            ref={panelRef}
+            className="bg-overlay pointer-events-auto max-h-[60vh] w-full max-w-2xl overflow-y-auto p-2 shadow-lg">
+            {panel(false)}
           </div>
         )}
         {voice.talkingWhileMuted && (
@@ -410,33 +454,15 @@ export function CallBar() {
             {m.core_voice_you_are_muted()}
           </output>
         )}
-        {(showControls || hasMedia) && (
-          <div className="bg-overlay pointer-events-auto flex items-center gap-2 rounded-full py-1 ps-3 pe-1 shadow-lg">
+        {(showControls || hasMedia || popOut.window) && (
+          <div className="bg-overlay pointer-events-auto flex max-w-full items-center gap-2 rounded-full py-1 ps-3 pe-1 shadow-lg">
             <HeadphonesIcon className="text-success size-4 shrink-0" />
-            <span className="max-w-40 truncate text-sm font-medium" title={label}>
+            <span className="max-w-40 min-w-0 truncate text-sm font-medium" title={label}>
               {label}
             </span>
-            <div className="flex -space-x-1.5">
-              {participants.slice(0, 5).map(p => (
-                <Avatar
-                  key={p.connectionId}
-                  size="sm"
-                  className={cn(
-                    "ring-surface size-6 ring-2 transition-shadow",
-                    voice.speaking.has(p.connectionId) && "ring-success animate-speaking"
-                  )}>
-                  <Avatar.Image src={userAvatarSrc(p.user)} alt={p.user.name} />
-                  <Avatar.Fallback>{userInitials(p.user.name)}</Avatar.Fallback>
-                </Avatar>
-              ))}
-              {participants.length > 5 && (
-                <span className="text-muted ps-2.5 text-xs tabular-nums">
-                  +{participants.length - 5}
-                </span>
-              )}
-            </div>
-            {showControls && <CallControls room={room} />}
-            {hasMedia && (
+            <People participants={participants} />
+            {showControls ? <CallControls room={room} /> : <PopOutButton />}
+            {hasMedia && !popOut.window && (
               <IconButton
                 label={isPanelOpen ? m.core_voice_hide_video() : m.core_voice_show_video()}
                 onPress={() => setIsPanelOpen(open => !open)}>
