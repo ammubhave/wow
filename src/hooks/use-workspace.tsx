@@ -132,7 +132,7 @@ export function WorkspaceProvider({
         return;
       }
       default:
-        // Handled elsewhere (voiceMute, voiceError: VoiceProvider).
+        // Handled elsewhere (voiceMute, voiceError, moderation: VoiceProvider).
         return;
     }
   }
