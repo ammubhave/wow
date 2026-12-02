@@ -24,6 +24,7 @@ import {track} from "@/lib/analytics";
 import type {GoogleFileJob} from "@/lib/db/schema";
 import {errorMessage} from "@/lib/errors";
 import {client} from "@/lib/orpc";
+import {choosePuzzleSheet, hasBothSheets} from "@/lib/puzzle-sheet";
 import {sheetFailureText} from "@/lib/sheet-failure-reason";
 import {usePuzzle} from "@/lib/usePuzzle";
 import {findPuzzle, workspaceQueryOptions} from "@/lib/workspace-mutations";
@@ -156,8 +157,9 @@ function PuzzleTimer({puzzleId}: {puzzleId: string}) {
 
 /**
  * The puzzle's working surface: its sheet and a shared whiteboard, switched from a tab bar. The
- * sheet is the puzzle's Google Sheet if it has one; otherwise it's the built-in
- * spreadsheet. Both stay mounted once opened, so
+ * sheet is the puzzle's Google Sheet if it has one; otherwise (including when its Google Sheet
+ * couldn't be made) it's the built-in spreadsheet (see puzzle-sheet.ts). Both stay mounted once
+ * opened, so
  * switching never reloads the sheet; the whiteboard only loads (and connects) when first opened.
  */
 function WorksheetPane({
@@ -178,7 +180,19 @@ function WorksheetPane({
   const isReadOnly = useIsReadOnly();
   // A Google Sheet made for this puzzle is shown even if the workspace has since
   // disconnected Drive (it still opens for anyone with access); other puzzles get the built-in one.
-  const googleWorksheet = Boolean(puzzle.googleSpreadsheetId);
+  // Which one you picked, when the puzzle has both.
+  const [pickedSheet, setPickedSheet] = useState<"google" | "builtIn">();
+  // Working in the built-in sheet because the Google one failed: stay there when Google's file
+  // turns up (a teammate's retry), rather than the sheet you're typing in vanishing.
+  if (
+    pickedSheet === undefined &&
+    puzzle.googleFileJob?.builtInFallback &&
+    !puzzle.googleSpreadsheetId
+  ) {
+    setPickedSheet("builtIn");
+  }
+  const sheet = choosePuzzleSheet(puzzle, pickedSheet);
+  const bothSheets = hasBothSheets(puzzle);
   const defaultView = "sheet";
   const requested = Route.useSearch().view ?? defaultView;
   // Chat and details are only views on phones; a phone link opened on desktop shows the sheet.
@@ -236,25 +250,47 @@ function WorksheetPane({
         </span>
       </div>
       <div className={cn("flex min-h-0 flex-1 flex-col", view !== "sheet" && "hidden")}>
-        {googleWorksheet ? (
-          <WorksheetFrame
-            // A new puzzle gets a fresh frame (and loading state), and so does archiving.
-            key={`${puzzle.id}${isReadOnly ? ":read-only" : ""}`}
-            title={m.ws_puzzle_sheet_frame_title({name: puzzle.name})}
-            src={
-              // Archived: Google's read-only preview, since WOW can't stop edits inside Google's own
-              // editor (anyone with access to the file could still change it there).
-              isReadOnly
-                ? `${googleFileUrl(puzzle)}/preview`
-                : `${googleFileUrl(puzzle)}/edit?widget=true&chrome=false&rm=embedded`
-            }
-            openHref={`${googleFileUrl(puzzle)}/${isReadOnly ? "preview" : "edit"}`}
-          />
-        ) : puzzle.googleFileJob ? (
-          // Its Google file is being made (it appears here once the room has its id), or failed.
-          <GoogleFileJobPanel puzzleId={puzzle.id} job={puzzle.googleFileJob} />
+        {sheet.kind === "google" ? (
+          <>
+            {bothSheets && (
+              <SheetNotice
+                text={m.ws_puzzle_google_sheet_also_builtin()}
+                action={m.ws_puzzle_show_builtin_sheet()}
+                onAction={() => setPickedSheet("builtIn")}
+              />
+            )}
+            <WorksheetFrame
+              // A new puzzle gets a fresh frame (and loading state), and so does archiving.
+              key={`${puzzle.id}${isReadOnly ? ":read-only" : ""}`}
+              title={m.ws_puzzle_sheet_frame_title({name: puzzle.name})}
+              src={
+                // Archived: Google's read-only preview, since WOW can't stop edits inside Google's own
+                // editor (anyone with access to the file could still change it there).
+                isReadOnly
+                  ? `${googleFileUrl(puzzle)}/preview`
+                  : `${googleFileUrl(puzzle)}/edit?widget=true&chrome=false&rm=embedded`
+              }
+              openHref={`${googleFileUrl(puzzle)}/${isReadOnly ? "preview" : "edit"}`}
+            />
+          </>
+        ) : sheet.kind === "creating" ? (
+          // Its Google file is being made (it appears here once the room has its id).
+          <GoogleSheetCreating />
         ) : (
-          <PuzzleSheet key={puzzle.id} puzzleId={puzzle.id} />
+          <>
+            {sheet.failed ? (
+              <GoogleSheetFailedNotice puzzleId={puzzle.id} detail={sheet.failed.detail} />
+            ) : sheet.retrying ? (
+              <SheetNotice text={m.ws_puzzle_google_sheet_retrying()} />
+            ) : bothSheets ? (
+              <SheetNotice
+                text={m.ws_puzzle_google_sheet_ready()}
+                action={m.ws_puzzle_show_google_sheet()}
+                onAction={() => setPickedSheet("google")}
+              />
+            ) : null}
+            <PuzzleSheet key={puzzle.id} puzzleId={puzzle.id} />
+          </>
         )}
       </div>
       {whiteboardOpened && (
@@ -288,8 +324,52 @@ function WorksheetPane({
 
 const VIEWS = ["sheet", "whiteboard", "chat", "info"] as const;
 
-/** Where the puzzle's Google file will be: being made, or not made, with a way to try again. */
-function GoogleFileJobPanel({puzzleId, job}: {puzzleId: string; job: GoogleFileJob}) {
+/** A new puzzle's Google file is being made; it opens here when the room has its id. */
+function GoogleSheetCreating() {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+      <Spinner aria-label={m.ws_puzzle_google_sheet_creating_aria()} />
+      <p className="text-muted text-sm">{m.ws_puzzle_google_sheet_creating()}</p>
+      <p className="text-muted text-xs">{m.ws_puzzle_google_sheet_creating_hint()}</p>
+    </div>
+  );
+}
+
+/** A line above the sheet: what's going on with its Google Sheet, and what you can do. */
+function SheetNotice({
+  text,
+  detail,
+  action,
+  onAction,
+  isPending,
+}: {
+  text: string;
+  detail?: string;
+  action?: string;
+  onAction?: () => void;
+  isPending?: boolean;
+}) {
+  return (
+    // An <output> (a live status), so a screen reader hears it change, e.g. when a retry starts.
+    <output className="border-separator bg-surface-secondary flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5 text-xs">
+      <span className="min-w-0 flex-1">
+        {text}
+        {detail && <span className="text-muted block">{detail}</span>}
+      </span>
+      {action && onAction && (
+        <Button size="sm" variant="secondary" isPending={isPending} onPress={onAction}>
+          {action}
+        </Button>
+      )}
+    </output>
+  );
+}
+
+/**
+ * The Google file couldn't be made: the built-in sheet below took over, so the team can carry on.
+ * Says why, with a way to try Google again.
+ */
+function GoogleSheetFailedNotice({puzzleId, detail}: {puzzleId: string; detail?: string}) {
   const {workspaceSlug} = Route.useParams();
   const isReadOnly = useIsReadOnly();
   const retry = useMutation({
@@ -299,29 +379,14 @@ function GoogleFileJobPanel({puzzleId, job}: {puzzleId: string; job: GoogleFileJ
     onError: error =>
       toast.error(errorMessage(error, m.ws_puzzle_google_sheet_create_failed_toast())),
   });
-  if (job.status === "creating") {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <Spinner aria-label={m.ws_puzzle_google_sheet_creating_aria()} />
-        <p className="text-muted text-sm">{m.ws_puzzle_google_sheet_creating()}</p>
-        <p className="text-muted text-xs">{m.ws_puzzle_google_sheet_creating_hint()}</p>
-      </div>
-    );
-  }
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-      <p className="text-sm font-medium">{m.ws_puzzle_google_sheet_create_failed()}</p>
-      {job.detail && <p className="text-muted max-w-md text-xs">{sheetFailureText(job.detail)}</p>}
-      {!isReadOnly && (
-        <Button
-          size="sm"
-          variant="secondary"
-          isPending={retry.isPending}
-          onPress={() => retry.mutate()}>
-          {m.ws_puzzle_try_again()}
-        </Button>
-      )}
-    </div>
+    <SheetNotice
+      text={m.ws_puzzle_google_sheet_fallback()}
+      detail={detail && sheetFailureText(detail)}
+      action={isReadOnly ? undefined : m.ws_puzzle_try_again()}
+      onAction={() => retry.mutate()}
+      isPending={retry.isPending}
+    />
   );
 }
 

@@ -727,7 +727,9 @@ export const puzzlesRouter = {
       const retried = await db
         .update(schema.puzzle)
         .set({
-          googleFileJob: sql`json_set(json_remove(${schema.puzzle.googleFileJob}, '$.detail'), '$.status', 'creating')`,
+          // Still marked as fallen back (jobs that failed before the mark existed get it too): the
+          // team keeps the built-in sheet while Google tries again, and after (see puzzle-sheet.ts).
+          googleFileJob: sql`json_set(json_remove(${schema.puzzle.googleFileJob}, '$.detail'), '$.status', 'creating', '$.builtInFallback', json('true'))`,
         })
         .where(
           and(

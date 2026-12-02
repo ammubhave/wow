@@ -19,6 +19,13 @@ If a sheet hasn't appeared after a while, you'll see "Google is taking its timeâ
 - **Retry** loads it again.
 - **Open in a new tab** opens the sheet directly in Google Sheets, which also shows any sign-in or permission prompt Google is waiting on.
 
+### "Could not create the Google Sheet"
+
+When Google can't make a puzzle's sheet (Drive was disconnected, WOW lost access to the folder or template, or Google is down), the puzzle gets WOW's [built-in spreadsheet](/docs/guides/spreadsheet) at once, so your team can keep working. The line above the sheet says what went wrong.
+
+- Fix the cause (an owner can reconnect Drive in <UiPath path="Settings > Administration" />), then click **Try again**. You can keep working in the built-in sheet meanwhile.
+- When the Google Sheet is ready, your work stays in the built-in sheet: the line above the sheet lets you switch between the two.
+
 ### "Couldn't share the Google Drive folder" <OwnerOnly />
 
 Owners get this notification when WOW couldn't give someone who just joined access to the Drive folder. It stays on screen until you close it.

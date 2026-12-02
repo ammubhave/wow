@@ -31,9 +31,18 @@ const base = {
 
 /** A puzzle's Google file being made, or that couldn't be (see `puzzle.googleFileJob`). */
 export type GoogleFileJob = {
-  status: "creating" | "failed";
+  /**
+   * "made" only with `builtInFallback`: the file exists (in `googleSpreadsheetId`) but the team
+   * also has work in the built-in sheet, so the job stays to say so.
+   */
+  status: "creating" | "failed" | "made";
   /** Why it failed, in plain words. */
   detail?: string;
+  /**
+   * Set once the file failed to be made: the built-in sheet took over and may hold the team's
+   * work, so a file made later (after "Try again") must not hide it. See puzzle-sheet.ts.
+   */
+  builtInFallback?: boolean;
 };
 
 export const round = sqliteTable(

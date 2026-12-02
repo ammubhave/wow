@@ -13,12 +13,13 @@ import {GoogleService} from "@/server/router/services/google";
  * Makes a new puzzle's Google Sheet in the team's Drive folder. The puzzle is saved
  * and shown first, with `googleFileJob` saying the file is being made; its page shows that and
  * switches to the file when the room broadcasts its id. Google's passing failures are retried;
- * one that won't go away marks the job failed, and the page offers to try again.
+ * one that won't go away marks the job failed: the built-in sheet takes over (so the team can
+ * work), and the page offers to try again (see puzzle-sheet.ts).
  */
 export type PuzzleSheetParams = {puzzleId: string};
 
 /** `failed` is an encoded reason (sheet-failure-reason.ts), translated where it's shown. */
-type Made = {fileId: string} | {failed: string} | {skip: true};
+export type Made = {fileId: string} | {failed: string} | {skip: true};
 
 const RETRIES = {
   retries: {limit: 5, delay: "15 seconds", backoff: "exponential"},
@@ -36,7 +37,7 @@ export class PuzzleSheetWorkflow extends WorkflowEntrypoint<Env, PuzzleSheetPara
       const reason = error instanceof Error ? error.message : String(error);
       made = {failed: encodeSheetFailure({code: "keptFailing", reason})};
     }
-    await step.do("save it", () => save(puzzleId, made));
+    await step.do("save it", () => saveSheetOutcome(puzzleId, made));
   }
 }
 
@@ -143,7 +144,7 @@ const googleErrorSchema = z.object({
 });
 
 /** Records the outcome on the puzzle, and the room tells everyone. */
-async function save(puzzleId: string, made: Made) {
+export async function saveSheetOutcome(puzzleId: string, made: Made) {
   const puzzle = await load(puzzleId);
   if ("skip" in made) {
     // No file to wait for: the puzzle goes back to the built-in sheet.
@@ -160,14 +161,28 @@ async function save(puzzleId: string, made: Made) {
     if (!puzzle?.job) return;
     await db
       .update(schema.puzzle)
-      .set({googleFileJob: {...puzzle.job, status: "failed", detail: made.failed}})
+      // From now on the team may work in the built-in sheet: a file made by a later retry mustn't
+      // hide that work, so the job remembers it.
+      .set({
+        googleFileJob: {
+          ...puzzle.job,
+          status: "failed",
+          detail: made.failed,
+          builtInFallback: true,
+        },
+      })
       .where(eq(schema.puzzle.id, puzzleId));
     await invalidateWorkspace(puzzle.workspaceId);
     return;
   }
   const saved = await db
     .update(schema.puzzle)
-    .set({googleSpreadsheetId: made.fileId, googleFileJob: null})
+    .set({
+      googleSpreadsheetId: made.fileId,
+      // Made on a retry after the built-in sheet took over: the job stays, so the page offers both
+      // (the Google Sheet first) instead of the team's built-in sheet vanishing.
+      googleFileJob: puzzle?.job?.builtInFallback ? {status: "made", builtInFallback: true} : null,
+    })
     // Only while it still has no file (a retry may have raced this one).
     .where(and(eq(schema.puzzle.id, puzzleId), isNull(schema.puzzle.googleSpreadsheetId)))
     .returning({id: schema.puzzle.id});
@@ -205,6 +220,6 @@ export async function startPuzzleSheet(puzzleId: string) {
   } catch (error) {
     console.error("Couldn't start making a puzzle's Google file", error);
     // Shown as failed rather than "being made" forever, so someone can try again from its page.
-    await save(puzzleId, {failed: encodeSheetFailure({code: "startFailed"})});
+    await saveSheetOutcome(puzzleId, {failed: encodeSheetFailure({code: "startFailed"})});
   }
 }
