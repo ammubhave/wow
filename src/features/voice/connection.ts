@@ -4,6 +4,7 @@ import {
   distinctUntilChanged,
   filter,
   fromEvent,
+  isObservable,
   map,
   NEVER,
   type Observable,
@@ -92,11 +93,14 @@ export const PRIME_MS = 5000;
  *
  * The SFU forgets a track that has never had data (within 20-45s), so on each new connection
  * every track is sent for PRIME_MS after connecting before it may be paused.
+ *
+ * `encodings` can change (a different screen-share quality, say): each change is sent with the
+ * same pausing.
  */
 export function sendWhile$(
   session$: Observable<Session>,
   broadcasting$: Observable<boolean>,
-  encodings: RTCRtpEncodingParameters[] = [{}],
+  encodings: RTCRtpEncodingParameters[] | Observable<RTCRtpEncodingParameters[]> = [{}],
   primeMs = PRIME_MS
 ): Observable<RTCRtpEncodingParameters[]> {
   const primed$ = session$.pipe(
@@ -113,9 +117,10 @@ export function sendWhile$(
     ),
     startWith(false)
   );
-  return combineLatest([broadcasting$, primed$]).pipe(
-    map(([broadcasting, primed]) => broadcasting || !primed),
-    distinctUntilChanged(),
-    map(active => encodings.map(encoding => ({...encoding, active})))
+  const encodings$ = isObservable(encodings) ? encodings : of(encodings);
+  return combineLatest([broadcasting$, primed$, encodings$]).pipe(
+    map(([broadcasting, primed, current]) => ({active: broadcasting || !primed, current})),
+    distinctUntilChanged((a, b) => a.active === b.active && a.current === b.current),
+    map(({active, current}) => current.map(encoding => ({...encoding, active})))
   );
 }

@@ -148,3 +148,28 @@ describe("sendWhile$", () => {
     expect(sent).toEqual([[{maxBitrate: 400_000, maxFramerate: 20, active: true}]]);
   });
 });
+
+describe("sendWhile$ with changing encodings", () => {
+  it("sends each new setting, still paused while the track is off", () => {
+    const session$ = new Subject<{peerConnection: FakePeerConnection; sessionId: unknown}>();
+    const broadcasting$ = new BehaviorSubject(false);
+    const encodings$ = new BehaviorSubject<RTCRtpEncodingParameters[]>([{maxBitrate: 1}]);
+    const sent: RTCRtpEncodingParameters[][] = [];
+    sendWhile$(session$, broadcasting$, encodings$).subscribe(e => sent.push(e));
+    const pc = new FakePeerConnection();
+    pc.connectionState = "connected";
+    session$.next({peerConnection: pc, sessionId: "s1"});
+    vi.advanceTimersByTime(PRIME_MS);
+    expect(sent.at(-1)).toEqual([{maxBitrate: 1, active: false}]);
+    encodings$.next([{maxBitrate: 2}]);
+    expect(sent.at(-1)).toEqual([{maxBitrate: 2, active: false}]);
+    broadcasting$.next(true);
+    expect(sent.at(-1)).toEqual([{maxBitrate: 2, active: true}]);
+    encodings$.next([{maxBitrate: 3}]);
+    expect(sent.at(-1)).toEqual([{maxBitrate: 3, active: true}]);
+    // Nothing new: nothing sent (each send is a setParameters call).
+    const count = sent.length;
+    broadcasting$.next(true);
+    expect(sent).toHaveLength(count);
+  });
+});

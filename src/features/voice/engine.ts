@@ -24,11 +24,37 @@ import {apiUrl, liveApiAuthHeaders} from "@/lib/api-endpoint";
 import type {VoiceTrack} from "@/server/voice";
 
 import {type CallFailure, callFailure$, sendWhile$} from "./connection";
+import {
+  CAMERA_PRESETS,
+  type CameraQuality,
+  loadCameraQuality,
+  loadScreenQuality,
+  type Preset,
+  SCREEN_PRESETS,
+  type ScreenQuality,
+  saveCameraQuality,
+  saveScreenQuality,
+} from "./video-quality";
 
-// Cost and quality: the SFU bills only for data sent out (past a free terabyte a month), so video
-// is kept modest. Webcams are small tiles; screen shares need sharp text but few frames.
-const CAMERA_ENCODINGS: RTCRtpEncodingParameters[] = [{maxBitrate: 400_000, maxFramerate: 20}];
-const SCREEN_ENCODINGS: RTCRtpEncodingParameters[] = [{maxBitrate: 1_500_000, maxFramerate: 10}];
+/**
+ * Keeps a captured video track at the chosen quality: what's captured (applyConstraints) and what
+ * the encoder favours when short of bandwidth. Only the real camera or screen passes through here,
+ * never the empty stand-in sent while it's off.
+ */
+const keepAt =
+  <Q extends string>(quality$: Observable<Q>, presets: Record<Q, Preset>) =>
+  (track: MediaStreamTrack) =>
+    new Observable<MediaStreamTrack>(subscriber => {
+      const subscription = quality$.subscribe(quality => {
+        const preset = presets[quality];
+        track.contentHint = preset.contentHint;
+        track
+          .applyConstraints(preset.constraints)
+          .catch((error: unknown) => console.warn("Couldn't change the video quality", error));
+      });
+      subscriber.next(track);
+      return subscription;
+    });
 
 export type TrackKind = "mic" | "camera" | "screenVideo" | "screenAudio";
 
@@ -49,12 +75,16 @@ export class VoiceEngine {
   readonly mic = getMic({broadcasting: false, activateSource: false});
   readonly camera = getCamera({
     broadcasting: false,
-    constraints: {width: {ideal: 640}, height: {ideal: 360}, frameRate: {ideal: 20}},
+    constraints: CAMERA_PRESETS.standard.constraints,
   });
+  // Captured at up to the highest quality's frame rate; keepAt narrows it to the one chosen.
   readonly screenshare = getScreenshare({
     activateSource: false,
-    video: {constraints: {frameRate: {max: 10}}},
+    video: {constraints: {frameRate: {max: 30}}},
   });
+  /** How sharp and smooth your screen and camera are sent (see video-quality.ts). */
+  readonly screenQuality$ = new BehaviorSubject<ScreenQuality>(loadScreenQuality());
+  readonly cameraQuality$ = new BehaviorSubject<CameraQuality>(loadCameraQuality());
   /**
    * Emits (once) if the call can't connect, or lost its connection for good. partytracks itself
    * keeps retrying forever, unseen; whoever owns the engine should say so and close it.
@@ -74,6 +104,8 @@ export class VoiceEngine {
       iceServers,
     });
     this.#audioSink = createAudioSink({audioElement});
+    this.camera.addTransform(keepAt(this.cameraQuality$, CAMERA_PRESETS));
+    this.screenshare.video.addTransform(keepAt(this.screenQuality$, SCREEN_PRESETS));
     this.#subscriptions.push(
       callFailure$(this.partyTracks.session$).subscribe(failure => this.failed$.next(failure))
     );
@@ -84,7 +116,7 @@ export class VoiceEngine {
     // Each sends nothing while off (once the SFU has seen it): see sendWhile$.
     const push = (
       track: {broadcastTrack$: Observable<MediaStreamTrack>; isBroadcasting$: Observable<boolean>},
-      encodings?: RTCRtpEncodingParameters[]
+      encodings?: Observable<RTCRtpEncodingParameters[]>
     ) =>
       this.partyTracks.push(track.broadcastTrack$, {
         sendEncodings$: sendWhile$(this.partyTracks.session$, track.isBroadcasting$, encodings),
@@ -99,8 +131,17 @@ export class VoiceEngine {
     };
     const pushes: [TrackKind, Observable<TrackMetadata>][] = [
       ["mic", push(mic)],
-      ["camera", push(this.camera, CAMERA_ENCODINGS)],
-      ["screenVideo", push(this.screenshare.video, SCREEN_ENCODINGS)],
+      [
+        "camera",
+        push(this.camera, this.cameraQuality$.pipe(map(q => [CAMERA_PRESETS[q].encoding]))),
+      ],
+      [
+        "screenVideo",
+        push(
+          this.screenshare.video,
+          this.screenQuality$.pipe(map(q => [SCREEN_PRESETS[q].encoding]))
+        ),
+      ],
       ["screenAudio", push(this.screenshare.audio)],
     ];
     for (const [kind, metadata$] of pushes) {
@@ -108,6 +149,18 @@ export class VoiceEngine {
         metadata$.pipe(map(toVoiceTrack)).subscribe(track => onTrack(kind, track))
       );
     }
+  }
+
+  /** Changes (and remembers) how your screen is shared, from now on. */
+  setScreenQuality(quality: ScreenQuality) {
+    saveScreenQuality(quality);
+    this.screenQuality$.next(quality);
+  }
+
+  /** Changes (and remembers) how your camera is sent, from now on. */
+  setCameraQuality(quality: CameraQuality) {
+    saveCameraQuality(quality);
+    this.cameraQuality$.next(quality);
   }
 
   /** Opens or closes the unmuted mic's sending, as you start and stop speaking (see watchVoice). */
