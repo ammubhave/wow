@@ -20,11 +20,15 @@ import {
   type VoiceUpdate,
 } from "@/server/voice";
 
-import {callSoundsOn, playJoinSound, playLeaveSound} from "./call-sounds";
+import {CallAudio} from "./call-audio";
+import {callSoundsOn, playJoinSound, playLeaveSound, playToggleSound} from "./call-sounds";
 import type {TrackKind, VoiceEngine} from "./engine";
 import {iceServersFor} from "./ice-servers";
-import {resumeAudio, watchVoice} from "./media";
+import {watchVoice} from "./media";
 import {TalkLink} from "./talk-link";
+import {CANT_TELL, type VoiceState, VoiceGate} from "./voice-activity";
+import {voiceShortcut, watchPushToTalk} from "./voice-keys";
+import {micProcessing, useVoiceSettings} from "./voice-settings";
 
 type Tracks = VoiceUpdate["tracks"];
 
@@ -39,6 +43,8 @@ type VoiceContextValue = {
   room: string | null;
   engine: VoiceEngine | null;
   muted: boolean;
+  /** You hear nobody, and your mic is muted (as in Discord). */
+  deafened: boolean;
   camera: boolean;
   screen: boolean;
   /** You're talking while muted (for a nudge). Detected locally; nothing is sent. */
@@ -55,8 +61,14 @@ type VoiceContextValue = {
   /** Unmutes, joining `room` first if you're not in it (which mutes you anywhere else). */
   unmute: (room: string) => Promise<void>;
   mute: () => void;
+  /** Mutes, or unmutes in the room you're in. */
+  toggleMute: () => void;
+  /** Deafens (muting you too), or undeafens (unmuting you if you were before). */
+  toggleDeafen: () => void;
   toggleCamera: () => void;
   toggleScreen: () => void;
+  /** Plays the call (teammates, at their volumes). Exists once you've joined. */
+  callAudio: () => CallAudio;
 };
 
 const VoiceContext = createContext<VoiceContextValue | null>(null);
@@ -94,7 +106,6 @@ export function usePushed<T, S = T>(
  */
 async function createEngine(
   workspaceSlug: string,
-  audioElement: HTMLAudioElement,
   onTrack: (kind: TrackKind, track: VoiceTrack | undefined) => void,
   isGone: () => boolean
 ) {
@@ -104,7 +115,7 @@ async function createEngine(
     iceServersFor(apiUrl(`/api/voice/${workspaceSlug}`), liveApiAuthHeaders()),
   ]);
   if (isGone()) return null;
-  const engine = new VoiceEngine(workspaceSlug, audioElement, iceServers);
+  const engine = new VoiceEngine(workspaceSlug, iceServers);
   engine.publish(onTrack);
   return engine;
 }
@@ -155,6 +166,11 @@ export function VoiceProvider({
   const roomRef = useRef<string | null>(null);
   const [engine, setEngine] = useState<VoiceEngine | null>(null);
   const [muted, setMuted] = useState(true);
+  const [deafened, setDeafened] = useState(false);
+  // Mirrors `deafened`, and whether you were muted when you deafened (undeafening restores it).
+  const deafenedRef = useRef(false);
+  const mutedBeforeDeafenRef = useRef(true);
+  const [settings] = useVoiceSettings();
   const [camera, setCamera] = useState(false);
   const [screen, setScreen] = useState(false);
   const [tracks, setTracks] = useState<Tracks>({});
@@ -165,6 +181,12 @@ export function VoiceProvider({
   const [talkSession, setTalkSession] = useState<string | undefined>();
   const [talkingSessions, setTalkingSessions] = useState<ReadonlySet<string>>(NOBODY);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const callAudioRef = useRef<CallAudio | null>(null);
+  // Made on first use (the join click, which unlocks it), on the provider's audio element.
+  const callAudio = useCallback(
+    () => (callAudioRef.current ??= new CallAudio(audioRef.current!)),
+    []
+  );
   const engineRef = useRef<VoiceEngine | null>(null);
   // The engine being created (its code loads lazily), so a double-click doesn't make two.
   const creatingRef = useRef<Promise<VoiceEngine | null> | null>(null);
@@ -219,13 +241,14 @@ export function VoiceProvider({
       type: "voice",
       room,
       muted,
+      deafened,
       camera,
       screen,
       tracks: sentTracks,
       talk: talkSession,
     };
     sendJsonMessage(update);
-  }, [readyState, room, muted, camera, screen, sentTracks, talkSession, sendJsonMessage]);
+  }, [readyState, room, muted, deafened, camera, screen, sentTracks, talkSession, sendJsonMessage]);
 
   // Mirror the engine's device state (e.g. screen sharing stopped from the browser's own bar).
   useEffect(() => {
@@ -244,6 +267,30 @@ export function VoiceProvider({
     return () => subscriptions.forEach(subscription => subscription.unsubscribe());
   }, [engine]);
 
+  // How the unmuted mic opens: while you speak (voice activity), or while you hold the push-to-talk
+  // key. Either way through the engine's one gate (setVoiceActive), so muting still pauses it.
+  const voiceRef = useRef<VoiceState>(CANT_TELL);
+  const talkKeyHeldRef = useRef(false);
+  const inputModeRef = useRef(settings.inputMode);
+  const applyVoice = useCallback(() => {
+    const pushToTalk = inputModeRef.current === "pushToTalk";
+    engineRef.current?.setVoiceActive(
+      pushToTalk ? talkKeyHeldRef.current : voiceRef.current.transmit
+    );
+    setSelfSpeaking(pushToTalk ? talkKeyHeldRef.current : voiceRef.current.speaking);
+  }, []);
+  useEffect(() => {
+    inputModeRef.current = settings.inputMode;
+    applyVoice();
+  }, [settings.inputMode, applyVoice]);
+
+  // The voice gate's sensitivity: automatic (the room's noise floor) or a threshold set by hand.
+  const gateRef = useRef(new VoiceGate());
+  const manualThreshold = settings.autoSensitivity ? null : settings.thresholdDb;
+  useEffect(() => {
+    gateRef.current.manualThresholdDb = manualThreshold;
+  }, [manualThreshold]);
+
   // Whether you're talking, from your own mic (once you've unmuted at least once), which also
   // opens and closes the mic's sending (voice activity: see voice-activity.ts).
   useEffect(() => {
@@ -251,17 +298,56 @@ export function VoiceProvider({
     let stop: (() => void) | undefined;
     const subscription = engine.mic.localMonitorTrack$.subscribe(track => {
       stop?.();
-      stop = watchVoice(track, ({transmit, speaking}) => {
-        engine.setVoiceActive(transmit);
-        setSelfSpeaking(speaking);
-      });
+      const gate = new VoiceGate();
+      gate.manualThresholdDb = gateRef.current.manualThresholdDb;
+      gateRef.current = gate;
+      stop = watchVoice(
+        track,
+        state => {
+          voiceRef.current = state;
+          applyVoice();
+        },
+        gate
+      );
     });
     return () => {
       subscription.unsubscribe();
       stop?.();
       setSelfSpeaking(false);
     };
-  }, [engine]);
+  }, [engine, applyVoice]);
+
+  // Push to talk, while you're in a call (and this page has focus: see voice-keys.ts).
+  const talkKey = settings.inputMode === "pushToTalk" ? settings.pushToTalkKey.code : null;
+  useEffect(() => {
+    if (!engine || room === null || !talkKey) return undefined;
+    const stop = watchPushToTalk(window, talkKey, held => {
+      talkKeyHeldRef.current = held;
+      applyVoice();
+    });
+    return () => {
+      stop();
+      talkKeyHeldRef.current = false;
+    };
+  }, [engine, room, talkKey, applyVoice]);
+
+  // The rest of the settings, applied to a running call as they change.
+  const {inputDevice, camera: cameraDevice, outputDevice} = settings;
+  const processing = micProcessing(settings);
+  const {noiseSuppression, echoCancellation, autoGainControl} = processing;
+  useEffect(() => {
+    engine?.preferDevices(inputDevice, cameraDevice);
+  }, [engine, inputDevice, cameraDevice]);
+  useEffect(() => {
+    engine?.setMicProcessing({noiseSuppression, echoCancellation, autoGainControl});
+  }, [engine, noiseSuppression, echoCancellation, autoGainControl]);
+  useEffect(() => {
+    if (engine) callAudio().setOutputDevice(outputDevice);
+  }, [engine, outputDevice, callAudio]);
+  useEffect(() => {
+    deafenedRef.current = deafened;
+    if (engine) callAudio().setDeafened(deafened);
+  }, [engine, deafened, callAudio]);
 
   // Who's talking: you from your own mic (only while unmuted, as that's when others hear you), sent
   // on your talk channel; everyone else from theirs. Pulled for everyone in any call, so the board
@@ -325,6 +411,7 @@ export function VoiceProvider({
     setRoomState(null);
     setTracks({});
     setMuted(true);
+    setDeafened(false);
   }, []);
 
   useEffect(() => {
@@ -347,7 +434,6 @@ export function VoiceProvider({
     () =>
       createEngine(
         workspaceSlug,
-        audioRef.current!,
         (kind, track) => setTracks(current => ({...current, [kind]: track})),
         () => goneRef.current
       ).then(created => {
@@ -439,8 +525,7 @@ export function VoiceProvider({
     async (next: string) => {
       // Inside the click, before anything is awaited: Safari (and every iOS browser) only lets
       // audio start from a user gesture, so without this you'd hear nothing until you unmuted.
-      audioRef.current?.play().catch(() => {});
-      resumeAudio();
+      callAudio().unlock();
       try {
         return await joinOrThrow(next);
       } catch (error) {
@@ -455,19 +540,71 @@ export function VoiceProvider({
         return null;
       }
     },
-    [joinOrThrow]
+    [joinOrThrow, callAudio]
   );
 
   // Joining another room first mutes you in the old one, so you're only ever unmuted in one.
+  // Unmuting while deafened undeafens too, as in Discord.
   const unmute = useCallback(
     async (target: string) => {
+      const wasHere = roomRef.current === target && engineRef.current !== null;
       const joined = await join(target);
       if (!joined) return;
       joined.mic.startBroadcasting();
+      if (deafenedRef.current) setDeafened(false);
+      if (wasHere) playToggleSound("unmute");
       trackEvent("voice_unmuted", {room: target === VOICE_LOBBY ? "lobby" : "puzzle"});
     },
     [join]
   );
+
+  const mute = useCallback(() => {
+    const current = engineRef.current;
+    if (!current) return;
+    current.mic.stopBroadcasting();
+    playToggleSound("mute");
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    const current = roomRef.current;
+    if (current === null) return;
+    if (muted) void unmute(current);
+    else mute();
+  }, [muted, unmute, mute]);
+
+  const toggleDeafen = useCallback(() => {
+    const current = engineRef.current;
+    if (!current || roomRef.current === null) return;
+    if (deafenedRef.current) {
+      setDeafened(false);
+      if (!mutedBeforeDeafenRef.current) current.mic.startBroadcasting();
+      playToggleSound("undeafen");
+    } else {
+      mutedBeforeDeafenRef.current = muted;
+      current.mic.stopBroadcasting();
+      setDeafened(true);
+      playToggleSound("deafen");
+    }
+  }, [muted]);
+
+  // Ctrl/Cmd+Shift+M mutes, Ctrl/Cmd+Shift+D deafens, while you're in a call (see voice-keys.ts).
+  const shortcutsRef = useRef({toggleMute, toggleDeafen});
+  useEffect(() => {
+    shortcutsRef.current = {toggleMute, toggleDeafen};
+  }, [toggleMute, toggleDeafen]);
+  const inCall = room !== null;
+  useEffect(() => {
+    if (!inCall) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const shortcut = voiceShortcut(event);
+      if (!shortcut) return;
+      event.preventDefault();
+      if (shortcut === "mute") shortcutsRef.current.toggleMute();
+      else shortcutsRef.current.toggleDeafen();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [inCall]);
 
   // The call can't connect, or lost its connection for good (see VoiceEngine.failed$): say so,
   // and leave rather than sit in a silent call.
@@ -524,6 +661,7 @@ export function VoiceProvider({
       room,
       engine,
       muted,
+      deafened,
       camera,
       screen,
       talkingWhileMuted: muted && selfSpeaking,
@@ -531,7 +669,10 @@ export function VoiceProvider({
       leave,
       warm,
       unmute,
-      mute: () => engine?.mic.stopBroadcasting(),
+      mute,
+      toggleMute,
+      toggleDeafen,
+      callAudio,
       toggleCamera: () => {
         if (!camera) trackEvent("voice_camera_started");
         engine?.camera.toggleBroadcasting();
@@ -548,6 +689,7 @@ export function VoiceProvider({
       room,
       engine,
       muted,
+      deafened,
       camera,
       screen,
       selfSpeaking,
@@ -555,13 +697,17 @@ export function VoiceProvider({
       leave,
       warm,
       unmute,
+      mute,
+      toggleMute,
+      toggleDeafen,
+      callAudio,
     ]
   );
 
   return (
     <VoiceContext value={value}>
       {children}
-      {/* Teammates' voices play through this (partytracks' audio sink). */}
+      {/* Teammates' voices play through this (see CallAudio). */}
       {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- live call audio has no captions. */}
       <audio ref={audioRef} autoPlay hidden />
     </VoiceContext>

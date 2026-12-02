@@ -3,35 +3,29 @@ import type {Observable} from "rxjs";
 
 import type {VoiceParticipant} from "@/server/voice";
 
+import {callAudioContext, type Playing} from "./call-audio";
 import levelMeterUrl from "./level-meter.worklet.js?url&no-inline";
 import {CANT_TELL, type VoiceState, VoiceGate} from "./voice-activity";
 import {useVoice} from "./voice-provider";
-
-let audioContext: AudioContext | undefined;
-
-/**
- * Creates or resumes the audio context the speaking detector uses. Call it inside a click: a
- * context started anywhere else stays suspended in Safari, hearing only silence.
- */
-export function resumeAudio() {
-  audioContext ??= new AudioContext();
-  void audioContext.resume().catch(() => {});
-}
+import {useUserVolume} from "./voice-settings";
 
 /**
  * Follows the voice on `track` (see voice-activity.ts): `onChange` hears whether the mic should
  * send and whether you're speaking, each time either changes. Measured on the audio thread, so it
  * keeps up in a background tab. Whenever it can't judge (the audio context suspended, the meter
  * not loading or going quiet), the mic sends; and if the meter is out, a plain level check on the
- * page's own timer still shows whether you're talking.
+ * page's own timer still shows whether you're talking. `gate` can be handed in, to change its
+ * threshold as it runs or read its levels.
  */
-export function watchVoice(track: MediaStreamTrack, onChange: (state: VoiceState) => void) {
-  audioContext ??= new AudioContext();
-  const context = audioContext;
+export function watchVoice(
+  track: MediaStreamTrack,
+  onChange: (state: VoiceState) => void,
+  gate = new VoiceGate()
+) {
+  const context = callAudioContext();
   // A context created outside a click starts suspended (hearing only silence) until resumed.
   void context.resume().catch(() => {});
   const source = context.createMediaStreamSource(new MediaStream([track]));
-  const gate = new VoiceGate();
   // Since when the meter should have been posting: from the start, or the context last resuming
   // (a suspended context runs nothing).
   let expectedSince = Date.now();
@@ -108,9 +102,20 @@ function loadMeter(context: AudioContext) {
   return load;
 }
 
-/** Plays a teammate's mic (and screen-share audio) while you're in their room. */
+/**
+ * Plays a teammate's mic (and screen-share audio) while you're in their room, each at the volume
+ * you've set for them (see ParticipantVolume).
+ */
 export function RemoteAudio({participant}: {participant: VoiceParticipant}) {
-  const {engine} = useVoice();
+  const {engine, callAudio} = useVoice();
+  const [volume] = useUserVolume(participant.user.id);
+  const voiceVolume = volume.muted ? 0 : volume.voice;
+  const screenVolume = volume.muted ? 0 : volume.screen;
+  // Read when a track starts playing; changes after that go to setVolume.
+  const volumesRef = useRef({voiceVolume, screenVolume});
+  volumesRef.current = {voiceVolume, screenVolume};
+  const micPlaying = useRef<Playing | null>(null);
+  const screenPlaying = useRef<Playing | null>(null);
   const {mic, screenAudio} = participant.tracks;
   const micKey = mic && `${mic.sessionId}/${mic.trackName}`;
   const screenAudioKey =
@@ -118,18 +123,29 @@ export function RemoteAudio({participant}: {participant: VoiceParticipant}) {
 
   useEffect(() => {
     if (!engine || !mic) return undefined;
-    const playing = engine.play(engine.pull(mic));
-    return () => playing.unsubscribe();
+    const playing = callAudio().play(engine.pull(mic), volumesRef.current.voiceVolume);
+    micPlaying.current = playing;
+    return () => {
+      playing.stop();
+      micPlaying.current = null;
+    };
     // Re-pull only when the track itself changes.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, micKey]);
 
   useEffect(() => {
     if (!engine || !screenAudioKey || !screenAudio) return undefined;
-    const playing = engine.play(engine.pull(screenAudio));
-    return () => playing.unsubscribe();
+    const playing = callAudio().play(engine.pull(screenAudio), volumesRef.current.screenVolume);
+    screenPlaying.current = playing;
+    return () => {
+      playing.stop();
+      screenPlaying.current = null;
+    };
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, screenAudioKey]);
+
+  useEffect(() => micPlaying.current?.setVolume(voiceVolume), [voiceVolume]);
+  useEffect(() => screenPlaying.current?.setVolume(screenVolume), [screenVolume]);
 
   return null;
 }
