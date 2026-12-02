@@ -9,7 +9,16 @@ import {
   PartyTracks,
   type TrackMetadata,
 } from "partytracks/client";
-import {map, Observable, of, ReplaySubject, type Subscription} from "rxjs";
+import {
+  BehaviorSubject,
+  combineLatest,
+  distinctUntilChanged,
+  map,
+  Observable,
+  of,
+  ReplaySubject,
+  type Subscription,
+} from "rxjs";
 
 import {apiUrl, liveApiAuthHeaders} from "@/lib/api-endpoint";
 import type {VoiceTrack} from "@/server/voice";
@@ -31,7 +40,8 @@ const toVoiceTrack = (metadata: TrackMetadata): VoiceTrack | undefined =>
 /**
  * One person's connection to the SFU while in a call: their mic, camera and screen (all pushed up
  * front; muting or turning the camera off swaps in an empty track and pauses sending it, so
- * others' subscriptions stay valid), plus pulling teammates' tracks.
+ * others' subscriptions stay valid; an unmuted mic also pauses between words, see
+ * voice-activity.ts), plus pulling teammates' tracks.
  */
 export class VoiceEngine {
   readonly partyTracks: PartyTracks;
@@ -51,6 +61,8 @@ export class VoiceEngine {
    */
   readonly failed$ = new ReplaySubject<CallFailure>(1);
   readonly #audioSink: ReturnType<typeof createAudioSink>;
+  // Whether you're speaking (or it can't tell), so the unmuted mic sends: see voice-activity.ts.
+  readonly #voiceActive = new BehaviorSubject(true);
   readonly #subscriptions: Subscription[] = [];
 
   /** `iceServers`: see iceServersFor (undefined: partytracks fetches them). */
@@ -77,8 +89,16 @@ export class VoiceEngine {
       this.partyTracks.push(track.broadcastTrack$, {
         sendEncodings$: sendWhile$(this.partyTracks.session$, track.isBroadcasting$, encodings),
       });
+    // The mic sends while unmuted and you're speaking.
+    const mic = {
+      broadcastTrack$: this.mic.broadcastTrack$,
+      isBroadcasting$: combineLatest([
+        this.mic.isBroadcasting$,
+        this.#voiceActive.pipe(distinctUntilChanged()),
+      ]).pipe(map(([unmuted, speaking]) => unmuted && speaking)),
+    };
     const pushes: [TrackKind, Observable<TrackMetadata>][] = [
-      ["mic", push(this.mic)],
+      ["mic", push(mic)],
       ["camera", push(this.camera, CAMERA_ENCODINGS)],
       ["screenVideo", push(this.screenshare.video, SCREEN_ENCODINGS)],
       ["screenAudio", push(this.screenshare.audio)],
@@ -88,6 +108,11 @@ export class VoiceEngine {
         metadata$.pipe(map(toVoiceTrack)).subscribe(track => onTrack(kind, track))
       );
     }
+  }
+
+  /** Opens or closes the unmuted mic's sending, as you start and stop speaking (see watchVoice). */
+  setVoiceActive(active: boolean) {
+    this.#voiceActive.next(active);
   }
 
   /** A teammate's track (re-pulled automatically if the connection is repaired). */

@@ -23,7 +23,7 @@ import {
 import {callSoundsOn, playJoinSound, playLeaveSound} from "./call-sounds";
 import type {TrackKind, VoiceEngine} from "./engine";
 import {iceServersFor} from "./ice-servers";
-import {resumeAudio, watchSpeaking} from "./media";
+import {resumeAudio, watchVoice} from "./media";
 import {TalkLink} from "./talk-link";
 
 type Tracks = VoiceUpdate["tracks"];
@@ -244,13 +244,17 @@ export function VoiceProvider({
     return () => subscriptions.forEach(subscription => subscription.unsubscribe());
   }, [engine]);
 
-  // Whether you're talking, from your own mic (once you've unmuted at least once).
+  // Whether you're talking, from your own mic (once you've unmuted at least once), which also
+  // opens and closes the mic's sending (voice activity: see voice-activity.ts).
   useEffect(() => {
     if (!engine) return undefined;
     let stop: (() => void) | undefined;
     const subscription = engine.mic.localMonitorTrack$.subscribe(track => {
       stop?.();
-      stop = watchSpeaking(track, setSelfSpeaking);
+      stop = watchVoice(track, ({transmit, speaking}) => {
+        engine.setVoiceActive(transmit);
+        setSelfSpeaking(speaking);
+      });
     });
     return () => {
       subscription.unsubscribe();
