@@ -1,6 +1,13 @@
 import {describe, expect, it, test} from "vite-plus/test";
 
-import {compareBoardOrder, isWithin, newest, placeAmong} from "./board-order";
+import {
+  compareBoardOrder,
+  isWithin,
+  newest,
+  placeAmong,
+  roundPuzzlesInBoardOrder,
+} from "./board-order";
+import {expandWorkspaceState} from "./workspace-state";
 
 const item = (id: string, position: string | null, createdAt = 0) => ({id, position, createdAt});
 const order = (items: ReturnType<typeof item>[]) =>
@@ -72,6 +79,73 @@ describe("isWithin", () => {
     const parentOf = parentsOf({a: "b", b: "a", c: null});
     expect(isWithin(parentOf, "a", "c")).toBe(false);
     expect(isWithin(parentOf, "a", "b")).toBe(true);
+  });
+});
+
+type Wire = Parameters<typeof expandWorkspaceState>[0];
+const puzzle = (
+  id: string,
+  roundId: string,
+  position: string,
+  {meta = false, parent = null as string | null} = {}
+) => ({id, roundId, position, createdAt: 0, isMetaPuzzle: meta, parentPuzzleId: parent});
+/** Two rounds holding `puzzles`, expanded as the board gets them. */
+const state = (...puzzles: ReturnType<typeof puzzle>[]) =>
+  expandWorkspaceState(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the fields the board order reads.
+    {
+      rounds: ["r1", "r2"].map((id, i) => ({
+        id,
+        position: `a${i}`,
+        createdAt: 0,
+        puzzles: puzzles.filter(p => p.roundId === id),
+      })),
+    } as unknown as Wire
+  );
+const ids = (round: ReturnType<typeof state>["rounds"][number]) =>
+  roundPuzzlesInBoardOrder(round).map(p => p.id);
+
+describe("roundPuzzlesInBoardOrder", () => {
+  it("lists each meta then its feeders, then the unassigned ones, as the board does", () => {
+    // Positions only order siblings: sorted together they'd interleave metas and feeders.
+    const {rounds} = state(
+      puzzle("unassigned", "r1", "a0"),
+      puzzle("meta1", "r1", "a1", {meta: true}),
+      puzzle("feeder1b", "r1", "a1", {parent: "meta1"}),
+      puzzle("feeder1a", "r1", "a0", {parent: "meta1"}),
+      puzzle("meta2", "r1", "a2", {meta: true}),
+      puzzle("submeta", "r1", "a0", {meta: true, parent: "meta2"}),
+      puzzle("deep", "r1", "a0", {parent: "submeta"})
+    );
+    expect(ids(rounds[0]!)).toEqual([
+      "meta1",
+      "feeder1a",
+      "feeder1b",
+      "meta2",
+      "submeta",
+      "deep",
+      "unassigned",
+    ]);
+  });
+
+  it("keeps a round's puzzles that feed another round's meta, and only its own", () => {
+    const {rounds} = state(
+      puzzle("own", "r1", "a0"),
+      puzzle("away", "r1", "a1", {parent: "meta"}),
+      puzzle("meta", "r2", "a0", {meta: true}),
+      puzzle("home", "r2", "a1", {parent: "meta"})
+    );
+    expect(ids(rounds[0]!)).toEqual(["own", "away"]);
+    expect(ids(rounds[1]!)).toEqual(["meta", "home"]);
+  });
+
+  it("counts every puzzle once, even with metas feeding each other in a loop", () => {
+    const {rounds} = state(
+      puzzle("a", "r1", "a0", {meta: true, parent: "b"}),
+      puzzle("b", "r1", "a1", {meta: true, parent: "a"}),
+      puzzle("c", "r1", "a2")
+    );
+    expect(ids(rounds[0]!).toSorted()).toEqual(["a", "b", "c"]);
   });
 });
 

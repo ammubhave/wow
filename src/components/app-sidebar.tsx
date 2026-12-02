@@ -7,6 +7,7 @@ import {useMediaQuery} from "usehooks-ts";
 
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
+import {roundPuzzlesInBoardOrder} from "@/lib/board-order";
 import {endSide} from "@/lib/direction";
 import {getBgColorClassNamesForPuzzleStatus} from "@/lib/puzzleStatuses";
 import {m} from "@/paraglide/messages";
@@ -170,7 +171,9 @@ function SidebarContents({
           <SidebarRound
             key={round.id}
             round={round}
-            allPuzzles={workspace.rounds.find(r => r.id === round.id)?.puzzles ?? round.puzzles}
+            allPuzzles={roundPuzzlesInBoardOrder(
+              workspace.rounds.find(r => r.id === round.id) ?? round
+            )}
           />
         ))}
       </div>
@@ -197,10 +200,16 @@ function SidebarRound({
   allPuzzles,
 }: {
   round: WorkspaceRoomState["rounds"][number];
-  /** The round's unfiltered puzzles: numbering matches the round order, not the active filter. */
+  /**
+   * The round's unfiltered puzzles in board order: numbering matches the board's rows, not the
+   * active filter.
+   */
   allPuzzles: WorkspaceRoomState["rounds"][number]["puzzles"];
 }) {
   const solved = allPuzzles.filter(p => p.status === "solved" || p.status === "backsolved").length;
+  // The ones the board's filters leave, in the same order as their numbers.
+  const shownIds = new Set(round.puzzles.map(p => p.id));
+  const shown = allPuzzles.filter(p => shownIds.has(p.id));
   return (
     // Name and count on one line, the squares on a full-width line below, so long round names and
     // big rounds don't crowd each other.
@@ -218,10 +227,10 @@ function SidebarRound({
           {solved}/{allPuzzles.length}
         </span>
       </div>
-      {round.puzzles.length > 0 && (
+      {shown.length > 0 && (
         <div className="flex flex-wrap gap-0.5">
-          {round.puzzles.map(puzzle => {
-            const number = allPuzzles.findIndex(p => p.id === puzzle.id) + 1;
+          {shown.map(puzzle => {
+            const number = allPuzzles.indexOf(puzzle) + 1;
             return (
               <Tooltip key={puzzle.id} delay={0}>
                 <Tooltip.Trigger>

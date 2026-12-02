@@ -120,3 +120,33 @@ export function feedersUnder(
     .filter(p => p.id !== id && isWithin(at => parentOf.get(at), p.id, id))
     .map(p => p.id);
 }
+
+type TreePuzzle<P> = {id: string; roundId: string; childPuzzles: readonly P[]};
+
+/**
+ * A round's puzzles in the order its rows run on the board: each top-level meta followed by its
+ * feeders (depth first, as the tree nests them), then the unassigned ones. `round.puzzles` alone
+ * is sorted by position, but positions only order siblings, so across metas and their feeders it
+ * reads as a jumble. Its puzzles listed under another round's meta (still counted here) come last.
+ */
+export function roundPuzzlesInBoardOrder<P extends TreePuzzle<P>>(round: {
+  id: string;
+  puzzles: readonly P[];
+  topLevelMetaPuzzles: readonly P[];
+  unassignedPuzzles: readonly P[];
+}): P[] {
+  const ordered: P[] = [];
+  const seen = new Set<string>();
+  const visit = (puzzle: P) => {
+    // A loop of metas feeding each other mustn't walk forever.
+    if (seen.has(puzzle.id)) return;
+    seen.add(puzzle.id);
+    // Another round's meta can sit in this round's tree (and this round's puzzles under it).
+    if (puzzle.roundId === round.id) ordered.push(puzzle);
+    for (const child of puzzle.childPuzzles) visit(child);
+  };
+  for (const meta of round.topLevelMetaPuzzles) visit(meta);
+  for (const puzzle of round.unassignedPuzzles) visit(puzzle);
+  for (const puzzle of round.puzzles) if (!seen.has(puzzle.id)) ordered.push(puzzle);
+  return ordered;
+}

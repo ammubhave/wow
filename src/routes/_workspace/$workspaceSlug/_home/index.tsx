@@ -80,7 +80,7 @@ import {useWorkspace} from "@/hooks/use-workspace";
 import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
 import {formatAnswers, parseTypedAnswers, solvedByAnswer, splitAnswers} from "@/lib/answers";
 import {useMountedAt} from "@/lib/arrivals";
-import {isWithin as feedsInto} from "@/lib/board-order";
+import {isWithin as feedsInto, roundPuzzlesInBoardOrder} from "@/lib/board-order";
 import {isComposing} from "@/lib/ime";
 import {orpc} from "@/lib/orpc";
 import {
@@ -1026,7 +1026,9 @@ function RoundStatusDots({statuses}: {statuses: (string | null)[]}) {
         <span
           // oxlint-disable-next-line react/no-array-index-key -- the round's puzzles in board order; position is the identity.
           key={i}
-          className={cn("size-1.5 rounded-full", statusDotColor(status) ?? "bg-default")}
+          // No status: a grey that shows on the round row's own grey (bg-default was all but the
+          // same shade, so unstarted puzzles read as gaps and the round as further along).
+          className={cn("size-1.5 rounded-full", statusDotColor(status) ?? "bg-muted/50")}
         />
       ))}
       {statuses.length > shown.length && (
@@ -1327,7 +1329,7 @@ function BlackboardPage() {
           {
             solved: r.puzzles.filter(p => isSolvedStatus(p.status)).length,
             total: r.puzzles.length,
-            statuses: r.puzzles.map(p => p.status),
+            statuses: roundPuzzlesInBoardOrder(r).map(p => p.status),
           },
         ])
       ),
