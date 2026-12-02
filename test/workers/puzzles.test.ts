@@ -99,6 +99,98 @@ describe("puzzles.update", () => {
   });
 });
 
+describe("changing metas at the same time as someone else", () => {
+  // Each check below reads the board, then writes: two people at once both read the board as it
+  // was before either wrote.
+
+  it("can't make two metas feed each other", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const first = await puzzle(roundId, {isMetaPuzzle: true});
+    const second = await puzzle(roundId, {isMetaPuzzle: true});
+    const feed = (puzzleId: string, metaId: string) =>
+      call(
+        puzzlesRouter.update,
+        {workspaceSlug: workspaceId, id: puzzleId, parentPuzzleId: metaId},
+        context
+      );
+    const results = await Promise.allSettled([feed(first, second), feed(second, first)]);
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find(r => r.status === "rejected");
+    expect(rejected?.reason).toMatchObject({code: "BAD_REQUEST"});
+    // One feeds the other, not both (a loop that hides them both from the board).
+    const [a, b] = await Promise.all([get(first), get(second)]);
+    expect([a?.parentPuzzleId, b?.parentPuzzleId].filter(Boolean)).toHaveLength(1);
+  });
+
+  it("doesn't leave a puzzle feeding a puzzle that just stopped being a meta", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const meta = await puzzle(roundId, {isMetaPuzzle: true});
+    const feeder = await puzzle(roundId);
+    await Promise.allSettled([
+      call(
+        puzzlesRouter.update,
+        {workspaceSlug: workspaceId, id: meta, isMetaPuzzle: false},
+        context
+      ),
+      call(
+        puzzlesRouter.move,
+        {workspaceSlug: workspaceId, id: feeder, to: {metaId: meta}, place: {end: true}},
+        context
+      ),
+    ]);
+    expect((await get(meta))?.isMetaPuzzle).toBe(false);
+    expect((await get(feeder))?.parentPuzzleId).toBeNull();
+  });
+
+  it("keeps a new feeder in its meta's round when the meta moves round meanwhile", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const otherRound = id();
+    await db.insert(schema.round).values({id: otherRound, workspaceId, name: "Other"});
+    const meta = await puzzle(roundId, {isMetaPuzzle: true});
+    const feeder = await puzzle(roundId);
+    await Promise.all([
+      call(
+        puzzlesRouter.move,
+        {workspaceSlug: workspaceId, id: meta, to: {roundId: otherRound}, place: {end: true}},
+        context
+      ),
+      call(
+        puzzlesRouter.update,
+        {workspaceSlug: workspaceId, id: feeder, parentPuzzleId: meta},
+        context
+      ),
+    ]);
+    const [m, f] = await Promise.all([get(meta), get(feeder)]);
+    expect(m?.roundId).toBe(otherRound);
+    expect(f).toMatchObject({parentPuzzleId: meta, roundId: otherRound});
+  });
+
+  it("still moves a meta's feeders (and theirs) with it, and lets them go when it stops being one", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const otherRound = id();
+    await db.insert(schema.round).values({id: otherRound, workspaceId, name: "Other"});
+    const meta = await puzzle(roundId, {isMetaPuzzle: true});
+    const subMeta = await puzzle(roundId, {isMetaPuzzle: true, parentPuzzleId: meta});
+    const feeder = await puzzle(roundId, {parentPuzzleId: subMeta});
+    await call(
+      puzzlesRouter.update,
+      {workspaceSlug: workspaceId, id: meta, parentPuzzleId: otherRound},
+      context
+    );
+    for (const puzzleId of [meta, subMeta, feeder]) {
+      // oxlint-disable-next-line no-await-in-loop
+      expect((await get(puzzleId))?.roundId).toBe(otherRound);
+    }
+    await call(
+      puzzlesRouter.update,
+      {workspaceSlug: workspaceId, id: subMeta, isMetaPuzzle: false},
+      context
+    );
+    expect(await get(feeder)).toMatchObject({parentPuzzleId: null, roundId: otherRound});
+    expect((await get(subMeta))?.parentPuzzleId).toBe(meta);
+  });
+});
+
 describe("puzzles.delete", () => {
   it("deletes once, logged once, when two people delete it at once", async () => {
     const {workspaceId, roundId, context} = await setup();

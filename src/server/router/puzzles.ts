@@ -1,12 +1,11 @@
 import {ORPCError} from "@orpc/server";
 import {waitUntil} from "cloudflare:workers";
-import {and, desc, eq, inArray, isNull, notExists, sql} from "drizzle-orm";
+import {and, desc, eq, isNull, notExists, sql} from "drizzle-orm";
 import {v7 as uuid7} from "uuid";
 import {z} from "zod";
 
 import {solvedByAnswer, withAddedAnswer} from "@/lib/answers";
-import {feedersUnder, isWithin, placeAmong, placeSchema} from "@/lib/board-order";
-import {chunks} from "@/lib/chunks";
+import {isWithin, placeAmong, placeSchema} from "@/lib/board-order";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {invariant} from "@/lib/invariant";
@@ -37,13 +36,81 @@ const SWARM_MESSAGE_MAX = 500;
 export const MAX_TIME_BATCH_SECONDS = 120;
 const HOUR_MS = 3_600_000;
 
-/** Statements moving these puzzles to round `roundId` (a few ids per statement: D1 caps bindings). */
-const moveToRound = (ids: string[], roundId: string | undefined) =>
-  roundId === undefined
-    ? []
-    : chunks(ids, 90).map(batch =>
-        db.update(schema.puzzle).set({roundId}).where(inArray(schema.puzzle.id, batch))
-      );
+// Who feeds which meta, and which round each is in, is checked against the board as it was read,
+// but someone else may change it before the write lands: two people making two metas feed each
+// other (a loop, hiding both from the board), a puzzle assigned to a meta just as it stops being
+// one, or a feeder added just as its meta moves round (left behind in the old round). D1 runs each
+// batch whole, one after another, so these parts of the write check and follow the board as it is
+// when the batch runs instead (raw SQL: the subqueries need their own name for the puzzle table).
+
+/** Whether `metaId` is a meta, and `id` isn't it or a meta it feeds into (a loop), right now. */
+const canFeed = (id: string, metaId: string) => sql`
+  exists (select 1 from puzzle m where m.id = ${metaId} and m.isMetaPuzzle = 1)
+  and ${id} not in (
+    with recursive up(id) as (
+      select ${metaId}
+      union select q.parentPuzzleId from puzzle q join up on q.id = up.id
+      where q.parentPuzzleId is not null
+    )
+    select id from up
+  )`;
+
+/** Meta `metaId`'s round, right now. */
+const roundOf = (metaId: string) =>
+  sql<string>`(select m.roundId from puzzle m where m.id = ${metaId})`;
+
+/**
+ * Moves everything under puzzle `id` (its feeders, theirs, ...) to its round, as it is when this
+ * runs: feeders go wherever their meta goes, including one assigned while it moved.
+ */
+const feedersFollow = (id: string) =>
+  db
+    .update(schema.puzzle)
+    .set({roundId: roundOf(id)})
+    .where(
+      and(
+        sql`${schema.puzzle.id} in (
+          with recursive under(id) as (
+            select q.id from puzzle q where q.parentPuzzleId = ${id}
+            union select q.id from puzzle q join under on q.parentPuzzleId = under.id
+          )
+          select id from under
+        )`,
+        // Only the ones not there already (most moves stay in the round: nothing to write).
+        sql`${schema.puzzle.roundId} <> ${roundOf(id)}`
+      )
+    );
+
+/**
+ * A puzzle that isn't a meta (any more) lets go of its feeders: they stay in its round, unassigned,
+ * instead of pointing at a puzzle the board doesn't show feeders under. Checked when it runs, so
+ * a feeder assigned just before it stopped being a meta is let go too.
+ */
+const releaseFeeders = (id: string) =>
+  db
+    .update(schema.puzzle)
+    .set({parentPuzzleId: null})
+    .where(
+      and(
+        eq(schema.puzzle.parentPuzzleId, id),
+        sql`(select m.isMetaPuzzle from puzzle m where m.id = ${id}) = 0`
+      )
+    );
+
+/** Why a write onto meta `metaId` didn't happen: it stopped being a meta, or it'd make a loop. */
+async function refusedFeeding(metaId: string): Promise<never> {
+  const meta = await db
+    .select({isMetaPuzzle: schema.puzzle.isMetaPuzzle})
+    .from(schema.puzzle)
+    .where(eq(schema.puzzle.id, metaId))
+    .get();
+  if (!meta) throw new ORPCError("NOT_FOUND", {message: m.core_server_puzzle_meta_not_found()});
+  throw new ORPCError("BAD_REQUEST", {
+    message: meta.isMetaPuzzle
+      ? m.core_server_puzzle_meta_cycle()
+      : m.core_server_puzzle_feed_meta_only(),
+  });
+}
 
 /**
  * Positions putting puzzle `moved` last among its siblings at its new place (a meta's feeders, or
@@ -344,8 +411,6 @@ export const puzzlesRouter = {
       let roundId = undefined;
       // Its new position, and its new siblings' (when it moves to another round or meta).
       let positions = new Map<string, string>();
-      // Its feeders (and theirs), which move with it to another round.
-      let feeders: string[] = [];
       if (input.parentPuzzleId !== undefined && input.parentPuzzleId !== null) {
         if (input.parentPuzzleId === puzzle.id) {
           throw new ORPCError("BAD_REQUEST", {message: m.core_server_puzzle_own_parent()});
@@ -393,10 +458,6 @@ export const puzzlesRouter = {
           throw new ORPCError("NOT_FOUND", {
             message: m.core_server_puzzle_round_or_parent_not_found(),
           });
-        }
-        // Not when it stops being a meta: then it lets go of them, and they stay put (below).
-        if (roundId !== puzzle.roundId && input.isMetaPuzzle !== false) {
-          feeders = feedersUnder(workspacePuzzles, puzzle.id);
         }
         // Moved somewhere else: last among its new siblings (as `move` with `{end: true}`), not
         // at its old position there.
@@ -506,19 +567,13 @@ export const puzzlesRouter = {
         commentUpdatedAt = new Date();
         commentUpdatedBy = context.session.user.name;
       }
-      // A meta that stops being one lets go of its feeders: they stay in its round, unassigned,
-      // instead of pointing at a puzzle the board doesn't show feeders under.
-      if (input.isMetaPuzzle === false && puzzle.isMetaPuzzle) {
-        await db
-          .update(schema.puzzle)
-          .set({parentPuzzleId: null})
-          .where(eq(schema.puzzle.parentPuzzleId, puzzle.id));
-      }
-      await db.batch([
+      // Onto a meta: only if it still is one, without making a loop, into its round as it is then.
+      const metaId = roundId === undefined ? null : (input.parentPuzzleId ?? null);
+      const [written] = await db.batch([
         db
           .update(schema.puzzle)
           .set({
-            roundId,
+            roundId: metaId === null ? roundId : roundOf(metaId),
             parentPuzzleId: input.parentPuzzleId,
             name: input.name,
             // Already written, with the answer added (above).
@@ -536,14 +591,22 @@ export const puzzlesRouter = {
             // Set anyway: with only `addAnswer` (written above) there's nothing else to set.
             updatedAt: new Date(),
           })
-          .where(eq(schema.puzzle.id, input.id)),
+          .where(
+            metaId === null
+              ? eq(schema.puzzle.id, input.id)
+              : and(eq(schema.puzzle.id, input.id), canFeed(input.id, metaId))
+          )
+          .returning({id: schema.puzzle.id}),
+        // After the write above, which may have just made it stop being a meta.
+        ...(input.isMetaPuzzle === false ? [releaseFeeders(puzzle.id)] : []),
         ...[...positions]
           .filter(([id]) => id !== puzzle.id)
           .map(([id, position]) =>
             db.update(schema.puzzle).set({position}).where(eq(schema.puzzle.id, id))
           ),
-        ...moveToRound(feeders, roundId),
+        ...(roundId === undefined ? [] : [feedersFollow(puzzle.id)]),
       ]);
+      if (written.length === 0 && metaId !== null) await refusedFeeding(metaId);
       await invalidateWorkspace(workspaceId);
       // Discord channels only depend on round membership, name, status, importance (Obsolete
       // closes the channel) and meta-ness: skip the sync (which re-reads every round and puzzle)
@@ -622,21 +685,31 @@ export const puzzlesRouter = {
             p.isMetaPuzzle === puzzle.isMetaPuzzle
       );
       const positions = placeAmong(siblings, puzzle.id, input.place);
-      // A meta's feeders (and theirs) go with it to another round.
-      const feeders = roundId === puzzle.roundId ? [] : feedersUnder(puzzles, puzzle.id);
 
-      await db.batch([
+      // Onto a meta: only if it still is one, without making a loop, into its round as it is then.
+      const [written] = await db.batch([
         db
           .update(schema.puzzle)
-          .set({roundId, parentPuzzleId, position: positions.get(puzzle.id)})
-          .where(eq(schema.puzzle.id, puzzle.id)),
+          .set({
+            roundId: parentPuzzleId === null ? roundId : roundOf(parentPuzzleId),
+            parentPuzzleId,
+            position: positions.get(puzzle.id),
+          })
+          .where(
+            parentPuzzleId === null
+              ? eq(schema.puzzle.id, puzzle.id)
+              : and(eq(schema.puzzle.id, puzzle.id), canFeed(puzzle.id, parentPuzzleId))
+          )
+          .returning({id: schema.puzzle.id}),
         ...[...positions]
           .filter(([id]) => id !== puzzle.id)
           .map(([id, position]) =>
             db.update(schema.puzzle).set({position}).where(eq(schema.puzzle.id, id))
           ),
-        ...moveToRound(feeders, roundId),
+        // A meta's feeders (and theirs) go with it to another round.
+        feedersFollow(puzzle.id),
       ]);
+      if (written.length === 0 && parentPuzzleId !== null) await refusedFeeding(parentPuzzleId);
       await invalidateWorkspace(workspaceId);
       // Discord channels are grouped by round.
       if (roundId !== puzzle.roundId) waitUntil(context.discord.sync(workspaceId));
