@@ -30,6 +30,7 @@ import {
   voiceUsageSince,
 } from "@/server/voice";
 
+import {setRoomsReadOnly} from "../archived-rooms";
 import {meter} from "../usage";
 
 /// Who's on each websocket, and their call state (kept as the socket's attachment, so it survives
@@ -372,6 +373,9 @@ export class WorkspaceRoom extends DurableObject<Env> {
   /// The reload currently running, and a single follow-up reload queued behind it.
   #running: Promise<void> | undefined;
   #queued: Promise<void> | undefined;
+  /// The same for telling the puzzle rooms whether the workspace is archived (see `syncArchived`).
+  #archiveRunning: Promise<void> | undefined;
+  #archiveQueued: Promise<void> | undefined;
   #workspaceId: string | undefined;
   /// `workspace` as sent to clients (recent activity only), serialized once per reload.
   #message: string | undefined;
@@ -458,6 +462,39 @@ export class WorkspaceRoom extends DurableObject<Env> {
       this.#running = undefined;
     });
     this.#running = running;
+    return running;
+  }
+
+  /// Tells the workspace's rooms whether it's archived, as D1 has it now (see `setRoomsReadOnly`).
+  /// Called after every archive or unarchive, which used to tell the rooms the value it had just
+  /// written: archiving then quickly unarchiving (or two owners at once) ran both fan-outs side by
+  /// side, hundreds of rooms each, and a room the archive reached last stayed read-only in a
+  /// workspace that wasn't archived. Here, one at a time, each reading the flag when it starts:
+  /// the last one starts after the last write, so it's what every room ends up with. Like
+  /// `#reload`, one more run queued behind the current one serves every request made meanwhile.
+  syncArchived(workspaceId: string): Promise<void> {
+    if (this.#archiveQueued) return this.#archiveQueued;
+    if (this.#archiveRunning) {
+      const queued = this.#archiveRunning
+        .catch(() => {})
+        .then(() => {
+          this.#archiveQueued = undefined;
+          return this.syncArchived(workspaceId);
+        });
+      this.#archiveQueued = queued;
+      return queued;
+    }
+    const running = (async () => {
+      const workspace = await db
+        .select({archivedAt: schema.organization.archivedAt})
+        .from(schema.organization)
+        .where(eq(schema.organization.id, workspaceId))
+        .get();
+      if (workspace) await setRoomsReadOnly(workspaceId, workspace.archivedAt !== null);
+    })().finally(() => {
+      this.#archiveRunning = undefined;
+    });
+    this.#archiveRunning = running;
     return running;
   }
 

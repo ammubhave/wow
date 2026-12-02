@@ -27,7 +27,6 @@ import {newTourState, tourStateSchema} from "@/lib/tour-state";
 import {parseTheme, workspaceThemeSchema} from "@/lib/workspace-theme";
 import {m} from "@/paraglide/messages";
 
-import {setRoomsReadOnly} from "../archived-rooms";
 import {fetchDiscord, postDiscordMessage} from "../do/discord-client";
 import {
   getActivityLogEntries,
@@ -488,8 +487,14 @@ export const workspacesRouter = {
         .update(schema.organization)
         .set({archivedAt: input.archived ? new Date() : null})
         .where(eq(schema.organization.id, context.workspace.id));
-      // Connections already open to its rooms change too (not just new ones), after the response.
-      waitUntil(setRoomsReadOnly(context.workspace.id, input.archived));
+      // Connections already open to its rooms change too (not just new ones), after the response:
+      // through the workspace's room, one change at a time, so an unarchive right after an
+      // archive can't be overtaken by it (see `syncArchived`).
+      waitUntil(
+        getWorkspaceRoom(context.workspace.id)
+          .syncArchived(context.workspace.id)
+          .catch((error: unknown) => console.error("Couldn't update the rooms' access", error))
+      );
       await invalidateWorkspace(context.workspace.id);
     }),
 
