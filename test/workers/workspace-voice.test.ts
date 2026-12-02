@@ -4,6 +4,7 @@ import {afterEach, beforeAll, describe, expect, it, vi} from "vite-plus/test";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {REMOVED_CLOSE_CODE} from "@/lib/socket-close";
 import {HEARTBEAT_PING, HEARTBEAT_PONG} from "@/lib/socket-heartbeat";
 import {
   migrateVoiceSessions,
@@ -254,5 +255,36 @@ describe("voice state over the workspace socket", () => {
     bob.sendRaw("wake");
     expect((await ada.closed).code).toBe(4408);
     await bob.next(lobbyIs([cy.connectionId]));
+  });
+});
+
+describe("someone removed from the workspace mid-call", () => {
+  it("drops them from the call, and hands back their SFU sessions to close", async () => {
+    const {stub, connect} = await workspaceWithSockets();
+    await stub.registerVoiceSession("s1", "ada");
+    await stub.registerVoiceSession("t1", "ada");
+    await stub.registerVoiceSession("s2", "bob");
+    const bob = await connect("bob");
+    const ada = await connect("ada");
+    ada.send({...inCall("s1"), talk: "t1"});
+    bob.send(inCall("s2"));
+    await bob.next(lobbyIs([ada.connectionId, bob.connectionId]));
+
+    const sessions = await stub.disconnectUser("ada");
+
+    expect(sessions.toSorted()).toEqual(["s1", "t1"]);
+    expect((await ada.closed).code).toBe(REMOVED_CLOSE_CODE);
+    await bob.next(lobbyIs([bob.connectionId]));
+    // Forgotten: nothing more is accepted for those sessions (see isVoiceSessionOwner).
+    expect(await stub.isVoiceSessionOwner("s1", "ada")).toBe(false);
+    expect(await stub.isVoiceSessionOwner("s2", "bob")).toBe(true);
+    expect(await stub.canPullVoiceTracks("ada", [{sessionId: "s2", trackName: "mic"}])).toBe(false);
+  });
+
+  it("hands back their sessions even when they had no socket open", async () => {
+    const stub = workspaceRoom();
+    await stub.registerVoiceSession("s1", "ada");
+    expect(await stub.disconnectUser("ada")).toEqual(["s1"]);
+    expect(await stub.disconnectUser("ada")).toEqual([]);
   });
 });

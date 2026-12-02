@@ -8,6 +8,7 @@ import {voiceMeQueryKey, voiceRoomsQueryKey, voiceSpeakingQueryKey} from "@/hook
 import {track as trackEvent} from "@/lib/analytics";
 import {apiUrl, liveApiAuthHeaders} from "@/lib/api-endpoint";
 import {isDoNotDisturb} from "@/lib/do-not-disturb";
+import {REMOVED_CLOSE_CODE} from "@/lib/socket-close";
 import {useWebSocket} from "@/lib/use-websocket";
 import {workspaceSocketUrl} from "@/lib/workspace-socket";
 import {m} from "@/paraglide/messages";
@@ -128,6 +129,12 @@ export function VoiceProvider({
     share: true,
     shouldReconnect: () => true,
     filter: () => false,
+    // Removed from the workspace: hang up, and start nothing new (the room has dropped us from
+    // the call, and the SFU from what we were pulling). The website leaves the workspace's pages
+    // too, which hangs up anyway; the extension's sidebar stays where it is.
+    onClose: event => {
+      if (event.code === REMOVED_CLOSE_CODE) onRemovedRef.current();
+    },
     onMessage: event => {
       const message: {type?: unknown} = JSON.parse(event.data);
       // You unmuted in another tab or on another device: mute here.
@@ -140,6 +147,8 @@ export function VoiceProvider({
     },
   });
 
+  // Cut off for no longer being in the workspace (see onClose above).
+  const [cutOff, setCutOff] = useState(false);
   const [room, setRoomState] = useState<string | null>(null);
   // Mirrors `room` synchronously, for handlers that run before a re-render (double clicks).
   const roomRef = useRef<string | null>(null);
@@ -168,6 +177,7 @@ export function VoiceProvider({
   // Whether this provider is gone (you left the workspace), for an engine still being created.
   const goneRef = useRef(false);
   const onVoiceErrorRef = useRef<() => void>(() => {});
+  const onRemovedRef = useRef<() => void>(() => {});
   // When the call last started over after a VoiceError, so it can't loop.
   const restartedAtRef = useRef(0);
 
@@ -258,6 +268,11 @@ export function VoiceProvider({
     .toSorted()
     .join(" ");
   useEffect(() => {
+    if (cutOff) {
+      talkLinkRef.current?.close();
+      talkLinkRef.current = null;
+      return;
+    }
     const watch = watchKey.split(" ").filter(Boolean);
     const publish = room !== null;
     if (!talkLinkRef.current && !publish && watch.length === 0) return;
@@ -275,7 +290,7 @@ export function VoiceProvider({
         }),
     });
     talkLinkRef.current.update({publish, watch});
-  }, [watchKey, room, workspaceSlug]);
+  }, [watchKey, room, workspaceSlug, cutOff]);
   useEffect(() => talkLinkRef.current?.setTalking(isTalking), [isTalking]);
   useEffect(
     () => () => {
@@ -306,6 +321,20 @@ export function VoiceProvider({
     setTracks({});
     setMuted(true);
   }, []);
+
+  useEffect(() => {
+    onRemovedRef.current = () => {
+      goneRef.current = true;
+      setCutOff(true);
+      leave();
+      const warmed = warmRef.current;
+      warmRef.current = null;
+      if (warmed) {
+        clearTimeout(warmed.discard);
+        void warmed.engine.then(created => created?.close());
+      }
+    };
+  }, [leave]);
 
   // Starts a call engine (connecting and publishing, but in no room yet). Null if you left the
   // workspace while its code loaded.

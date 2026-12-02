@@ -3,10 +3,12 @@ import {env, waitUntil} from "cloudflare:workers";
 import {ROOM_OPTIONS, tellRooms, workspacePuzzleIds} from "@/server/archived-rooms";
 import {teamChatRoomName} from "@/server/do/chat";
 import {getWorkspaceRoom} from "@/server/do/workspace";
+import {closeSfuSessions} from "@/server/sfu-sessions";
 
 /**
  * Cuts someone off from a workspace they're no longer in (removed, left, or account deleted): each
- * of its rooms closes their sockets. A room only checks membership when someone connects, so
+ * of its rooms closes their sockets, and the board's room takes them out of any call (the SFU
+ * sessions they made included). A room only checks membership when someone connects, so
  * without this they'd keep getting the board (join password included), chats and sheets live
  * until they reloaded.
  *
@@ -20,7 +22,13 @@ export async function disconnectFromWorkspace(
   userId: string
 ) {
   try {
-    await getWorkspaceRoom(workspace.id).disconnectUser(userId);
+    const sessionIds = await getWorkspaceRoom(workspace.id).disconnectUser(userId);
+    // Out of the call: the SFU stops sending them what they were already pulling.
+    const appId = process.env.SFU_APP_ID;
+    const token = process.env.SFU_APP_TOKEN;
+    if (sessionIds.length > 0 && appId && token) {
+      waitUntil(closeSfuSessions(sessionIds, {appId, token}));
+    }
   } catch (error) {
     console.error(`Couldn't disconnect ${userId} from the board of ${workspace.id}`, error);
   }

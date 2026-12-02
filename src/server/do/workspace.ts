@@ -86,6 +86,9 @@ const VOICE_SESSION_TTL_MS = 1000 * 60 * 60 * 48;
 /// can't exhaust it for the team.
 const VOICE_SESSIONS_PER_MINUTE = 20;
 type VoiceSessionRecord = {userId: string; createdAt: number};
+/// How many of someone's SFU sessions are closed when they're cut off (see disconnectUser): each
+/// takes a few SFU API calls.
+const VOICE_SESSIONS_CLOSED_ON_REMOVAL = 50;
 /// A socket in a call whose browser hasn't pinged for this long is taken to be gone (closed
 /// laptop, lost network): it's cut off and leaves the call. Generous, as background tabs ping late.
 const VOICE_STALE_SOCKET_MS = 1000 * 60 * 3;
@@ -623,12 +626,30 @@ export class WorkspaceRoom extends DurableObject<Env> {
   /// Cuts off someone no longer in the workspace (see disconnectFromWorkspace): no more board
   /// updates (which include the join password), and out of any call, so they can't pull its
   /// tracks either (see canPullVoiceTracks).
-  async disconnectUser(userId: string) {
+  ///
+  /// Returns the SFU sessions they created, now forgotten (so nothing more is accepted for them):
+  /// tracks they already pull keep coming from the SFU until those sessions' tracks are closed
+  /// there (see closeSfuSessions), whatever their browser does. The most recently used ones only:
+  /// a call and a talk connection per tab, so a few, while an old session's record can outlast it
+  /// by days (see VOICE_SESSION_TTL_MS).
+  async disconnectUser(userId: string): Promise<string[]> {
+    const sql = this.ctx.storage.sql;
+    const sessionIds = sql
+      .exec<{id: string}>(
+        `SELECT id FROM voice_session WHERE user_id = ?
+          ORDER BY coalesce(last_used_at, created_at) DESC LIMIT ?`,
+        userId,
+        VOICE_SESSIONS_CLOSED_ON_REMOVAL
+      )
+      .toArray()
+      .map(row => row.id);
+    sql.exec("DELETE FROM voice_session WHERE user_id = ?", userId);
     const theirs = openSockets(this.ctx).filter(ws => this.#attachment(ws)?.user.id === userId);
-    if (theirs.length === 0) return;
+    if (theirs.length === 0) return sessionIds;
     const inCall = theirs.some(ws => this.#attachment(ws)?.voice);
     closeRemoved(theirs);
     if (inCall) this.#broadcastVoice();
+    return sessionIds;
   }
 
   /// A closed socket's person drops out of their call (if they were in one).
