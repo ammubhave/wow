@@ -3,6 +3,7 @@ import {Hono} from "hono";
 import {v7 as uuidv7} from "uuid";
 import {z} from "zod";
 
+import {HEARTBEAT_PING, HEARTBEAT_PONG} from "@/lib/socket-heartbeat";
 import {authMiddleware} from "@/server/auth";
 import {type HonoEnv} from "@/server/context";
 import {closeRemoved, openSockets} from "@/server/do/sockets";
@@ -203,6 +204,8 @@ export class SheetRoom extends DurableObject {
 
   constructor(ctx: DurableObjectState<{}>, env: Env) {
     super(ctx, env);
+    // Clients ping to keep their socket alive (see HEARTBEAT_PING): answered without waking.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
     this.storage = ctx.storage;
   }
 

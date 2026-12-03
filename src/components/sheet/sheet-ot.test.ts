@@ -450,3 +450,261 @@ describe("notes, links and sizes follow teammates' inserts and deletes", () => {
     }
   });
 });
+
+describe("moving rows while a teammate moves rows", () => {
+  test("two moves to the same place converge", () => {
+    // A moves row 6 to before row 8 while B moves row 3 there.
+    expectConverges(moveRows(6, 1, 8), moveRows(3, 1, 8));
+  });
+  test("moves of neighbouring rows past each other converge", () => {
+    // A moves row 2 to before row 4 while B moves row 1 to before row 3.
+    expectConverges(moveRows(2, 1, 4), moveRows(1, 1, 3));
+  });
+  test("every move against every move converges", () => {
+    const moves: SheetMutation[] = [];
+    for (let from = 0; from < 6; from++) {
+      for (const n of [1, 2]) {
+        for (let to = 0; to <= 8; to++) {
+          if (to < from || to > from + n) moves.push(moveRows(from, n, to));
+        }
+      }
+    }
+    for (const a of moves) for (const b of moves) expectConverges(a, b);
+  });
+  test("moving columns doesn't change a row move", () => {
+    const moveCols: SheetMutation = {
+      id: "sheet.mutation.move-columns",
+      params: {...U, sourceRange: col(1), targetRange: col(4)},
+    };
+    expect(transform([moveRows(2, 1, 5)], [moveCols], false)[0]).toEqual([moveRows(2, 1, 5)]);
+  });
+});
+
+/** A sort of rows in columns `c0`-`c1`: each row in `order` takes the cells of the row it names. */
+const sort = (order: Record<number, number>, c0 = 0, c1 = 1): SheetMutation => {
+  const rows = Object.keys(order).map(Number);
+  return {
+    id: "sheet.mutation.reorder-range",
+    params: {
+      ...U,
+      range: {
+        startRow: Math.min(...rows),
+        endRow: Math.max(...rows),
+        startColumn: c0,
+        endColumn: c1,
+      },
+      order,
+    },
+  };
+};
+type Grid = Map<string, string>;
+/** A sheet's cell values (as "row:col"), with cell writes, sorts and row changes applied. */
+function applyCells(grid: Grid, mutations: SheetMutation[]): Grid {
+  let out = new Map(grid);
+  for (const m of mutations) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- mutations made in these tests.
+    const p = m.params as {
+      cellValue: Record<string, Record<string, {v?: string} | null>>;
+      order: Record<string, number>;
+      range: {startRow: number; endRow: number; startColumn: number; endColumn: number};
+      from: {value: Record<string, Record<string, {v?: string} | null>>};
+      to: {value: Record<string, Record<string, {v?: string} | null>>};
+    };
+    const writeCells = (cells: Record<string, Record<string, {v?: string} | null>>) => {
+      for (const [r, cellsInRow] of Object.entries(cells)) {
+        for (const [c, cell] of Object.entries(cellsInRow)) {
+          if (cell?.v === undefined) out.delete(`${r}:${c}`);
+          else out.set(`${r}:${c}`, cell.v);
+        }
+      }
+    };
+    if (m.id === "sheet.mutation.set-range-values") {
+      writeCells(p.cellValue);
+    } else if (m.id === "sheet.mutation.move-range") {
+      writeCells(p.from.value);
+      writeCells(p.to.value);
+    } else if (m.id === "sheet.mutation.reorder-range") {
+      const before = new Map(out);
+      for (const [r, from] of Object.entries(p.order)) {
+        for (let c = p.range.startColumn; c <= p.range.endColumn; c++) {
+          const value = before.get(`${from}:${c}`);
+          if (value === undefined) out.delete(`${r}:${c}`);
+          else out.set(`${r}:${c}`, value);
+        }
+      }
+    } else if (m.id === "sheet.mutation.insert-row" || m.id === "sheet.mutation.remove-rows") {
+      const {startRow, endRow} = p.range;
+      const count = endRow - startRow + 1;
+      const next: Grid = new Map();
+      for (const [key, value] of out) {
+        const [r = 0, c = 0] = key.split(":").map(Number);
+        if (m.id === "sheet.mutation.insert-row")
+          next.set(`${r >= startRow ? r + count : r}:${c}`, value);
+        else if (r < startRow) next.set(key, value);
+        else if (r > endRow) next.set(`${r - count}:${c}`, value);
+      }
+      out = next;
+    }
+  }
+  return out;
+}
+const GRID: Grid = new Map(
+  Array.from({length: 6}, (_, r) => [0, 1, 2].map(c => [`${r}:${c}`, `${r}.${c}`] as const)).flat()
+);
+/** Both orders of two people's concurrent edits end with the same cells; returns them. */
+function convergedCells(a: SheetMutation[], b: SheetMutation[], aFirst = false) {
+  const [a2, b2] = transform(a, b, aFirst);
+  const viaB = applyCells(applyCells(GRID, b), a2);
+  expect(viaB).toEqual(applyCells(applyCells(GRID, a), b2));
+  return viaB;
+}
+
+describe("sorting while a teammate edits", () => {
+  // Rows 0-4 reversed, in columns A and B.
+  const reverse = sort({0: 4, 1: 3, 2: 2, 3: 1, 4: 0});
+  test("a value typed into a row being sorted follows the row's cells", () => {
+    expect(transform([set(1, 0, {v: "y"})], [reverse], false)[0]).toEqual([set(3, 0, {v: "y"})]);
+    for (const aFirst of [true, false]) {
+      expect(convergedCells([set(1, 0, {v: "y"})], [reverse], aFirst).get("3:0")).toBe("y");
+    }
+  });
+  test("a value typed beside the sorted columns stays", () => {
+    expect(transform([set(1, 2, {v: "y"})], [reverse], false)[0]).toEqual([set(1, 2, {v: "y"})]);
+  });
+  test("a sort made at the same time as a write is unchanged by it", () => {
+    expect(transform([reverse], [set(1, 0, {v: "y"})], true)[0]).toEqual([reverse]);
+  });
+  test("rows inserted above renumber the sort's rows, not just its range", () => {
+    expect(transform([sort({1: 2, 2: 1})], [insRow(0, 2)], false)[0]).toEqual([sort({3: 4, 4: 3})]);
+    expect(transform([sort({1: 2, 2: 1})], [insRow(2)], false)[0]).toEqual([sort({1: 3, 3: 1})]);
+  });
+  test("a row removed while being sorted: its cells go with it, wherever they were sorted to", () => {
+    // Rows 0-2 rotate (0 takes 1's cells, 1 takes 2's, 2 takes 0's) while row 1 is removed.
+    const rotate = sort({0: 1, 1: 2, 2: 0});
+    for (const aFirst of [true, false]) {
+      const cells = convergedCells([delRow(1)], [rotate], aFirst);
+      // Row 1's own cells are gone, as are the ones sorted into it (row 2's, now cleared at row
+      // 0); row 0's cells went to row 2, now row 1.
+      expect([cells.get("0:0"), cells.get("1:0"), cells.get("1:2")]).toEqual([
+        undefined,
+        "0.0",
+        "2.2",
+      ]);
+    }
+  });
+  test("two sorts of the same cells: the later one wins", () => {
+    const swap = sort({0: 1, 1: 0});
+    for (const aFirst of [true, false]) {
+      const cells = convergedCells([swap], [reverse], aFirst);
+      expect(cells.get("0:0")).toBe(aFirst ? "4.0" : "1.0");
+    }
+  });
+  test("a cut and paste of sorted cells overwrites the cells they were sorted to", () => {
+    const cut = cutPaste(1, 0, 5, 0, "1.0");
+    for (const aFirst of [true, false]) convergedCells([cut], [reverse], aFirst);
+  });
+});
+
+/** A cut and paste of the cell at `r`,`c` to `toR`,`toC`, carrying `value`. */
+const cutPaste = (
+  r: number,
+  c: number,
+  toR: number,
+  toC: number,
+  value: string,
+  toSheet = "s"
+) => ({
+  id: "sheet.mutation.move-range",
+  params: {
+    unitId: "u",
+    fromRange: {startRow: r, endRow: r, startColumn: c, endColumn: c, rangeType: 0},
+    toRange: {startRow: toR, endRow: toR, startColumn: toC, endColumn: toC, rangeType: 0},
+    from: {subUnitId: "s", value: {[r]: {[c]: null}}},
+    to: {subUnitId: toSheet, value: {[toR]: {[toC]: {v: value}}}},
+  },
+});
+
+describe("cutting and pasting while a teammate types", () => {
+  test("typed into the cut cell: it's pasted along, in either order", () => {
+    const cut = cutPaste(0, 0, 0, 2, "0.0");
+    const typed = set(0, 0, {v: "y"});
+    expect(transform([typed], [cut], false)[0]).toEqual([set(0, 2, {v: "y"})]);
+    expect(transform([cut], [typed], false)[0]).toEqual([cut, set(0, 2, {v: "y"})]);
+    for (const aFirst of [true, false]) {
+      const cells = convergedCells([typed], [cut], aFirst);
+      expect([cells.get("0:0"), cells.get("0:2")]).toEqual([undefined, "y"]);
+    }
+  });
+  test("typed where the cells are pasted: the later of the two wins", () => {
+    const cut = cutPaste(0, 0, 3, 1, "0.0");
+    const typed = set(3, 1, {v: "y"});
+    expect(convergedCells([typed], [cut], false).get("3:1")).toBe("y");
+    expect(convergedCells([typed], [cut], true).get("3:1")).toBe("0.0");
+  });
+  test("typed into a cell cut to another sheet: it goes to that sheet", () => {
+    const cut = cutPaste(0, 0, 4, 4, "0.0", "t");
+    expect(transform([set(0, 0, {v: "y"})], [cut], false)[0]).toEqual([set(4, 4, {v: "y"}, "t")]);
+  });
+  test("two cuts and pastes into the same cell: the later one wins", () => {
+    const one = cutPaste(0, 0, 5, 2, "0.0");
+    const two = cutPaste(1, 1, 5, 2, "1.1");
+    expect(convergedCells([one], [two], false).get("5:2")).toBe("0.0");
+    expect(convergedCells([one], [two], true).get("5:2")).toBe("1.1");
+  });
+});
+
+const rename = (name: string): SheetMutation => ({
+  id: "sheet.mutation.set-worksheet-name",
+  params: {...U, name},
+});
+const addSheet = (id: string, name: string, index: number): SheetMutation => ({
+  id: "sheet.mutation.insert-sheet",
+  params: {unitId: "u", index, sheet: {id, name}},
+});
+describe("settings two people change at once: the room's order wins", () => {
+  test("row heights and column widths: the later one is kept", () => {
+    const [mine, theirs] = transform([rowHeight(5, 40)], [rowHeight(5, 60)], true);
+    expect(mine).toEqual([]);
+    expect(theirs).toEqual([rowHeight(5, 60)]);
+    expect(transform([colWidth(2, 40)], [colWidth(2, 60)], false)).toEqual([[colWidth(2, 40)], []]);
+  });
+  test("only the rows both set are dropped", () => {
+    const both: SheetMutation = {
+      id: "sheet.mutation.set-worksheet-row-height",
+      params: {...U, ranges: [row(4, 3)], rowHeight: 30},
+    };
+    expect(transform([both], [rowHeight(5, 60)], true)[0]).toEqual([
+      {
+        id: "sheet.mutation.set-worksheet-row-height",
+        params: {...U, ranges: [row(4), row(6)], rowHeight: 30},
+      },
+    ]);
+  });
+  test("renaming a sheet: the later name is kept", () => {
+    expect(transform([rename("A")], [rename("B")], true)).toEqual([[], [rename("B")]]);
+    expect(transform([rename("A")], [rename("B")], false)).toEqual([[rename("A")], []]);
+  });
+  test("a note on the same cell: the later one is kept", () => {
+    const removed: SheetMutation = {
+      id: "sheet.mutation.remove-note",
+      params: {unitId: "u", sheetId: "s", row: 4, col: 1},
+    };
+    expect(transform([note(4, 1)], [removed], true)).toEqual([[], [removed]]);
+    expect(transform([note(4, 1)], [note(4, 1)], false)).toEqual([[note(4, 1)], []]);
+    expect(transform([note(4, 1)], [note(4, 2)], true)).toEqual([[note(4, 1)], [note(4, 2)]]);
+  });
+  test("two sheets added at once both named Sheet2: one place each, and the later is renamed", () => {
+    const mine = addSheet("m", "Sheet2", 1);
+    const theirs = addSheet("t", "Sheet2", 1);
+    // Theirs came first: mine goes after it, renamed; theirs is added as is.
+    const [mineAfter, theirsAfter] = transform([mine], [theirs], false);
+    expect(mineAfter).toEqual([addSheet("m", "Sheet2 (2)", 2)]);
+    expect(theirsAfter).toEqual([
+      theirs,
+      {
+        id: "sheet.mutation.set-worksheet-name",
+        params: {unitId: "u", subUnitId: "m", name: "Sheet2 (2)"},
+      },
+    ]);
+  });
+});

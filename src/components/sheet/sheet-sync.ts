@@ -25,6 +25,9 @@ const SNAPSHOT_EVERY = 100;
 // Every this many entries, idle clients compare fingerprints of their workbooks (see
 // sheet-fingerprint.ts), so one that drifted is caught and rebuilt.
 const CHECK_EVERY = 50;
+// And once the sheet has been quiet this long (no entries, nothing of ours waiting), so a sheet
+// that drifted and then went quiet is caught too: everyone who has it open compares.
+export const QUIET_CHECK_MS = 15_000;
 // The room accepts WebSocket messages up to 32 MiB: a single edit bigger than this (a huge paste)
 // can't be sent at all, so it's undone here instead of silently never reaching anyone.
 export const MAX_MUTATION_BYTES = 30 * 1024 * 1024;
@@ -106,6 +109,10 @@ export class SheetSync {
   private lastSnapshotSeq = 0;
   /** Where this client last uploaded one (not to upload again before it's stored). */
   private snapshotSentSeq = 0;
+  /** The last entry this client shared a fingerprint at (once per entry is enough). */
+  private checkedSeq = 0;
+  /** Waits for the sheet to go quiet before comparing fingerprints (see QUIET_CHECK_MS). */
+  private quietTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly univer: Univer,
@@ -133,6 +140,12 @@ export class SheetSync {
     );
     // Cell writes may name a stored style; transforms need its keys.
     setStyleResolver(id => this.api.getWorkbook(this.unitId)?.getWorkbook().getStyles().get(id));
+  }
+
+  /** Stops the quiet-time check (the sheet is closing). */
+  dispose() {
+    if (this.quietTimer) clearTimeout(this.quietTimer);
+    this.quietTimer = null;
   }
 
   /** Whether some of this person's edits haven't been confirmed by the room yet. */
@@ -264,6 +277,7 @@ export class SheetSync {
       this.loaded = true;
       this.hooks.onWorkbookLoaded(entries);
       if (entries.length >= SNAPSHOT_EVERY) this.checkpoint(true, true);
+      else this.checkWhenQuiet();
     }
     // Resend what the room doesn't have yet (a batch it confirmed was in `entries`).
     if (this.inflight) this.sendInflight();
@@ -298,7 +312,7 @@ export class SheetSync {
     if (remote.some(isStructural)) {
       // Formulas typed here but not yet confirmed now point elsewhere (they were transformed
       // above, for sending); this workbook still shows them as typed, so write the moved ones.
-      this.apply([...(this.inflight?.mutations ?? []), ...this.buffer].filter(writesFormula));
+      this.apply(pendingFormulas([...(this.inflight?.mutations ?? []), ...this.buffer]));
     }
     this.transformHistory(remote);
     this.confirmedSeq = entry.seq;
@@ -376,10 +390,6 @@ export class SheetSync {
   }
 
   /**
-   * This person's undo and redo history was recorded before a teammate's edit: move it through
-   * that edit, so undoing still changes the cells it changed (not whatever moved into them).
-   */
-  /**
    * Takes back a command that was applied here but can't be sent: runs its undo from this
    * workbook's history (not the focused editor's, which `univerAPI.undo()` would use) and drops it
    * from the history. False if the history's latest entry isn't that command.
@@ -413,16 +423,14 @@ export class SheetSync {
     /* oxlint-enable no-underscore-dangle, typescript/no-unsafe-type-assertion */
   }
 
+  /**
+   * This person's undo and redo history was recorded before a teammate's edit: move it through
+   * that edit, so undoing still changes the cells it changed (not whatever moved into them).
+   */
   private transformHistory(remote: SheetMutation[]) {
     if (remote.length === 0) return;
     const {undo, redo} = this.history();
-    const stacks = [undo, redo];
-    for (const stack of stacks) {
-      for (const item of stack ?? []) {
-        item.undoMutations = asMutationInfos(transform(item.undoMutations, remote, false)[0]);
-        item.redoMutations = asMutationInfos(transform(item.redoMutations, remote, false)[0]);
-      }
-    }
+    transformHistoryStacks(undo ?? [], redo ?? [], remote);
   }
 
   /**
@@ -433,6 +441,7 @@ export class SheetSync {
    */
   private checkpoint(ours: boolean, forceSnapshot = false, verify = false) {
     const seq = this.confirmedSeq;
+    if (!forceSnapshot && !verify) this.checkWhenQuiet();
     if (this.pending || seq === 0) return;
     const snapshot =
       forceSnapshot ||
@@ -443,6 +452,7 @@ export class SheetSync {
     const workbook = this.api.getWorkbook(this.unitId);
     if (!workbook) return;
     if (snapshot) this.snapshotSentSeq = seq;
+    else this.checkedSeq = seq;
     const data = withoutPersonalState(workbook.save());
     void (async () => {
       const hash = await fingerprint(data);
@@ -458,6 +468,22 @@ export class SheetSync {
           : {type: "checksum", seq, hash}
       );
     })();
+  }
+
+  /**
+   * Compares fingerprints once no entry has come for QUIET_CHECK_MS (restarted by each one), if
+   * this workbook is then exactly the room's log and hasn't been compared at that entry yet.
+   * Everyone who has the sheet open is quiet at the same entry, so their fingerprints meet.
+   */
+  private checkWhenQuiet() {
+    if (this.quietTimer) clearTimeout(this.quietTimer);
+    const seq = this.confirmedSeq;
+    this.quietTimer = setTimeout(() => {
+      this.quietTimer = null;
+      if (this.ready && this.confirmedSeq === seq && this.checkedSeq !== seq) {
+        this.checkpoint(false, false, true);
+      }
+    }, QUIET_CHECK_MS);
   }
 
   /**
@@ -546,6 +572,47 @@ async function unpack(message: SheetReceivedMessage): Promise<SheetReceivedMessa
       ? {seq: message.snapshot.seq, data: await gunzipText(message.snapshot.data)}
       : message.snapshot;
   return {...message, snapshot, entries: await Promise.all(message.entries.map(unpackEntry))};
+}
+
+/**
+ * This person's undo and redo history (Univer's stacks, newest last) moved through a teammate's
+ * edit `remote`, made on the sheet as it is now. The newest undo applies to the sheet as it is;
+ * each older one to the sheet as the newer ones leave it, so the teammate's edit is moved over
+ * each undo in turn, from the newest. An item's redo applies where its undo leaves the sheet.
+ * Likewise the redo stack, from its top: each redo applies where the one above it leaves the
+ * sheet, and its undo where it does.
+ */
+export function transformHistoryStacks(
+  undo: IUndoRedoItem[],
+  redo: IUndoRedoItem[],
+  remote: SheetMutation[]
+) {
+  for (const [stack, first] of [
+    [undo, "undoMutations"],
+    [redo, "redoMutations"],
+  ] as const) {
+    const then = first === "undoMutations" ? "redoMutations" : "undoMutations";
+    let r = remote;
+    for (let i = stack.length - 1; i >= 0 && r.length > 0; i--) {
+      const item = stack[i]!;
+      const [moved, rAfter] = transform(item[first], r, false);
+      item[then] = asMutationInfos(transform(item[then], rAfter, false)[0]);
+      item[first] = asMutationInfos(moved);
+      r = rAfter;
+    }
+  }
+}
+
+/**
+ * The formula writes among this person's unconfirmed edits (in order, as the room will have
+ * them), each as it applies to this workbook, which already has the edits after it: moved
+ * through those (a row inserted after typing a formula moves it), and without what a later
+ * edit wrote over it (typing a value over a formula leaves the value).
+ */
+export function pendingFormulas(pending: SheetMutation[]): SheetMutation[] {
+  return pending.flatMap((m, i) =>
+    writesFormula(m) ? transform([m], pending.slice(i + 1), true)[0].filter(writesFormula) : []
+  );
 }
 
 /** Whether a mutation writes a formula into some cell. */
