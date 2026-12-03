@@ -137,6 +137,42 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS message_pinned ON message (pinned_at) WHERE pinned_at IS NOT NULL;
 `;
 
+/**
+ * Mention notifications. `mention_notified`: who has been told about each message (so an edit
+ * that drops a mention and a later one that puts it back tells them once). `mention_outbox`: the
+ * notifications not yet delivered to the workspace's notification room, as JSON (`MentionOutbox`),
+ * and when to try next. Queued in the same step that saves the message, then delivered by the
+ * alarm, which retries until it gets through (see `alarm`).
+ */
+const MENTIONS_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS mention_notified (
+    message_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    PRIMARY KEY (message_id, user_id)
+  );
+  CREATE TABLE IF NOT EXISTS mention_outbox (
+    id TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    due_at INTEGER NOT NULL
+  );
+`;
+/** A queued mention notification: who to tell, about what (see `queueMentions`). */
+type MentionOutbox = {
+  sender: Pick<Attachment, "userId" | "name" | "puzzleId" | "workspaceId">;
+  toUserIds: string[];
+  text: string;
+};
+/** How long before the first retry of a mention notification that didn't get through. */
+const MENTION_RETRY_MIN_MS = 1000;
+/** The longest wait between retries (each waits twice as long as the one before). */
+const MENTION_RETRY_MAX_MS = 5 * 60_000;
+/**
+ * Tries before a mention notification is given up on: retries over about eight minutes, past which
+ * it's no longer news.
+ */
+const MENTION_ATTEMPTS = 10;
+
 function send(ws: WebSocket, message: ChatRoomReceivedMessage) {
   ws.send(JSON.stringify(message));
 }
@@ -195,6 +231,7 @@ export class ChatRoom extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
+    this.sql.exec(MENTIONS_SCHEMA);
   }
 
   /** A reply's quote of message `id` (if it's here and not deleted), as `{replyTo}`. */
@@ -396,7 +433,7 @@ export class ChatRoom extends DurableObject<Env> {
         this.save(botData);
         this.broadcast({type: "message", message: botData, isNew: true});
       }
-      await this.notifyMentions(attachment, m.text);
+      await this.queueMentions(attachment, key, m.text);
     } else if (m.type === "react") {
       const data = this.message(m.messageId);
       if (data && !data.deleted && attachment.userId) {
@@ -436,7 +473,7 @@ export class ChatRoom extends DurableObject<Env> {
       this.save(updated);
       this.broadcast({type: "message", message: updated});
       // Mentions the edit added (not ones already notified when it was sent).
-      if (m.type === "edit") await this.notifyMentions(attachment, m.text, data.text);
+      if (m.type === "edit") await this.queueMentions(attachment, data.id, m.text, data.text);
     } else if (m.type === "pin") {
       const data = this.message(m.messageId);
       if (!data || data.deleted) return;
@@ -450,10 +487,15 @@ export class ChatRoom extends DurableObject<Env> {
   }
 
   /**
-   * Tells anyone @mentioned in `text` (via the workspace's notifications: bell, toast). For an
-   * edit, `previousText`'s mentions were already told.
+   * Tells anyone @mentioned in message `messageId`, whose text is now `text` (via the workspace's
+   * notifications: bell, toast), once per message: an edit tells only who it newly mentions, and
+   * nobody twice. For an edit, `previousText`'s mentions were already told (also those of a
+   * message sent before who was told was recorded).
+   *
+   * Queued in storage along with the message (so a failure to deliver it, or the room going away
+   * meanwhile, doesn't lose it), and delivered by the alarm, set to go off right away.
    */
-  async notifyMentions(sender: Attachment, text: string, previousText = "") {
+  async queueMentions(sender: Attachment, messageId: string, text: string, previousText = "") {
     const already = mentionedIn(previousText);
     const named = [...mentionedIn(text)];
     // "@here" in a puzzle's chat: everyone with this puzzle's chat open now (once, not again when
@@ -464,8 +506,88 @@ export class ChatRoom extends DurableObject<Env> {
         if (userId && !named.includes(userId)) named.push(userId);
       }
     }
-    const toUserIds = named.filter(id => id !== sender.userId && !already.has(id));
+    const told = new Set(
+      this.sql
+        .exec<{user_id: string}>(
+          "SELECT user_id FROM mention_notified WHERE message_id = ?",
+          messageId
+        )
+        .toArray()
+        .map(row => row.user_id)
+    );
+    const toUserIds = named.filter(id => id !== sender.userId && !already.has(id) && !told.has(id));
     if (toUserIds.length === 0) return;
+    for (const to of toUserIds) {
+      this.sql.exec(
+        "INSERT INTO mention_notified (message_id, user_id) VALUES (?, ?)",
+        messageId,
+        to
+      );
+    }
+    const outbox: MentionOutbox = {
+      sender: {
+        userId: sender.userId,
+        name: sender.name,
+        puzzleId: sender.puzzleId,
+        workspaceId: sender.workspaceId,
+      },
+      toUserIds,
+      text: plainMentions(text).slice(0, 280),
+    };
+    const now = Date.now();
+    this.sql.exec(
+      "INSERT INTO mention_outbox (id, data, due_at) VALUES (?, ?, ?)",
+      uuidv7(),
+      JSON.stringify(outbox),
+      now
+    );
+    await this.ctx.storage.setAlarm(now);
+  }
+
+  /**
+   * Delivers the mention notifications due (see `queueMentions`), in the order they were queued.
+   * One that doesn't get through (D1 or the notification room failing for a moment) is tried
+   * again later, waiting longer each time, until it does or `MENTION_ATTEMPTS` run out. The
+   * notification room takes each at most once (see NotificationRoom.broadcast), so one that got
+   * through without this room hearing so isn't shown twice when it's sent again.
+   */
+  async alarm() {
+    const due = this.sql
+      .exec<{id: string; data: string; attempts: number}>(
+        "SELECT id, data, attempts FROM mention_outbox WHERE due_at <= ? ORDER BY id",
+        Date.now()
+      )
+      .toArray();
+    for (const {id, data, attempts} of due) {
+      try {
+        // In order, one at a time.
+        // oxlint-disable-next-line no-await-in-loop, typescript/no-unsafe-type-assertion -- written by queueMentions().
+        await this.notifyMentions(id, JSON.parse(data) as MentionOutbox);
+        this.sql.exec("DELETE FROM mention_outbox WHERE id = ?", id);
+      } catch (error) {
+        if (attempts + 1 >= MENTION_ATTEMPTS) {
+          console.error("Gave up on a mention notification", error);
+          this.sql.exec("DELETE FROM mention_outbox WHERE id = ?", id);
+        } else {
+          console.warn("Couldn't send a mention notification, will try again", error);
+          const wait = Math.min(MENTION_RETRY_MIN_MS * 2 ** attempts, MENTION_RETRY_MAX_MS);
+          this.sql.exec(
+            "UPDATE mention_outbox SET attempts = ?, due_at = ? WHERE id = ?",
+            attempts + 1,
+            Date.now() + wait,
+            id
+          );
+        }
+      }
+    }
+    const next = this.sql
+      .exec<{at: number | null}>("SELECT MIN(due_at) AS at FROM mention_outbox")
+      .one().at;
+    if (next !== null) await this.ctx.storage.setAlarm(next);
+  }
+
+  /** Sends a queued mention notification (`id`, see `queueMentions`) to the notification room. */
+  async notifyMentions(id: string, {sender, toUserIds, text}: MentionOutbox) {
     // The puzzle's name and workspace now (it may have been renamed or moved since); the team
     // chat knows its workspace.
     const puzzle = sender.puzzleId
@@ -486,8 +608,9 @@ export class ChatRoom extends DurableObject<Env> {
         from: {id: sender.userId, name: sender.name},
         puzzleId: puzzle ? sender.puzzleId : null,
         puzzleName: puzzle?.name ?? null,
-        text: plainMentions(text).slice(0, 280),
-      }
+        text,
+      },
+      id
     );
   }
 
@@ -512,6 +635,8 @@ export class ChatRoom extends DurableObject<Env> {
   async clear(puzzleId: string) {
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, "Puzzle deleted");
     await deletePuzzleFiles(this.env.R2, puzzleFilesPrefix("chats", puzzleId));
+    // Mentions not yet delivered go too (the alarm would find nothing to deliver them from).
+    await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
 }
