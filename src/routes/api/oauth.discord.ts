@@ -7,32 +7,10 @@ import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {isOAuthStateFromThisBrowser, redirectWithError} from "@/lib/oauth-state";
 import {m} from "@/paraglide/messages";
+import {discordRedirectUri, guildFromCode} from "@/server/discord-oauth";
 import {invalidateWorkspace} from "@/server/do/workspace";
 import {DiscordService} from "@/server/router/services/discord";
 import {authorizeWorkspaceRequest, safeRedirectPath} from "@/server/workspace-access";
-
-/**
- * The server Discord says the bot was just added to, from the authorization code (Discord returns
- * the guild with the token for the `bot` scope). Needs the app's client secret; without one,
- * returns undefined and the callback can't check the guild against the code.
- */
-async function guildFromCode(code: string, redirectUri: string) {
-  const clientSecret = process.env.DISCORD_CLIENT_SECRET;
-  if (!clientSecret) return undefined;
-  const resp = await fetch("https://discord.com/api/v10/oauth2/token", {
-    method: "POST",
-    headers: {"Content-Type": "application/x-www-form-urlencoded"},
-    body: new URLSearchParams({
-      client_id: process.env.VITE_DISCORD_CLIENT_ID,
-      client_secret: clientSecret,
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: redirectUri,
-    }),
-  });
-  const parsed = z.object({guild: z.object({id: z.string()})}).safeParse(await resp.json());
-  return parsed.success ? parsed.data.guild.id : null;
-}
 
 export const Route = createFileRoute("/api/oauth/discord")({
   server: {
@@ -69,24 +47,23 @@ export const Route = createFileRoute("/api/oauth/discord")({
           }
           return fail(errorMessage);
         }
-        const guildId = z.string().min(1).parse(url.searchParams.get("guild_id"));
+        const guildId = url.searchParams.get("guild_id");
+        if (!guildId) return fail(m.pub_api_oauth_discord_unverified());
 
         // `guild_id` is just a URL parameter, and server ids are public: on its own it doesn't
-        // prove this owner added the bot to that server. Check it against the authorization code
-        // when the client secret is configured...
-        if (!process.env.DISCORD_CLIENT_SECRET) {
-          console.warn(
-            "DISCORD_CLIENT_SECRET isn't set: connecting a Discord server without checking the code"
-          );
-        } else {
-          const code = url.searchParams.get("code");
-          const verifiedGuildId = code
-            ? await guildFromCode(code, `${url.origin}${url.pathname}`)
-            : null;
-          if (verifiedGuildId !== guildId) {
-            return fail(m.pub_api_oauth_discord_unverified());
-          }
+        // prove this owner added the bot to that server (anyone can make a workspace and own it).
+        // Only link the server the authorization code was issued for, which needs the client
+        // secret: without it, nothing can be linked...
+        const clientSecret = process.env.DISCORD_CLIENT_SECRET;
+        if (!clientSecret) {
+          console.error("DISCORD_CLIENT_SECRET isn't set: can't verify a Discord server to link");
+          return fail(m.pub_api_oauth_discord_not_configured());
         }
+        const code = url.searchParams.get("code");
+        const verifiedGuildId = code
+          ? await guildFromCode(code, discordRedirectUri(request.url), clientSecret)
+          : null;
+        if (verifiedGuildId !== guildId) return fail(m.pub_api_oauth_discord_unverified());
         // ...and never take over a server another workspace is already using (its channels would
         // be rewritten or deleted to match this board).
         const taken = await db

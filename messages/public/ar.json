@@ -427,6 +427,7 @@
   "pub_api_oauth_discord_denied": "تم رفض الوصول إلى Discord. حاول مرة أخرى واسمح بالوصول.",
   "pub_api_oauth_discord_unverified": "تعذّر التأكد من وجود البوت على خادم Discord هذا. حاول مرة أخرى.",
   "pub_api_oauth_discord_taken": "خادم Discord هذا متصل بالفعل بمساحة عمل أخرى.",
+  "pub_api_oauth_discord_not_configured": "لم يُعدّ ربط خوادم Discord على هذا الموقع بعد. تواصل مع مسؤول الموقع.",
   "pub_api_oauth_google_expired": "انتهت صلاحية رابط Google هذا. ابدأ من جديد من الإعدادات.",
   "pub_api_oauth_google_denied": "تم رفض الوصول إلى Google. حاول مرة أخرى واسمح بالوصول.",
   "pub_reset_link_expired": "رابط إعادة التعيين هذا استُخدم من قبل أو انتهت صلاحيته. {#link}احصل على رابط جديد{/link}.",
