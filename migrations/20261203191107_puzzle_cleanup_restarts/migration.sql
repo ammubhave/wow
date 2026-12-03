@@ -1,0 +1,1 @@
+ALTER TABLE `deleted_puzzle` ADD `cleanupRestarts` integer DEFAULT 0 NOT NULL;

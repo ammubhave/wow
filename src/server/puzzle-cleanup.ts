@@ -1,6 +1,6 @@
 import {WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep} from "cloudflare:workers";
 import {env} from "cloudflare:workers";
-import {and, eq, isNull, lt, sql} from "drizzle-orm";
+import {and, eq, inArray, isNull, lte, sql} from "drizzle-orm";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
@@ -172,21 +172,51 @@ export async function startPuzzleCleanup(puzzleIds: string[]) {
 
 /** A cleanup normally finishes in seconds; one still pending after this is restarted. */
 const RETRY_AFTER_MS = 60 * 60 * 1000;
+/**
+ * How many times a cleanup is restarted, each wait twice the last: an hour after the delete, then
+ * two, four... the last about five days after. One still failing then won't be fixed by trying
+ * again: when the next restart would have been due, it's logged, once, and left (a count past
+ * this marks it given up).
+ */
+export const MAX_CLEANUP_RESTARTS = 8;
 
-/** Hourly (src/index.ts): restarts cleanups that didn't start or didn't finish. */
-export async function retryPendingPuzzleCleanups() {
+/**
+ * Hourly (src/index.ts): restarts cleanups that didn't start or didn't finish, less and less often
+ * (see MAX_CLEANUP_RESTARTS), and gives up on those that kept failing.
+ */
+export async function retryPendingPuzzleCleanups(now = Date.now()) {
+  const d = schema.deletedPuzzle;
+  // Due once deleted at least RETRY_AFTER_MS × 2^restarts ago.
+  const due = sql`${d.deletedAt} < ${now} - ${RETRY_AFTER_MS} * (1 << ${d.cleanupRestarts})`;
   const pending = await db
-    .select({id: schema.deletedPuzzle.id})
-    .from(schema.deletedPuzzle)
-    .where(
-      and(
-        isNull(schema.deletedPuzzle.cleanedAt),
-        lt(schema.deletedPuzzle.deletedAt, new Date(Date.now() - RETRY_AFTER_MS))
-      )
-    )
+    .select({id: d.id, restarts: d.cleanupRestarts})
+    .from(d)
+    .where(and(isNull(d.cleanedAt), lte(d.cleanupRestarts, MAX_CLEANUP_RESTARTS), due))
     .limit(1000);
-  if (pending.length > 0) {
-    console.log(`Puzzle cleanup: restarting ${pending.length} pending cleanups`);
-    await startPuzzleCleanup(pending.map(row => row.id));
+  const restart = pending.filter(row => row.restarts < MAX_CLEANUP_RESTARTS).map(row => row.id);
+  const givenUp = pending.filter(row => row.restarts === MAX_CLEANUP_RESTARTS).map(row => row.id);
+  // Counted before starting, so a start that fails still counts (the next one waits longer).
+  for (const ids of chunks([...restart, ...givenUp])) {
+    // oxlint-disable-next-line no-await-in-loop -- a few batches at most.
+    await db
+      .update(d)
+      .set({cleanupRestarts: sql`${d.cleanupRestarts} + 1`})
+      .where(inArray(d.id, ids));
   }
+  if (givenUp.length > 0) {
+    console.error(
+      `Puzzle cleanup: giving up on ${givenUp.length} cleanups after ${MAX_CLEANUP_RESTARTS} restarts: ${givenUp.join(", ")}`
+    );
+  }
+  if (restart.length > 0) {
+    console.log(`Puzzle cleanup: restarting ${restart.length} pending cleanups`);
+    await startPuzzleCleanup(restart);
+  }
+}
+
+/** `ids` in chunks small enough for one D1 statement's parameters. */
+function chunks(ids: string[]) {
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += BATCH_SIZE) out.push(ids.slice(i, i + BATCH_SIZE));
+  return out;
 }
