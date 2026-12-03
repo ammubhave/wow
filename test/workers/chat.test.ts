@@ -1,9 +1,16 @@
 import {listDurableObjectIds, runInDurableObject} from "cloudflare:test";
 import {env} from "cloudflare:workers";
 import {v7 as uuidv7} from "uuid";
-import {beforeAll, describe, expect, it} from "vite-plus/test";
+import {afterEach, beforeAll, describe, expect, it, vi} from "vite-plus/test";
 
-import type {ChatMessage, ChatRoom, ChatRoomReceivedMessage} from "@/server/do/chat";
+import {
+  type ChatMessage,
+  type ChatRoom,
+  type ChatRoomReceivedMessage,
+  TEAM_CHAT_WORKSPACE_HEADER,
+  teamChatRoomName,
+} from "@/server/do/chat";
+import {NOTIFICATION_USER_HEADER} from "@/server/do/notification";
 import {READ_ONLY_HEADER} from "@/server/workspace-access";
 
 import {migrate} from "./db";
@@ -211,5 +218,102 @@ describe("chat messages", () => {
     );
     expect(left.filter(t => !t.name.startsWith("_cf"))).toEqual([]);
     expect((await listDurableObjectIds(env.CHAT_ROOMS)).length).toBeGreaterThan(0);
+  });
+});
+
+/** A team chat to post in as Carol, and Ada's and Bob's notification sockets. */
+async function teamChat() {
+  const workspaceId = crypto.randomUUID();
+  const stub = env.CHAT_ROOMS.getByName(teamChatRoomName(workspaceId));
+  const chat = await openSocket(stub, `https://wow.test/api/workspaces/waffles/chat`, {
+    [TEAM_CHAT_WORKSPACE_HEADER]: workspaceId,
+  });
+  await chat.next<Snapshot>(m => m.type === "snapshot");
+  // Signed in as Carol (the test has no session to sign in with).
+  await runInDurableObject(stub, (_room: ChatRoom, state) => {
+    for (const ws of state.getWebSockets()) {
+      ws.serializeAttachment({...ws.deserializeAttachment(), userId: "carol", name: "Carol"});
+    }
+  });
+  const notifications = env.NOTIFICATION_ROOMS.getByName(workspaceId);
+  const listen = async (userId: string) => {
+    const socket = await openSocket(notifications, "https://wow.test/", {
+      [NOTIFICATION_USER_HEADER]: userId,
+    });
+    await socket.next(m => m.type === "readState");
+    return socket;
+  };
+  return {chat, ada: await listen("ada"), bob: await listen("bob")};
+}
+
+const mentionOf = (userId: string) => `[@${userId}](#mention-${userId})`;
+const isMention = (m: {type: string}) => m.type === "mention";
+type Rooms = typeof env.NOTIFICATION_ROOMS;
+
+/** Has the chat's first call to the notification room go through `first` instead. */
+function interceptFirstCall(
+  first: (room: ReturnType<Rooms["getByName"]>) => Partial<ReturnType<Rooms["getByName"]>>
+) {
+  const getByName = env.NOTIFICATION_ROOMS.getByName.bind(env.NOTIFICATION_ROOMS);
+  const calls = {count: 0};
+  vi.spyOn(env.NOTIFICATION_ROOMS, "getByName").mockImplementation((name, options) => {
+    calls.count++;
+    const room = getByName(name, options);
+    // A stand-in for the one call the test needs.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return calls.count === 1 ? (first(room) as typeof room) : room;
+  });
+  return calls;
+}
+
+describe("mention notifications", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("delivers a mention whose first try failed, once", async () => {
+    const {chat, ada} = await teamChat();
+    const calls = interceptFirstCall(() => ({
+      broadcast: () => Promise.reject(new Error("Notification room unavailable")),
+    }));
+    chat.send({type: "send", text: `${mentionOf("ada")} look`});
+    expect(await ada.next(isMention)).toMatchObject({text: "@ada look"});
+    expect(calls.count).toBe(2);
+    await expect(ada.next(isMention, 300)).rejects.toThrow();
+  });
+
+  it("doesn't notify twice when a try got through but its answer was lost", async () => {
+    const {chat, ada} = await teamChat();
+    const calls = interceptFirstCall(room => ({
+      broadcast: async (...args: Parameters<typeof room.broadcast>) => {
+        await room.broadcast(...args);
+        throw new Error("Connection lost");
+      },
+    }));
+    chat.send({type: "send", text: `${mentionOf("ada")} look`});
+    await ada.next(isMention);
+    await vi.waitFor(() => expect(calls.count).toBe(2), {timeout: 5000});
+    await expect(ada.next(isMention, 300)).rejects.toThrow();
+  });
+
+  it("tells someone once per message, however its mentions are edited", async () => {
+    const {chat, ada, bob} = await teamChat();
+    chat.send({type: "send", text: `${mentionOf("ada")} look`});
+    const {message} = await chat.next<{message: ChatMessage}>(m => m.type === "message" && m.isNew);
+    await ada.next(isMention);
+
+    chat.send({type: "edit", messageId: message.id, text: "never mind"});
+    await chat.next(m => m.type === "message" && m.message.text === "never mind");
+    chat.send({type: "edit", messageId: message.id, text: `${mentionOf("ada")} look again`});
+    await chat.next(m => m.type === "message" && m.message.text.endsWith("look again"));
+    chat.send({
+      type: "edit",
+      messageId: message.id,
+      text: `${mentionOf("ada")} ${mentionOf("bob")} look again`,
+    });
+    // Bob is new to it; Ada was told already.
+    expect(await bob.next(isMention)).toMatchObject({
+      text: "@ada @bob look again",
+      toUserIds: ["bob"],
+    });
+    await expect(ada.next(isMention, 300)).rejects.toThrow();
   });
 });

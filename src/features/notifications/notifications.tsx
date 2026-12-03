@@ -302,6 +302,11 @@ export function NotificationsWebSocket({
       const key = notificationsQueryKey(workspaceSlug);
       const hasOlderKey = hasOlderQueryKey(workspaceSlug);
       if (message.type === "history") {
+        // What's read first, so the history never counts as unread before it's known.
+        if (message.readState) {
+          const {seenAt, readIds} = message.readState;
+          queryClient.setQueryData<ReadState>(readStateQueryKey(workspaceSlug), {seenAt, readIds});
+        }
         // On reconnecting: older pages already loaded stay, if the new history reaches them.
         const loaded = queryClient.getQueryData<WorkspaceNotification[]>(key) ?? [];
         const oldest = message.notifications.at(-1);
