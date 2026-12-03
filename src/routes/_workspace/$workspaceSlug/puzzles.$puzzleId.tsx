@@ -3,7 +3,7 @@ import {Button, buttonVariants, Chip, Spinner, Tabs, Tooltip} from "@heroui/reac
 import {useMutation} from "@tanstack/react-query";
 import {createFileRoute, useNavigate} from "@tanstack/react-router";
 import {ExternalLinkIcon, PresentationIcon, SheetIcon, TimerIcon} from "lucide-react";
-import {type ReactNode, useEffect, useState} from "react";
+import {useEffect, useState} from "react";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 import {useMediaQuery} from "usehooks-ts";
@@ -62,6 +62,7 @@ function RouteComponent() {
   const navigate = useNavigate();
   // Phones get one view at a time (tabs) instead of side-by-side panels.
   const isWide = useMediaQuery("(min-width: 768px)");
+  const {view} = Route.useSearch();
 
   // A solved puzzle's tab says so: "✓ Tide Tables | WOW".
   const isSolved = puzzle.data?.status === "solved" || puzzle.data?.status === "backsolved";
@@ -86,35 +87,57 @@ function RouteComponent() {
   );
   const chat = <Chat key={puzzleId} puzzleId={puzzleId} />;
 
-  if (!isWide) {
-    return (
-      // min-w-0: as a flex item it would otherwise grow to its widest content, not the screen.
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PresencesWebSocket workspaceSlug={workspaceSlug} puzzleId={puzzleId}>
-          <WorksheetPane puzzle={puzzle.data} phone={{chat, info}} />
-        </PresencesWebSocket>
-      </main>
-    );
-  }
+  // The same tree at every width, only styled differently, so crossing the breakpoint (turning a
+  // phone, resizing a window) never rebuilds it: rebuilt, the chat would lose what you were typing
+  // and the sheet would load all over again. On a phone the side column covers the sheet, below
+  // the tab bar, showing just the details or just the chat when that's the view (and nothing
+  // otherwise: both stay mounted, so chat keeps its connection and history); the handles hide.
+  const phone = !isWide;
+  const sideView = phone && (view === "chat" || view === "info") ? view : null;
+  // The panels' own inline styles (a flex share, touch handling for dragging) win over plain
+  // classes, so a phone's overrides of them are `!important`. Its touch-action set back to auto
+  // lets a phone pinch-zoom and pan as it would outside the panels, with nothing to drag.
+  const phoneTouch = phone && "touch-auto!";
 
   return (
-    <main className="flex flex-1 flex-col">
+    // min-w-0: as a flex item it would otherwise grow to its widest content, not the screen.
+    <main className={cn("flex flex-1 flex-col", phone && "min-h-0 min-w-0")}>
       <PresencesWebSocket workspaceSlug={workspaceSlug} puzzleId={puzzleId}>
-        <div className="flex flex-1">
-          <Resizable orientation="horizontal">
-            <Resizable.Panel defaultSize={75} className="flex min-h-0 flex-col">
-              <WorksheetPane puzzle={puzzle.data} />
+        <div className={cn("flex flex-1", phone && "relative min-h-0 min-w-0")}>
+          <Resizable
+            orientation="horizontal"
+            className={cn(
+              phoneTouch,
+              // Below the tab bar (h-10), over the sheet.
+              phone &&
+                "[&>#puzzle-side]:absolute [&>#puzzle-side]:inset-x-0 [&>#puzzle-side]:top-10 [&>#puzzle-side]:bottom-0",
+              phone && !sideView && "[&>#puzzle-side]:hidden!"
+            )}>
+            <Resizable.Panel defaultSize={75} className={cn("flex min-h-0 flex-col", phoneTouch)}>
+              <WorksheetPane puzzle={puzzle.data} phone={phone} />
             </Resizable.Panel>
-            <Resizable.Handle type="drag" />
+            <Resizable.Handle type="drag" className={cn(phone && "hidden!")} />
             {/* Wide enough for an answer and tags; the info half tall enough, on a laptop, for its
                 fields, guesses and the start of the notes (it scrolls for the rest). */}
-            <Resizable.Panel defaultSize={25}>
-              <Resizable orientation="vertical">
-                <Resizable.Panel defaultSize={55} className="flex">
+            <Resizable.Panel id="puzzle-side" defaultSize={25} className={cn(phoneTouch)}>
+              <Resizable
+                orientation="vertical"
+                className={cn(
+                  phoneTouch,
+                  sideView === "chat" && "[&>#puzzle-info]:hidden!",
+                  sideView === "info" && "[&>#puzzle-chat]:hidden!"
+                )}>
+                <Resizable.Panel
+                  id="puzzle-info"
+                  defaultSize={55}
+                  className={cn("flex", phoneTouch)}>
                   {info}
                 </Resizable.Panel>
-                <Resizable.Handle type="drag" />
-                <Resizable.Panel defaultSize={45} className="flex flex-col">
+                <Resizable.Handle type="drag" className={cn(phone && "hidden!")} />
+                <Resizable.Panel
+                  id="puzzle-chat"
+                  defaultSize={45}
+                  className={cn("flex flex-col", phoneTouch)}>
                   {chat}
                 </Resizable.Panel>
               </Resizable>
@@ -173,8 +196,8 @@ function WorksheetPane({
     googleSpreadsheetId: string | null;
     googleFileJob: GoogleFileJob | null;
   };
-  /** On phones, chat and the details panel become tabs here too. */
-  phone?: {chat: ReactNode; info: ReactNode};
+  /** On phones, chat and the details panel become tabs here too (shown over this pane). */
+  phone: boolean;
 }) {
   const navigate = useNavigate({from: Route.fullPath});
   const isReadOnly = useIsReadOnly();
@@ -302,21 +325,6 @@ function WorksheetPane({
           )}>
           <PuzzleWhiteboard puzzleId={puzzle.id} />
         </div>
-      )}
-      {phone && (
-        <>
-          {/* Kept mounted (hidden) so chat keeps its connection and unread history. */}
-          <div className={cn("flex min-h-0 flex-1 flex-col", view !== "chat" && "hidden")}>
-            {phone.chat}
-          </div>
-          <div
-            className={cn(
-              "flex min-h-0 min-w-0 flex-1 overflow-auto",
-              view !== "info" && "hidden"
-            )}>
-            {phone.info}
-          </div>
-        </>
       )}
     </>
   );

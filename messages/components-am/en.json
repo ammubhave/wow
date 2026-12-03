@@ -399,6 +399,16 @@
   "ca_account_delete_body": "We will sign you out and remove you from all workspaces. You cannot undo this.",
   "ca_account_type_delete_label": "Type \"delete\" to confirm",
   "ca_chat_scroll_newest": "Scroll to newest",
+  "ca_chat_new_messages": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} new message",
+        "countPlural=other": "{count} new messages"
+      }
+    }
+  ],
   "ca_chat_typing_one": "{name} is typing",
   "ca_chat_typing_few": "{names} and {last} are typing",
   "ca_chat_typing_many": "{names} and {count} others are typing",
