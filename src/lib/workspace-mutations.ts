@@ -26,7 +26,7 @@ import {
 import {toast} from "sonner";
 import {v7 as uuid7} from "uuid";
 
-import {solvedByAnswer, withAddedAnswer} from "@/lib/answers";
+import {joinAnswers, solvedByAnswer, withAddedAnswer} from "@/lib/answers";
 import {feedersUnder, isWithin, placeAmong} from "@/lib/board-order";
 import {client as rpcClient, orpc} from "@/lib/orpc";
 import {applyTagChanges} from "@/lib/tag-changes";
@@ -178,7 +178,7 @@ export function updatePuzzle(wire: Wire, input: RouterInputs["puzzles"]["update"
   const patch: Partial<WirePuzzle> = defined({
     ...fields,
     // Mirror the server's input transforms.
-    answer: answer === undefined ? undefined : (answer?.toUpperCase() ?? null),
+    answer: answer === undefined || answer === null ? answer : joinAnswers(answer.split("\n")),
     comment: comment === undefined ? undefined : comment || null,
   });
   // `parentPuzzleId` is a round id (move there, unassigned) or a meta puzzle id (move under it).

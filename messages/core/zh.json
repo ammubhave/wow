@@ -25,6 +25,7 @@
   "core_server_puzzle_own_parent": "谜题不能是自己的上级。",
   "core_server_puzzle_feed_meta_only": "谜题只能作为元谜题的子谜题。",
   "core_server_puzzle_meta_cycle": "元谜题不能成为其子谜题的子谜题。",
+  "core_server_puzzle_answer_changed": "有人刚刚修改了答案。请检查后重试。",
   "core_server_puzzle_round_or_parent_not_found": "找不到轮次或上级谜题。",
   "core_server_puzzle_solved": "谜题 {name} 已解！",
   "core_server_puzzle_meta_not_found": "找不到元谜题。",

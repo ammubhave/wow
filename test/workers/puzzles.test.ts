@@ -1,15 +1,62 @@
 import {call} from "@orpc/server";
 import {eq} from "drizzle-orm";
-import {beforeAll, describe, expect, it, vi} from "vite-plus/test";
+import {afterEach, beforeAll, describe, expect, it, vi} from "vite-plus/test";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {getWorkspaceGuesses} from "@/server/do/workspace";
 import {puzzlesRouter} from "@/server/router/puzzles";
+import {NotificationService} from "@/server/router/services/notification";
 
 import {migrate} from "./db";
 
 beforeAll(migrate);
+afterEach(() => {
+  vi.restoreAllMocks();
+  between.run = () => Promise.resolve();
+});
+
+/** Runs just before `create` adds its puzzle: a teammate's edit landing after it read the board. */
+const between = vi.hoisted(() => ({run: (): Promise<unknown> => Promise.resolve()}));
+vi.mock("@/server/puzzle-cleanup", async importOriginal => {
+  const original = await importOriginal<typeof import("@/server/puzzle-cleanup")>();
+  return {
+    ...original,
+    isDeletedPuzzleId: async (id: string) => {
+      await between.run();
+      return original.isDeletedPuzzleId(id);
+    },
+  };
+});
+
+/**
+ * Runs `teammate` just before the next batch write: their edit lands after this request read the
+ * puzzle, and before its write.
+ */
+function beforeNextWrite(teammate: () => Promise<unknown>) {
+  const batch = db.batch.bind(db);
+  vi.spyOn(db, "batch").mockImplementationOnce(async queries => {
+    await teammate();
+    return batch(queries);
+  });
+}
+
+/** The solve notices sent (the notification room itself is notification.test.ts's). */
+const broadcasts = () =>
+  vi.spyOn(NotificationService.prototype, "broadcast").mockResolvedValue(undefined);
+
+/** The workspace's puzzle activity log: [subType, field]. */
+async function logEntries(workspaceId: string) {
+  const rows = await db
+    .select()
+    .from(schema.puzzleActivityLogEntry)
+    .innerJoin(
+      schema.activityLogEntry,
+      eq(schema.activityLogEntry.id, schema.puzzleActivityLogEntry.activityLogEntryId)
+    )
+    .where(eq(schema.activityLogEntry.workspaceId, workspaceId));
+  return rows.map(r => [r.puzzle_activity_log_entry.subType, r.puzzle_activity_log_entry.field]);
+}
 
 const id = () => crypto.randomUUID();
 
@@ -188,6 +235,155 @@ describe("changing metas at the same time as someone else", () => {
     );
     expect(await get(feeder)).toMatchObject({parentPuzzleId: null, roundId: otherRound});
     expect((await get(subMeta))?.parentPuzzleId).toBe(meta);
+  });
+});
+
+describe("what an update logs and announces", () => {
+  it("is the change its write made: a puzzle two people mark solved is announced once", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const puzzleId = await puzzle(roundId);
+    const sent = broadcasts();
+    const solve = () =>
+      call(
+        puzzlesRouter.update,
+        {workspaceSlug: workspaceId, id: puzzleId, status: "solved"},
+        context
+      );
+    beforeNextWrite(solve);
+    await solve();
+    expect((await get(puzzleId))?.status).toBe("solved");
+    expect(sent.mock.calls.filter(([, n]) => n.type === "solved")).toHaveLength(1);
+    expect(await logEntries(workspaceId)).toEqual([["updateStatus", "solved"]]);
+  });
+
+  it("is still the change, when it's written over a teammate's", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const puzzleId = await puzzle(roundId);
+    const sent = broadcasts();
+    beforeNextWrite(() =>
+      db.update(schema.puzzle).set({status: "stuck"}).where(eq(schema.puzzle.id, puzzleId))
+    );
+    await call(
+      puzzlesRouter.update,
+      {workspaceSlug: workspaceId, id: puzzleId, status: "solved"},
+      context
+    );
+    const [notice] = sent.mock.calls.map(([, n]) => n);
+    expect(notice).toMatchObject({type: "solved", puzzleId});
+    expect(await logEntries(workspaceId)).toEqual([["updateStatus", "solved"]]);
+  });
+
+  it("doesn't let a typed answer wipe out a correct guess that just came in", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const puzzleId = await puzzle(roundId, {answerCount: 2, answer: "LAMP"});
+    const sent = broadcasts();
+    beforeNextWrite(() =>
+      call(
+        puzzlesRouter.update,
+        {workspaceSlug: workspaceId, id: puzzleId, addAnswer: "beacon"},
+        context
+      )
+    );
+    // Typed with only LAMP there: it'd replace LAMP + BEACON.
+    await expect(
+      call(
+        puzzlesRouter.update,
+        {workspaceSlug: workspaceId, id: puzzleId, answer: "LAMP\nTORCH", status: "solved"},
+        context
+      )
+    ).rejects.toMatchObject({code: "CONFLICT"});
+    expect(await get(puzzleId)).toMatchObject({answer: "LAMP\nBEACON", status: "solved"});
+    // Only the guess's.
+    expect(sent.mock.calls).toHaveLength(1);
+    expect(await logEntries(workspaceId)).toEqual([
+      ["updateAnswer", "LAMP\nBEACON"],
+      ["updateStatus", "solved"],
+    ]);
+  });
+
+  it("is nothing when the meta check refuses the write", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const meta = await puzzle(roundId, {isMetaPuzzle: true});
+    const puzzleId = await puzzle(roundId);
+    const sent = broadcasts();
+    beforeNextWrite(() =>
+      db.update(schema.puzzle).set({isMetaPuzzle: false}).where(eq(schema.puzzle.id, meta))
+    );
+    await expect(
+      call(
+        puzzlesRouter.update,
+        {
+          workspaceSlug: workspaceId,
+          id: puzzleId,
+          parentPuzzleId: meta,
+          answer: "BEACON",
+          status: "solved",
+        },
+        context
+      )
+    ).rejects.toMatchObject({code: "BAD_REQUEST"});
+    expect(await get(puzzleId)).toMatchObject({answer: null, status: null, parentPuzzleId: null});
+    expect(sent).not.toHaveBeenCalled();
+    expect(await logEntries(workspaceId)).toEqual([]);
+  });
+
+  it("trims answers, and takes one of only spaces, or none, as clearing it (not logged)", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const puzzleId = await puzzle(roundId);
+    const answer = (value: string | null) =>
+      call(
+        puzzlesRouter.update,
+        {workspaceSlug: workspaceId, id: puzzleId, answer: value},
+        context
+      );
+    await answer("  beacon \n");
+    expect((await get(puzzleId))?.answer).toBe("BEACON");
+    await answer("   ");
+    expect((await get(puzzleId))?.answer).toBeNull();
+    await answer("lamp");
+    await answer(null);
+    expect((await get(puzzleId))?.answer).toBeNull();
+    expect(await logEntries(workspaceId)).toEqual([
+      ["updateAnswer", "BEACON"],
+      ["updateAnswer", "LAMP"],
+    ]);
+  });
+});
+
+/** `create`'s input for a feeder of `parentPuzzleId`. */
+const feeder = (workspaceId: string, parentPuzzleId: string) => ({
+  workspaceSlug: workspaceId,
+  type: "puzzle" as const,
+  id: id(),
+  parentPuzzleId,
+  name: "Feeder",
+  tags: [],
+  link: "",
+});
+
+describe("puzzles.create", () => {
+  it("puts a feeder in its meta's round as it is when it's added", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const otherRound = id();
+    await db.insert(schema.round).values({id: otherRound, workspaceId, name: "Other"});
+    const meta = await puzzle(roundId, {isMetaPuzzle: true});
+    between.run = () =>
+      db.update(schema.puzzle).set({roundId: otherRound}).where(eq(schema.puzzle.id, meta));
+    const created = await call(puzzlesRouter.create, feeder(workspaceId, meta), context);
+    expect(await get(created.id)).toMatchObject({parentPuzzleId: meta, roundId: otherRound});
+  });
+
+  it("doesn't add a feeder to a puzzle that just stopped being a meta", async () => {
+    const {workspaceId, roundId, context} = await setup();
+    const meta = await puzzle(roundId, {isMetaPuzzle: true});
+    between.run = () =>
+      db.update(schema.puzzle).set({isMetaPuzzle: false}).where(eq(schema.puzzle.id, meta));
+    const input = feeder(workspaceId, meta);
+    await expect(call(puzzlesRouter.create, input, context)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+    expect(await get(input.id)).toBeUndefined();
+    expect(await logEntries(workspaceId)).toEqual([]);
   });
 });
 

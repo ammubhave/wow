@@ -1,14 +1,14 @@
 import {ORPCError} from "@orpc/server";
 import {waitUntil} from "cloudflare:workers";
 import {and, desc, eq, isNull, notExists, sql} from "drizzle-orm";
+import type {SQLiteColumn} from "drizzle-orm/sqlite-core";
 import {v7 as uuid7} from "uuid";
 import {z} from "zod";
 
-import {solvedByAnswer, withAddedAnswer} from "@/lib/answers";
+import {joinAnswers, solvedByAnswer, withAddedAnswer} from "@/lib/answers";
 import {isWithin, placeAmong, placeSchema} from "@/lib/board-order";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import {invariant} from "@/lib/invariant";
 import {m} from "@/paraglide/messages";
 
 import {invalidateWorkspace} from "../do/workspace";
@@ -137,49 +137,12 @@ function placeAtEnd(
   return placeAmong(siblings, moved.id, {end: true});
 }
 
-/**
- * Adds `added` to a puzzle's answers as they are now (`withAddedAnswer`), and marks it solved once
- * all are in. The write only happens if its answer and status are still what was read, else it's
- * read again: a teammate's answer saved in between isn't lost. Null when it changed nothing.
- */
-async function addAnswer(puzzleId: string, added: string) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    // oxlint-disable-next-line no-await-in-loop -- each try reads what the last one lost to.
-    const before = await db
-      .select({
-        answer: schema.puzzle.answer,
-        status: schema.puzzle.status,
-        answerCount: schema.puzzle.answerCount,
-      })
-      .from(schema.puzzle)
-      .where(eq(schema.puzzle.id, puzzleId))
-      .get();
-    if (!before) throw new ORPCError("NOT_FOUND");
-    const answer = withAddedAnswer(before.answer, added, before.answerCount);
-    const solved = solvedByAnswer(answer, before);
-    const status = "status" in solved ? solved.status : undefined;
-    // Already in (it may still need marking solved, as when all answers already were).
-    if (answer === before.answer && status === undefined) return null;
-    // oxlint-disable-next-line no-await-in-loop -- as above.
-    const written = await db
-      .update(schema.puzzle)
-      .set({answer, status})
-      .where(
-        and(
-          eq(schema.puzzle.id, puzzleId),
-          before.answer === null
-            ? isNull(schema.puzzle.answer)
-            : eq(schema.puzzle.answer, before.answer),
-          before.status === null
-            ? isNull(schema.puzzle.status)
-            : eq(schema.puzzle.status, before.status)
-        )
-      )
-      .returning({id: schema.puzzle.id});
-    if (written.length > 0) return {before, answer, status};
-  }
-  throw new ORPCError("CONFLICT");
-}
+/** Where `column` still holds `value` (null included). */
+const stillIs = (column: SQLiteColumn, value: string | null) =>
+  value === null ? isNull(column) : eq(column, value);
+
+/** How many times `update` tries, when teammates' edits keep landing between its read and write. */
+const UPDATE_ATTEMPTS = 5;
 
 export const puzzlesRouter = {
   create: procedure
@@ -251,14 +214,14 @@ export const puzzlesRouter = {
       }
 
       const link = input.link.trim();
+      const metaId = "parentPuzzleId" in input ? input.parentPuzzleId : null;
       const values = {
         id: input.id ?? uuid7(),
         name: input.name,
         tags: input.tags,
         link,
-        roundId,
         isMetaPuzzle: input.type === "meta-puzzle",
-        parentPuzzleId: "parentPuzzleId" in input ? input.parentPuzzleId : null,
+        parentPuzzleId: metaId,
         importance: "normal",
         // Its Google file is made next (PuzzleSheetWorkflow); its page says so meanwhile.
         googleFileJob:
@@ -274,36 +237,55 @@ export const puzzlesRouter = {
         .innerJoin(schema.round, eq(schema.round.id, schema.puzzle.roundId))
         .where(and(eq(schema.round.workspaceId, workspace.id), eq(schema.puzzle.link, link)));
       const literal = <T>(value: T, column: string) => sql<T>`${value}`.as(column);
-      const puzzle = link
-        ? await db
-            .insert(schema.puzzle)
-            .select(
-              db
-                .select({
-                  id: literal(values.id, "id"),
-                  name: literal(values.name, "name"),
-                  tags: literal(JSON.stringify(values.tags), "tags"),
-                  link: literal(link, "link"),
-                  roundId: literal(roundId, "roundId"),
-                  isMetaPuzzle: literal(values.isMetaPuzzle ? 1 : 0, "isMetaPuzzle"),
-                  parentPuzzleId: literal(values.parentPuzzleId, "parentPuzzleId"),
-                  importance: literal(values.importance, "importance"),
-                  googleFileJob: literal(
-                    values.googleFileJob ? JSON.stringify(values.googleFileJob) : null,
-                    "googleFileJob"
-                  ),
-                })
-                .from(schema.round)
-                .where(and(eq(schema.round.id, roundId), notExists(sameLink)))
+      // A feeder goes onto its meta only if it's still one, into its round as it is then (as
+      // `update` and `move` do), not the round it was in when read above.
+      const puzzle = await db
+        .insert(schema.puzzle)
+        .select(
+          db
+            .select({
+              id: literal(values.id, "id"),
+              name: literal(values.name, "name"),
+              tags: literal(JSON.stringify(values.tags), "tags"),
+              link: literal(link, "link"),
+              roundId: sql<string>`${schema.round.id}`.as("roundId"),
+              isMetaPuzzle: literal(values.isMetaPuzzle ? 1 : 0, "isMetaPuzzle"),
+              parentPuzzleId: literal(values.parentPuzzleId, "parentPuzzleId"),
+              importance: literal(values.importance, "importance"),
+              googleFileJob: literal(
+                values.googleFileJob ? JSON.stringify(values.googleFileJob) : null,
+                "googleFileJob"
+              ),
+            })
+            .from(schema.round)
+            .where(
+              and(
+                eq(schema.round.id, metaId === null ? roundId : roundOf(metaId)),
+                metaId === null ? undefined : canFeed(values.id, metaId),
+                link ? notExists(sameLink) : undefined
+              )
             )
-            .returning()
-            .then(rows => rows[0])
-        : await db
-            .insert(schema.puzzle)
-            .values(values)
-            .returning()
-            .then(rows => rows[0]);
+        )
+        .returning()
+        .then(rows => rows[0]);
       if (!puzzle) {
+        if (metaId !== null) {
+          const meta = await db
+            .select({isMetaPuzzle: schema.puzzle.isMetaPuzzle})
+            .from(schema.puzzle)
+            .where(eq(schema.puzzle.id, metaId))
+            .get();
+          if (!meta) {
+            throw new ORPCError("NOT_FOUND", {message: m.core_server_puzzle_meta_not_found()});
+          }
+          if (!meta.isMetaPuzzle) {
+            throw new ORPCError("BAD_REQUEST", {message: m.core_server_puzzle_feed_meta_only()});
+          }
+        }
+        // Not the meta, so the link, or the round was deleted meanwhile.
+        if (!link) {
+          throw new ORPCError("NOT_FOUND", {message: m.core_server_puzzle_round_not_found()});
+        }
         const existing = await db
           .select({id: schema.puzzle.id, name: schema.puzzle.name})
           .from(schema.puzzle)
@@ -317,7 +299,6 @@ export const puzzlesRouter = {
           data: {puzzleId: existing?.id ?? null, name: existing?.name ?? null},
         });
       }
-      invariant(puzzle);
 
       // Independent of Google Drive being connected.
       if (input.type === "meta-puzzle" && input.assignUnassignedPuzzles) {
@@ -354,10 +335,12 @@ export const puzzlesRouter = {
         id: z.string(),
         parentPuzzleId: z.string().nullable().optional(),
         name: z.string().min(1).max(NAME_MAX).optional(),
+        // One per line (several answers), stored as `joinAnswers` keeps them: trimmed, uppercased,
+        // and nothing but spaces is no answer.
         answer: z
           .string()
           .max(ANSWER_MAX)
-          .transform(v => v.toUpperCase())
+          .transform(v => joinAnswers(v.split("\n")))
           .nullable()
           .optional(),
         status: z.string().max(STATUS_MAX).nullable().optional(),
@@ -389,21 +372,24 @@ export const puzzlesRouter = {
     .use(preauthorize)
     .handler(async ({context, input}) => {
       const workspaceId = context.workspace.id;
-      const puzzle = await db
-        .select({
-          id: schema.puzzle.id,
-          name: schema.puzzle.name,
-          answer: schema.puzzle.answer,
-          status: schema.puzzle.status,
-          importance: schema.puzzle.importance,
-          roundId: schema.puzzle.roundId,
-          parentPuzzleId: schema.puzzle.parentPuzzleId,
-          isMetaPuzzle: schema.puzzle.isMetaPuzzle,
-        })
-        .from(schema.puzzle)
-        .innerJoin(schema.round, eq(schema.puzzle.roundId, schema.round.id))
-        .where(and(eq(schema.puzzle.id, input.id), eq(schema.round.workspaceId, workspaceId)))
-        .get();
+      const read = () =>
+        db
+          .select({
+            id: schema.puzzle.id,
+            name: schema.puzzle.name,
+            answer: schema.puzzle.answer,
+            answerCount: schema.puzzle.answerCount,
+            status: schema.puzzle.status,
+            importance: schema.puzzle.importance,
+            roundId: schema.puzzle.roundId,
+            parentPuzzleId: schema.puzzle.parentPuzzleId,
+            isMetaPuzzle: schema.puzzle.isMetaPuzzle,
+          })
+          .from(schema.puzzle)
+          .innerJoin(schema.round, eq(schema.puzzle.roundId, schema.round.id))
+          .where(and(eq(schema.puzzle.id, input.id), eq(schema.round.workspaceId, workspaceId)))
+          .get();
+      let puzzle = await read();
       if (!puzzle) throw new ORPCError("NOT_FOUND");
 
       // `parentPuzzleId` is either a round id (move to that round, unassigned) or a puzzle id
@@ -471,48 +457,118 @@ export const puzzlesRouter = {
         }
       }
 
-      // A correct guess: added to the answers as they are now, written only if they're still
-      // those (retried otherwise), so two answers called in at once both stay.
-      let answerAdded = false;
-      if (input.addAnswer !== undefined) {
-        const added = await addAnswer(puzzle.id, input.addAnswer);
-        if (added) {
-          answerAdded = true;
-          // As if the client had sent them: the activity log and solve notice below follow.
-          puzzle.answer = added.before.answer;
-          puzzle.status = added.before.status;
-          input.answer = added.answer;
-          input.status = added.status;
-        } else {
-          input.answer = undefined;
-          input.status = undefined;
+      let commentUpdatedAt = undefined;
+      let commentUpdatedBy = undefined;
+      if (input.comment !== undefined) {
+        commentUpdatedAt = new Date();
+        commentUpdatedBy = context.session.user.name;
+      }
+      // Onto a meta: only if it still is one, without making a loop, into its round as it is then.
+      const metaId = roundId === undefined ? null : (input.parentPuzzleId ?? null);
+
+      // The write only happens if the answer and status are still what was read, else it's read
+      // again: what's logged and announced (a solve!) is the change this write made, so two people
+      // marking it solved at once announce it once, and a correct guess (`addAnswer`) adds to the
+      // answers as they are, so two called in at once both stay.
+      let answer: string | null | undefined;
+      let status: string | null | undefined;
+      for (let attempt = 1; ; attempt++) {
+        answer = input.answer;
+        status = input.status;
+        if (input.addAnswer !== undefined) {
+          // Takes the place of `answer` and `status`.
+          answer = withAddedAnswer(puzzle.answer, input.addAnswer, puzzle.answerCount);
+          const solved = solvedByAnswer(answer, puzzle);
+          status = "status" in solved ? solved.status : undefined;
         }
+        // oxlint-disable-next-line no-await-in-loop -- each try writes over what the last one read.
+        const [written] = await db.batch([
+          db
+            .update(schema.puzzle)
+            .set({
+              roundId: metaId === null ? roundId : roundOf(metaId),
+              parentPuzzleId: input.parentPuzzleId,
+              name: input.name,
+              answer,
+              status,
+              importance: input.importance,
+              link: input.link,
+              comment: input.comment,
+              commentUpdatedAt,
+              commentUpdatedBy,
+              isMetaPuzzle: input.isMetaPuzzle,
+              tags: input.tags,
+              answerCount: input.answerCount,
+              position: positions.get(puzzle.id),
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(schema.puzzle.id, input.id),
+                stillIs(schema.puzzle.answer, puzzle.answer),
+                stillIs(schema.puzzle.status, puzzle.status),
+                metaId === null ? undefined : canFeed(input.id, metaId)
+              )
+            )
+            .returning({id: schema.puzzle.id}),
+          // After the write above, which may have just made it stop being a meta.
+          ...(input.isMetaPuzzle === false ? [releaseFeeders(puzzle.id)] : []),
+          ...[...positions]
+            .filter(([id]) => id !== input.id)
+            .map(([id, position]) =>
+              db.update(schema.puzzle).set({position}).where(eq(schema.puzzle.id, id))
+            ),
+          ...(roundId === undefined ? [] : [feedersFollow(input.id)]),
+        ]);
+        if (written.length > 0) break;
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        const now = await read();
+        if (!now) throw new ORPCError("NOT_FOUND");
+        if (now.answer === puzzle.answer && now.status === puzzle.status) {
+          // Not a teammate's edit, so the meta check.
+          // oxlint-disable-next-line no-await-in-loop -- it throws, ending the loop.
+          if (metaId !== null) await refusedFeeding(metaId);
+          throw new ORPCError("CONFLICT");
+        }
+        // A typed answer replaces the one its sender saw: written over a teammate's answer (or a
+        // correct guess) that landed meanwhile, it would wipe that out without anyone seeing it.
+        if (
+          input.addAnswer === undefined &&
+          input.answer !== undefined &&
+          now.answer !== puzzle.answer &&
+          now.answer !== input.answer
+        ) {
+          throw new ORPCError("CONFLICT", {message: m.core_server_puzzle_answer_changed()});
+        }
+        if (attempt >= UPDATE_ATTEMPTS) throw new ORPCError("CONFLICT");
+        puzzle = now;
       }
 
+      // Written: what it changed, from `puzzle` as read for the write that went through.
       const activityLogWrites: Promise<void>[] = [];
-      if (input.answer !== undefined && input.answer !== "" && input.answer !== puzzle.answer) {
+      if (answer !== undefined && answer !== null && answer !== puzzle.answer) {
         activityLogWrites.push(
           context.activityLog.createPuzzle({
             subType: "updateAnswer",
             puzzleId: puzzle.id,
             puzzleName: puzzle.name,
             workspaceId,
-            field: input.answer ?? "",
+            field: answer,
           })
         );
       }
-      if (input.status !== undefined && input.status !== puzzle.status) {
+      if (status !== undefined && status !== puzzle.status) {
         activityLogWrites.push(
           context.activityLog.createPuzzle({
             subType: "updateStatus",
             puzzleId: puzzle.id,
             puzzleName: puzzle.name,
             workspaceId,
-            field: input.status ?? "None",
+            field: status ?? "None",
           })
         );
 
-        const inputSolved = input.status === "solved" || input.status === "backsolved";
+        const inputSolved = status === "solved" || status === "backsolved";
         const puzzleSolved = puzzle.status === "solved" || puzzle.status === "backsolved";
         // Anyone who starred it hears about other status changes (everyone hears about solves).
         if (!inputSolved) {
@@ -521,7 +577,7 @@ export const puzzlesRouter = {
               puzzleId: puzzle.id,
               puzzleName: input.name ?? puzzle.name,
               by: {id: context.session.user.id, name: context.session.user.name},
-              change: {kind: "status", status: input.status},
+              change: {kind: "status", status},
             })
           );
         }
@@ -532,7 +588,7 @@ export const puzzlesRouter = {
               message: m.core_server_puzzle_solved({name: puzzle.name}),
               puzzleId: puzzle.id,
               puzzleName: input.name ?? puzzle.name,
-              answer: (input.answer ?? puzzle.answer) || null,
+              answer: (answer === undefined ? puzzle.answer : answer) || null,
               isMeta: input.isMetaPuzzle ?? puzzle.isMetaPuzzle,
               by: {id: context.session.user.id, name: context.session.user.name},
             })
@@ -542,7 +598,7 @@ export const puzzlesRouter = {
             workspaceId,
             properties: {
               puzzleId: puzzle.id,
-              status: input.status,
+              status,
               isMeta: input.isMetaPuzzle ?? puzzle.isMetaPuzzle,
             },
           });
@@ -560,53 +616,6 @@ export const puzzlesRouter = {
         );
       }
       await Promise.all(activityLogWrites);
-
-      let commentUpdatedAt = undefined;
-      let commentUpdatedBy = undefined;
-      if (input.comment !== undefined) {
-        commentUpdatedAt = new Date();
-        commentUpdatedBy = context.session.user.name;
-      }
-      // Onto a meta: only if it still is one, without making a loop, into its round as it is then.
-      const metaId = roundId === undefined ? null : (input.parentPuzzleId ?? null);
-      const [written] = await db.batch([
-        db
-          .update(schema.puzzle)
-          .set({
-            roundId: metaId === null ? roundId : roundOf(metaId),
-            parentPuzzleId: input.parentPuzzleId,
-            name: input.name,
-            // Already written, with the answer added (above).
-            answer: answerAdded ? undefined : input.answer,
-            status: answerAdded ? undefined : input.status,
-            importance: input.importance,
-            link: input.link,
-            comment: input.comment,
-            commentUpdatedAt,
-            commentUpdatedBy,
-            isMetaPuzzle: input.isMetaPuzzle,
-            tags: input.tags,
-            answerCount: input.answerCount,
-            position: positions.get(puzzle.id),
-            // Set anyway: with only `addAnswer` (written above) there's nothing else to set.
-            updatedAt: new Date(),
-          })
-          .where(
-            metaId === null
-              ? eq(schema.puzzle.id, input.id)
-              : and(eq(schema.puzzle.id, input.id), canFeed(input.id, metaId))
-          )
-          .returning({id: schema.puzzle.id}),
-        // After the write above, which may have just made it stop being a meta.
-        ...(input.isMetaPuzzle === false ? [releaseFeeders(puzzle.id)] : []),
-        ...[...positions]
-          .filter(([id]) => id !== puzzle.id)
-          .map(([id, position]) =>
-            db.update(schema.puzzle).set({position}).where(eq(schema.puzzle.id, id))
-          ),
-        ...(roundId === undefined ? [] : [feedersFollow(puzzle.id)]),
-      ]);
-      if (written.length === 0 && metaId !== null) await refusedFeeding(metaId);
       await invalidateWorkspace(workspaceId);
       // Discord channels only depend on round membership, name, status, importance (Obsolete
       // closes the channel) and meta-ness: skip the sync (which re-reads every round and puzzle)
@@ -614,7 +623,7 @@ export const puzzlesRouter = {
       const affectsDiscord =
         (roundId !== undefined && roundId !== puzzle.roundId) ||
         (input.name !== undefined && input.name !== puzzle.name) ||
-        (input.status !== undefined && input.status !== puzzle.status) ||
+        (status !== undefined && status !== puzzle.status) ||
         (input.importance !== undefined && input.importance !== puzzle.importance) ||
         (input.isMetaPuzzle !== undefined && input.isMetaPuzzle !== puzzle.isMetaPuzzle);
       if (affectsDiscord) waitUntil(context.discord.sync(workspaceId));
