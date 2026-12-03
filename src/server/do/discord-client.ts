@@ -11,6 +11,7 @@ import {z} from "zod";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 
+import {readVoiceStates} from "../discord-gateway";
 import {
   CATEGORY,
   type DiscordSyncError,
@@ -394,21 +395,26 @@ export class DiscordClient extends DurableObject<Env> {
       }
 
       for (const channel of plan.retireVoices) {
-        try {
-          await this.updateChannel(channel.id, {
-            name: `✅ ${channel.name}`,
-            parentId: channel.parentId,
-          });
-        } catch (error) {
-          if (!isRenameRateLimit(error)) throw error;
-          // Left as it is: the retry retires it (and only then is its deletion scheduled).
-          deferRename(error);
-          continue;
-        }
+        // Its deletion is scheduled before the rename: once renamed, a channel is no longer WOW's
+        // to sync (no 🧩), so if scheduling failed after the rename it would be left forever.
+        // This way a failure throws while the channel is still unclaimed, and the sync's retry
+        // retires it again. The workflow only deletes it once it's renamed and empty, so one
+        // scheduled before a rename Discord puts off waits for it (and a duplicate from a retried
+        // rename finds the channel gone).
         await env.DELETE_CHANNEL_AFTER_DELAY_WORKFLOW.create({
           id: crypto.randomUUID(),
           params: {channelId: channel.id, workspaceId: this.ctx.id.name!},
         });
+        try {
+          await this.updateChannel(channel.id, {
+            name: `${RETIRED_PREFIX}${channel.name}`,
+            parentId: channel.parentId,
+          });
+        } catch (error) {
+          if (!isRenameRateLimit(error)) throw error;
+          // Left as it is: the retry renames it.
+          deferRename(error);
+        }
       }
       for (const channelId of plan.deleteVoices) {
         await this.deleteChannel(channelId);
@@ -507,25 +513,157 @@ export class DiscordClient extends DurableObject<Env> {
   public async forgetChannels() {
     await this.ctx.storage.delete(PUZZLE_CHANNELS_KEY);
   }
+
+  /** The last gateway snapshot of who's in voice (VOICE_STATES_OBJECT only), and when it was taken. */
+  private voiceSnapshot: {at: number; guilds: Map<string, Set<string>>} | undefined;
+  /** The snapshot being taken, which concurrent callers share. */
+  private snapshotting: Promise<Map<string, Set<string>> | undefined> | undefined;
+
+  /**
+   * The voice channels in a server with someone connected, or null when that can't be told just
+   * now (Discord's gateway failing, or too few session starts left today). Called on the one
+   * object named VOICE_STATES_OBJECT: session starts are counted per bot, so one place takes the
+   * snapshots, and shares each (it covers every server) for VOICE_SNAPSHOT_TTL_MS.
+   */
+  public async occupiedVoiceChannels(guildId: string): Promise<string[] | null> {
+    const fresh =
+      this.voiceSnapshot && Date.now() - this.voiceSnapshot.at < VOICE_SNAPSHOT_TTL_MS
+        ? this.voiceSnapshot.guilds
+        : undefined;
+    const guilds =
+      fresh ??
+      (await (this.snapshotting ??= this.takeVoiceSnapshot().finally(() => {
+        this.snapshotting = undefined;
+      })));
+    const channels = guilds?.get(guildId);
+    return channels ? [...channels] : null;
+  }
+
+  private async takeVoiceSnapshot() {
+    // Until the next snapshot, a failed one stands as "nothing known": a failing gateway isn't
+    // asked again (spending a session start each time) by every caller in the meantime.
+    const unknown = () => {
+      this.voiceSnapshot = {at: Date.now(), guilds: new Map()};
+      return undefined;
+    };
+    try {
+      const gateway = gatewayBotSchema.parse(await discordRequest("/gateway/bot"));
+      const {remaining, reset_after: resetAfter} = gateway.session_start_limit;
+      if (remaining <= MIN_SESSION_STARTS_LEFT) {
+        console.warn(
+          `Discord voice states: only ${remaining} session starts left (reset in ${Math.round(resetAfter / 1000)}s), not taking a snapshot`
+        );
+        return unknown();
+      }
+      const response = await fetch(
+        `${gateway.url.replace(/^wss:/, "https:")}/?v=10&encoding=json`,
+        {headers: {Upgrade: "websocket"}}
+      );
+      const socket = response.webSocket;
+      if (!socket)
+        throw new Error(`The gateway didn't upgrade the connection (${response.status})`);
+      socket.accept();
+      const guilds = await readVoiceStates(socket, env.DISCORD_BOT_TOKEN);
+      this.voiceSnapshot = {at: Date.now(), guilds};
+      return guilds;
+    } catch (error) {
+      console.error("Couldn't read Discord voice states", error);
+      return unknown();
+    }
+  }
+}
+
+/** Retired channels are renamed with this: no longer 🧩, so no longer synced. */
+const RETIRED_PREFIX = "✅ ";
+
+/** The DiscordClient that takes gateway snapshots of who's in voice (not a server id). */
+export const VOICE_STATES_OBJECT = "voice-states";
+/** How long a snapshot of who's in voice is good for. */
+const VOICE_SNAPSHOT_TTL_MS = 60_000;
+/**
+ * Session starts (of 1000 a day) left for anything else: running out terminates the bot's
+ * sessions and resets its token, so snapshots stop well before that (channels just wait).
+ */
+const MIN_SESSION_STARTS_LEFT = 300;
+
+const gatewayBotSchema = z.object({
+  url: z.string(),
+  session_start_limit: z.object({remaining: z.number(), reset_after: z.number()}),
+});
+
+/**
+ * Where a retired puzzle's voice channel stands: gone (deleted, or out of the bot's reach), not
+ * retired (its rename is still to come, or it was taken back for a puzzle), someone still in it,
+ * empty, or unknown (who's in voice can't be told just now).
+ */
+export async function retiredChannelState(
+  guildId: string,
+  channelId: string
+): Promise<"gone" | "notRetired" | "occupied" | "empty" | "unknown"> {
+  const response = await fetchDiscord(`/channels/${channelId}`);
+  if (response.status === 404 || response.status === 403) return "gone";
+  if (!response.ok) throw new Error(`Discord didn't return the channel (${response.status})`);
+  const channel = z.object({name: z.string()}).parse(await response.json());
+  if (!channel.name.startsWith(RETIRED_PREFIX)) return "notRetired";
+  const occupied =
+    await env.DISCORD_CLIENT.getByName(VOICE_STATES_OBJECT).occupiedVoiceChannels(guildId);
+  if (occupied === null) return "unknown";
+  return occupied.includes(channelId) ? "occupied" : "empty";
 }
 
 type DeleteChannelAfterDelayWorkflowParams = {workspaceId: string; channelId: string};
 
+/** How often a retired channel that can't be deleted yet is looked at again, and how many times. */
+const RECHECK_EVERY = "10 minutes";
+export const MAX_DELETE_CHECKS = 72;
+
+/**
+ * Deletes a done puzzle's voice channel ten minutes after it's retired (renamed `✅ name`), so
+ * whoever is in it can finish up. Never while someone is still connected: an occupied channel, or
+ * one whose occupants can't be told just now, is looked at again every ten minutes; after
+ * MAX_DELETE_CHECKS (12 hours) it's left in place, and logged.
+ */
 export class DeleteChannelAfterDelayWorkflow extends WorkflowEntrypoint<
   Env,
   DeleteChannelAfterDelayWorkflowParams
 > {
   async run(event: WorkflowEvent<DeleteChannelAfterDelayWorkflowParams>, step: WorkflowStep) {
+    // `workspaceId` is the Discord server's id: the DiscordClient's name.
+    const {workspaceId: guildId, channelId} = event.payload;
     await step.sleep("sleep for 10 minutes", "10 minutes");
-    // A step, so a Discord outage or rate limit just then is retried instead of leaving the
-    // channel behind. (`workspaceId` is the Discord server's id: the DiscordClient's name.)
-    await step.do(
-      "delete the channel",
-      {retries: {limit: 6, delay: "30 seconds", backoff: "exponential"}},
-      () =>
-        env.DISCORD_CLIENT.getByName(event.payload.workspaceId).deleteChannel(
-          event.payload.channelId
-        )
+    let state: Awaited<ReturnType<typeof retiredChannelState>> = "unknown";
+    for (let check = 1; check <= MAX_DELETE_CHECKS; check++) {
+      if (check > 1) {
+        // oxlint-disable-next-line no-await-in-loop -- each check waits for the one before.
+        await step.sleep(`wait to check again ${check}`, RECHECK_EVERY);
+      }
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        state = await step.do(
+          `check the channel ${check}`,
+          {retries: {limit: 3, delay: "30 seconds", backoff: "exponential"}, timeout: "1 minute"},
+          () => retiredChannelState(guildId, channelId)
+        );
+      } catch (error) {
+        // Discord kept failing: as good as not knowing who's in it.
+        console.warn(`Couldn't check the channel ${channelId} of ${guildId}`, error);
+        state = "unknown";
+      }
+      if (state === "gone") return;
+      if (state === "empty") {
+        // A step, so a Discord outage or rate limit just then is retried instead of leaving the
+        // channel behind.
+        // oxlint-disable-next-line no-await-in-loop -- the last step.
+        await step.do(
+          "delete the channel",
+          {retries: {limit: 6, delay: "30 seconds", backoff: "exponential"}},
+          () => env.DISCORD_CLIENT.getByName(guildId).deleteChannel(channelId)
+        );
+        return;
+      }
+    }
+    console.warn(
+      `Leaving the retired channel ${channelId} of ${guildId}: still ${state} after ${MAX_DELETE_CHECKS} checks`
     );
   }
 }

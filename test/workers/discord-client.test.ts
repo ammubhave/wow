@@ -181,3 +181,45 @@ describe("Discord sync problems", () => {
     expect((await syncState(stub)).error).toBeNull();
   });
 });
+
+describe("retiring a done puzzle's channel", () => {
+  // "Old" is no puzzle's any more: retired (renamed ✅) and scheduled for deletion.
+  const board = (guildId: string) => ({
+    discordGuildId: guildId,
+    rounds: [{name: "R", puzzles: [puzzle("p2", "Other")]}],
+  });
+  const renamed = (fetch: ReturnType<typeof discordWith>) =>
+    fetch.mock.calls.some(
+      ([input, init]) => String(input).endsWith("/channels/v") && init?.method === "PATCH"
+    );
+
+  it("schedules the deletion even when Discord puts off the rename", async () => {
+    const {guildId, stub} = await connectedWorkspace();
+    const fetch = discordWith((method, url) =>
+      method === "PATCH" && url.endsWith("/channels/v")
+        ? Response.json({message: "Slow down", retry_after: 300, global: false}, {status: 429})
+        : undefined
+    );
+    const create = vi
+      .spyOn(env.DELETE_CHANNEL_AFTER_DELAY_WORKFLOW, "create")
+      .mockResolvedValue({id: "w"} as WorkflowInstance);
+    await stub.sync(board(guildId));
+    expect(renamed(fetch)).toBe(true);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({params: {channelId: "v", workspaceId: guildId}})
+    );
+    expect((await syncState(stub)).retry).toEqual({guildId, attempts: 1});
+  });
+
+  it("doesn't rename the channel (orphaning it) when the deletion can't be scheduled", async () => {
+    const {guildId, stub} = await connectedWorkspace();
+    const fetch = discordWith(() => undefined);
+    vi.spyOn(env.DELETE_CHANNEL_AFTER_DELAY_WORKFLOW, "create").mockRejectedValue(
+      new Error("Workflows is down")
+    );
+    await stub.sync(board(guildId));
+    // Still a 🧩 channel no puzzle claims: the retry retires it.
+    expect(renamed(fetch)).toBe(false);
+    expect((await syncState(stub)).retry).toEqual({guildId, attempts: 1});
+  });
+});
