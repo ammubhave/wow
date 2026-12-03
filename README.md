@@ -79,7 +79,7 @@ pnpm build
 - `pnpm ext:build` builds it for production (`extension/.output/chrome-mv3`). `pnpm ext:zip` packs it for the Chrome Web Store.
 - `pnpm ext:check` type-checks it.
 
-The extension's ID is fixed by the public key in `extension/.pubkey`, whose private half is `extension/key.pem`. That file isn't committed: keep it safe, and include it as `key.pem` in the first upload to the Chrome Web Store so the listing keeps this ID. The ID is in the OAuth client's redirect URI (a migration) and in the server's trusted origins.
+The extension's ID (`nimgpjcklefjcmbfjhminmkhhjdkicck`) is the one the Chrome Web Store gave it. Development builds get the same ID from the store's public key in `extension/.pubkey`; `pnpm ext:zip` leaves the key out, since the store refuses a package with one. The ID is in `src/lib/extension.ts`, which the server's trusted origins use, and in the OAuth client's redirect URI (a migration).
 
 ## Database Migrations
 

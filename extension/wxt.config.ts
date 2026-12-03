@@ -30,8 +30,8 @@ export default defineConfig({
       files.push(...chromeLocales());
     },
   },
-  // The public half of the key in key.pem (not committed): it fixes the extension's ID, which
-  // its OAuth redirect URI and the server's trusted origins name.
+  // The Chrome Web Store's public key for the extension (extension/.pubkey) gives development
+  // builds the store's ID, which its OAuth redirect URI and the server's trusted origins name.
   manifest: ({mode}) => ({
     // Chrome's own translation: the text is in messages/core/<locale>.json (see chromeLocales).
     name: "__MSG_name__",
