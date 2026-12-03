@@ -73,7 +73,10 @@ export function describe(notification: WorkspaceNotification) {
       };
     case "email":
       return {
-        title: m.core_lib_notif_email_title({from: isolate(notification.from)}),
+        // Anyone can send to the address under any name: say when it may not be who it claims.
+        title: notification.unverified
+          ? m.core_lib_notif_email_title_unverified({from: isolate(notification.from)})
+          : m.core_lib_notif_email_title({from: isolate(notification.from)}),
         body: [notification.subject, notification.preview].filter(Boolean).join(" — "),
       };
     case "favorite":

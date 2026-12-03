@@ -369,6 +369,12 @@ export const workspaceEmail = sqliteTable(
     receivedAt: integer({mode: "timestamp_ms"}).notNull(),
     fromAddress: text().notNull(),
     fromName: text(),
+    /**
+     * Whether Cloudflare verified the sender (DMARC passed for the From address's domain, see
+     * src/server/email-auth.ts). False: the From may be forged, and the team is told so. Null for
+     * emails saved before this was checked.
+     */
+    senderVerified: integer({mode: "boolean"}),
     subject: text(),
     /** The plain-text body (from the HTML part when there's no text part). */
     text: text(),

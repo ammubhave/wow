@@ -1,5 +1,5 @@
 import {env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep} from "cloudflare:workers";
-import {eq, sql} from "drizzle-orm";
+import {and, eq, gt, sql} from "drizzle-orm";
 import PostalMime from "postal-mime";
 import {v7 as uuidv7} from "uuid";
 import {z} from "zod";
@@ -9,6 +9,7 @@ import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {m} from "@/paraglide/messages";
 import {fetchDiscord, postDiscordMessage} from "@/server/do/discord-client";
+import {isSenderVerified, NOTIFY_WINDOW_MS, shouldNotify} from "@/server/email-auth";
 import {NotificationService} from "@/server/router/services/notification";
 
 /**
@@ -17,6 +18,11 @@ import {NotificationService} from "@/server/router/services/notification";
  * as received; InboundEmailWorkflow then saves it to the workspace's Inbox, notifies the team
  * (like an announcement) and posts it to the team's Discord #email-updates channel, if there is
  * one, retrying each step that fails.
+ *
+ * Anyone can send to the address, under any From. Every email is kept, but one whose sender
+ * Cloudflare couldn't verify is marked as such wherever it shows (src/server/email-auth.ts), and a
+ * sender (or unverified senders together) can only notify the team so often: past that, emails
+ * are only in the Inbox.
  */
 export type InboundEmailParams = {
   /** The email's id, and its workflow instance's. */
@@ -76,6 +82,19 @@ const RETRIES = {
 export class InboundEmailWorkflow extends WorkflowEntrypoint<Env, InboundEmailParams> {
   async run(event: WorkflowEvent<InboundEmailParams>, step: WorkflowStep) {
     const email = await step.do("save to the inbox", RETRIES, () => save(event.payload));
+    // Decided once (a step's result is kept), so a retry of what follows doesn't change its mind.
+    // Instances saved before senders were checked have no `verified`: they notify as before.
+    const notify =
+      email.verified === undefined ||
+      (await step.do("check the sender's limit", RETRIES, () =>
+        withinNotifyLimit(event.payload, email.fromAddress ?? "", email.verified ?? false)
+      ));
+    if (!notify) {
+      console.warn(
+        `Email ${event.payload.emailId} to workspace ${event.payload.workspaceId}: its sender is over the notification limit, so it's only in the Inbox`
+      );
+      return;
+    }
     await step.do("notify the team", RETRIES, () =>
       new NotificationService().broadcast(event.payload.workspaceId, {
         type: "email",
@@ -83,6 +102,7 @@ export class InboundEmailWorkflow extends WorkflowEntrypoint<Env, InboundEmailPa
         from: email.from,
         subject: email.subject,
         preview: email.preview,
+        ...(email.verified === false && {unverified: true}),
       })
     );
     await step.do("post to Discord", RETRIES, () =>
@@ -91,7 +111,15 @@ export class InboundEmailWorkflow extends WorkflowEntrypoint<Env, InboundEmailPa
   }
 }
 
-type Saved = {from: string; subject: string | null; preview: string; text: string};
+type Saved = {
+  from: string;
+  subject: string | null;
+  preview: string;
+  text: string;
+  /** Missing in instances that saved their email before senders were checked. */
+  fromAddress?: string;
+  verified?: boolean;
+};
 
 /** Parses the email and adds it to the inbox (once: a retry finds it there). */
 async function save({
@@ -107,6 +135,7 @@ async function save({
   const text = (parsed.text?.trim() || (html ? htmlToText(html) : "")).slice(0, MAX_TEXT);
   const fromAddress = parsed.from?.address || parsed.sender?.address || "unknown";
   const fromName = parsed.from?.name || null;
+  const senderVerified = isSenderVerified(parsed.headers, fromAddress);
   await db
     .insert(schema.workspaceEmail)
     .values({
@@ -115,6 +144,7 @@ async function save({
       receivedAt: new Date(receivedAt),
       fromAddress,
       fromName,
+      senderVerified,
       subject: parsed.subject?.trim() || null,
       text: text || null,
       html,
@@ -134,7 +164,45 @@ async function save({
     subject: parsed.subject?.trim() || null,
     preview: previewOf(text),
     text,
+    fromAddress,
+    verified: senderVerified,
   };
+}
+
+/**
+ * Whether this email may notify the team: counts the emails in the hour before it (by when they
+ * arrived, ties broken by id, so every email sees the same ones however often this runs) from the
+ * same sender, and from unverified senders. Emails over the limit are saved all the same.
+ */
+export async function withinNotifyLimit(
+  {
+    emailId,
+    workspaceId,
+    receivedAt,
+  }: Pick<InboundEmailParams, "emailId" | "workspaceId" | "receivedAt">,
+  fromAddress: string,
+  verified: boolean
+) {
+  const e = schema.workspaceEmail;
+  const earlier = await db
+    .select({
+      fromSender: sql<number>`coalesce(sum(lower(${e.fromAddress}) = lower(${fromAddress})), 0)`,
+      unverified: sql<number>`coalesce(sum(${e.senderVerified} = 0), 0)`,
+    })
+    .from(e)
+    .where(
+      and(
+        eq(e.workspaceId, workspaceId),
+        gt(e.receivedAt, new Date(receivedAt - NOTIFY_WINDOW_MS)),
+        sql`(${e.receivedAt}, ${e.id}) < (${receivedAt}, ${emailId})`
+      )
+    )
+    .get();
+  return shouldNotify({
+    verified,
+    earlierFromSender: Number(earlier?.fromSender ?? 0),
+    earlierUnverified: Number(earlier?.unverified ?? 0),
+  });
 }
 
 /** `text`, cut to `max` characters (ending in "…" when cut). */
@@ -165,7 +233,12 @@ async function postToDiscord(workspaceId: string, email: Saved) {
   if (!channel) return;
   // Long subjects and sender names are cut short, so the email's text still shows; the whole post is
   // cut to Discord's limit (and pings nobody) in postDiscordMessage.
-  const heading = `**${clip(email.subject ?? m.core_server_email_no_subject(), 256)}**\n${m.core_server_email_discord_from({from: clip(email.from, 256)})}\n\n`;
+  const from = clip(email.from, 256);
+  const fromLine =
+    email.verified === false
+      ? m.core_server_email_discord_from_unverified({from})
+      : m.core_server_email_discord_from({from});
+  const heading = `**${clip(email.subject ?? m.core_server_email_no_subject(), 256)}**\n${fromLine}\n\n`;
   const posted = await postDiscordMessage(channel.id, heading + email.text);
   if (posted.status === 403 || posted.status === 404) return;
   if (!posted.ok) throw new Error(`Discord didn't take the message (${posted.status})`);

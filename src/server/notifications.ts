@@ -80,6 +80,8 @@ export type EmailNotification = NotificationBase & {
   subject: string | null;
   /** The start of the body, as plain text on one line. */
   preview: string;
+  /** Cloudflare couldn't verify the sender: the From may be forged (src/server/email-auth.ts). */
+  unverified?: boolean;
 };
 
 /**

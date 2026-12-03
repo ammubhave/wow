@@ -177,6 +177,8 @@
   "ws_inbox_show_older": "Show older emails",
   "ws_inbox_copy_address_aria": "Copy email address",
   "ws_inbox_has_attachments_aria": "Has attachments",
+  "ws_inbox_unverified_sender": "Unverified sender",
+  "ws_inbox_unverified_sender_description": "WOW couldn't confirm that this email really comes from {address}. Be careful with its links and requests.",
   "ws_inbox_no_subject": "(no subject)",
   "ws_inbox_nothing_open_title": "Nothing open",
   "ws_inbox_nothing_open_description": "Select an email to read it.",
