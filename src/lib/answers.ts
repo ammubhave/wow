@@ -87,3 +87,43 @@ export function withAnswerEdits(
   }
   return joinAnswers(answers);
 }
+
+/**
+ * The same, for answers typed into one box ("FOO; BAR", as the board edits them): from `before`
+ * (the answers when they started typing) to `typed`, applied to the `latest` answers. Only the
+ * answers they added or took out change (one they changed is changed where it is), so an answer a
+ * teammate entered meanwhile isn't wiped out. `latest` itself when they changed nothing.
+ */
+export function withTypedAnswers(latest: string | null, before: string | null, typed: string) {
+  const was = splitAnswers(before).map(a => a.toUpperCase());
+  const now = splitAnswers(parseTypedAnswers(typed));
+  const removed = was.flatMap((answer, box) => (now.includes(answer) ? [] : [box]));
+  const added = now.filter((answer, i) => !was.includes(answer) && now.indexOf(answer) === i);
+  if (removed.length === 0 && added.length === 0) return latest;
+  // As boxes: each answer taken out is a box changed to one added (or cleared), and the rest of
+  // those added are new boxes.
+  const edits: Record<number, string> = {};
+  for (const [i, box] of removed.entries()) edits[box] = added[i] ?? "";
+  for (const [i, answer] of added.slice(removed.length).entries()) edits[was.length + i] = answer;
+  return withAnswerEdits(latest, was, edits);
+}
+
+/**
+ * What saving an answer box (the board's) changes: from `before` (its answer when they started
+ * typing) to `typed`, applied to its `latest` answer. Undefined when that changes nothing; empty
+ * clears it. With several answers, one a teammate entered meanwhile stays (`withTypedAnswers`);
+ * a single answer is replaced, unless they typed back what was there.
+ */
+export function typedAnswerChange(
+  latest: string | null,
+  before: string | null,
+  typed: string,
+  answerCount: number
+) {
+  if (answerCount > 1) {
+    const answer = withTypedAnswers(latest, before, typed);
+    return answer === latest ? undefined : (answer ?? "");
+  }
+  const answer = joinAnswers([typed]) ?? "";
+  return answer === (before ?? "") || answer === (latest ?? "") ? undefined : answer;
+}

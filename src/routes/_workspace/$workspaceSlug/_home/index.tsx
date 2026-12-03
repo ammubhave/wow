@@ -78,7 +78,7 @@ import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {oauthErrorSearch, useOAuthErrorToast} from "@/hooks/use-oauth-error-toast";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useIsWorkspaceOwner} from "@/hooks/use-workspace-role";
-import {formatAnswers, parseTypedAnswers, solvedByAnswer, splitAnswers} from "@/lib/answers";
+import {formatAnswers, solvedByAnswer, splitAnswers, typedAnswerChange} from "@/lib/answers";
 import {useMountedAt} from "@/lib/arrivals";
 import {isWithin as feedsInto, roundPuzzlesInBoardOrder} from "@/lib/board-order";
 import {isComposing} from "@/lib/ime";
@@ -576,17 +576,46 @@ function AnswerInput({
   const [committed, setCommitted] = useState<string | null>(null);
   // When you last saved an answer here: the cell glows green with a check (saved-flash.tsx).
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  // The answer when you started typing, and what you've typed (null: nothing to save). Saving
+  // applies just what you changed from it to the answer as it is by then (`typedAnswerChange`), so
+  // an answer a teammate or a correct guess added meanwhile isn't wiped out.
+  const editing = useRef<{before: string | null; draft: string | null}>({
+    before: null,
+    draft: null,
+  });
+  // For saving what you typed if the row goes away mid-edit (below).
+  const latest = useRef({value, count, onCommit, isReadOnly});
+  useEffect(() => {
+    latest.current = {value, count, onCommit, isReadOnly};
+  });
+  const edit = (next: string | null) => {
+    editing.current.draft = next;
+    setDraft(next);
+  };
   const isMulti = count > 1;
   const commit = () => {
-    if (draft === null) return;
-    setDraft(null);
-    const answer = isMulti ? (parseTypedAnswers(draft) ?? "") : draft.toUpperCase();
-    if (answer !== (value ?? "")) {
-      setCommitted(isMulti ? formatAnswers(answer) : answer);
-      setSavedAt(Date.now());
-      onCommit(answer);
-    }
+    const {before, draft: typed} = editing.current;
+    if (typed === null) return;
+    edit(null);
+    const answer = typedAnswerChange(value, before, typed, count);
+    if (answer === undefined) return;
+    setCommitted(isMulti ? formatAnswers(answer) : answer);
+    setSavedAt(Date.now());
+    onCommit(answer);
   };
+  // The row can go away while you're typing (a teammate solves it under "Hide solved", or moves
+  // it): what you typed is saved as leaving the box would, rather than lost without a word. Not
+  // once the workspace is archived (read-only): the server would refuse it.
+  useEffect(
+    () => () => {
+      const {before, draft: typed} = editing.current;
+      if (typed === null || latest.current.isReadOnly) return;
+      editing.current.draft = null;
+      const answer = typedAnswerChange(latest.current.value, before, typed, latest.current.count);
+      if (answer !== undefined) latest.current.onCommit(answer);
+    },
+    []
+  );
   const found = splitAnswers(value).length;
   const shown = isMulti ? formatAnswers(value) : (value ?? "");
   // A teammate's answer arriving decrypts into place.
@@ -607,14 +636,15 @@ function AnswerInput({
         title={isMulti ? m.ws_board_answers_title({found, count}) : undefined}
         value={draft ?? decrypting ?? shown}
         onFocus={() => {
-          if (isMulti) setDraft(splitAnswers(value).join("; "));
+          editing.current.before = value;
+          if (isMulti) edit(splitAnswers(value).join("; "));
         }}
-        onChange={e => setDraft(e.target.value)}
+        onChange={e => edit(e.target.value)}
         onBlur={commit}
         onKeyDown={e => {
           if (isComposing(e)) return;
           if (e.key === "Enter") e.currentTarget.blur();
-          else if (e.key === "Escape") setDraft(null);
+          else if (e.key === "Escape") edit(null);
         }}
       />
       <SavedGlow at={savedAt} />
