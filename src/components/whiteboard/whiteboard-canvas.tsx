@@ -23,6 +23,13 @@ import {LoadingLine} from "@/components/page-skeletons";
 import {useResolvedTheme} from "@/components/theme-provider";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {useWebSocket} from "@/lib/use-websocket";
+import {
+  type KnownVersions,
+  mergeNewest,
+  rememberElements,
+  setRoomElements,
+  unsentElements,
+} from "@/lib/whiteboard-elements";
 import {m} from "@/paraglide/messages";
 import {getLocale} from "@/paraglide/runtime";
 import type {WhiteboardReceivedMessage, WhiteboardSentMessage} from "@/server/do/whiteboard";
@@ -87,13 +94,15 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
   const theme = useResolvedTheme();
   // An archived workspace's whiteboard can be looked at, not changed (the room refuses edits too).
   const isArchived = useWorkspace().archivedAt !== null;
-  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
-  const [initialElements, setInitialElements] = useState<ReturnType<typeof restoreElements> | null>(
-    null
-  );
+  // Whether the room's first snapshot has come (the editor opens with it).
+  const [isLoaded, setIsLoaded] = useState(false);
 
-  // What the room already has, per element id: changes at or below this version aren't resent.
-  const knownVersions = useRef(new Map<string, number>());
+  // What the room already has, per element id: copies no newer than this aren't resent.
+  const knownVersions = useRef<KnownVersions>(new Map());
+  // The room's state and teammates' changes, until the editor has loaded the board: the snapshot
+  // and whatever arrives before the editor reads its initial data are merged here (newest copy of
+  // each element) and loaded together. Null once loaded; from then on they go into the scene.
+  const pendingRemote = useRef<Map<string, RemoteExcalidrawElement> | null>(new Map());
   const collaborators = useRef(new Map<SocketId, Collaborator>());
   const peers = useRef(1);
   const uploadedFiles = useRef(new Set<string>());
@@ -103,11 +112,9 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
   const retryTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPointerAt = useRef(0);
-  // Socket handlers run outside render, so they read the editor through a ref kept in sync here.
+  // Socket handlers run outside render, so they read the editor through a ref (set as soon as
+  // Excalidraw makes it, which is before it has loaded the board: see pendingRemote).
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
-  useEffect(() => {
-    apiRef.current = api;
-  }, [api]);
 
   // Reconnects when the workspace is archived or unarchived: the room decides on connecting
   // whether this connection may make changes.
@@ -115,19 +122,15 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
     `/api/whiteboard/${puzzleId}${isArchived ? "?archived" : ""}`,
     {
       shouldReconnect: () => true,
+      // Pings the room, so a connection that died without closing (a laptop that slept, a network
+      // that changed) is noticed and replaced in seconds, not minutes: edits sent into it are lost.
+      keepAlive: true,
       // Nothing reads `lastMessage`; don't keep every message in React state.
       filter: () => false,
       onMessage: event => onServerMessage(JSON.parse(event.data)),
     }
   );
   const send = (message: WhiteboardSentMessage) => sendJsonMessage(message);
-
-  const remember = (elements: readonly {id: string; version: number}[]) => {
-    for (const element of elements) {
-      const known = knownVersions.current.get(element.id) ?? -1;
-      if (element.version > known) knownVersions.current.set(element.id, element.version);
-    }
-  };
 
   /** Fetches one of the board's images, retrying while it may still be on its way. */
   const loadFile = async (fileId: string, attempt = 0) => {
@@ -175,18 +178,33 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
     }
   };
 
-  // The board's first load goes in as Excalidraw's initial data (which it loads a moment after
-  // the editor is ready), so its images are fetched here; later changes fetch theirs in
-  // applyRemote.
-  useEffect(() => {
-    if (api && initialElements) loadMissingFiles(initialElements);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per editor.
-  }, [api]);
+  /**
+   * Excalidraw's initial data, which it reads once, some time after it has made its API, and
+   * replaces its scene with. Everything from the room so far goes in, and later changes go
+   * straight into the scene: Excalidraw loads what this returns without yielding to the socket.
+   * The board's images are fetched here; later changes fetch theirs in applyRemote.
+   */
+  const loadInitialElements = () => {
+    const pending = pendingRemote.current;
+    // Read once (nothing remounts the editor once the board has loaded); if ever read again, the
+    // scene is kept rather than emptied.
+    const elements = pending
+      ? restoreElements([...pending.values()], null)
+      : (apiRef.current?.getSceneElementsIncludingDeleted() ?? []);
+    pendingRemote.current = null;
+    loadMissingFiles(elements);
+    return {elements, scrollToContent: true};
+  };
 
   const applyRemote = (remote: RemoteExcalidrawElement[]) => {
+    rememberElements(knownVersions.current, remote);
+    const pending = pendingRemote.current;
     const current = apiRef.current;
-    if (!current) return;
-    remember(remote);
+    if (pending || !current) {
+      // The editor hasn't loaded the board yet: kept for when it does.
+      if (pending) mergeNewest(remote, pending);
+      return;
+    }
     const merged = reconcileElements(
       current.getSceneElementsIncludingDeleted(),
       remote,
@@ -202,14 +220,13 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
       case "snapshot": {
         peers.current = message.peers;
         const elements = fromWire(message.elements);
-        if (!apiRef.current && initialElements === null) {
-          remember(elements);
-          setInitialElements(restoreElements(elements, null));
-        } else {
-          // Reconnected: merge what the room has, then send anything changed while offline.
-          applyRemote(elements);
-          scheduleFlush();
-        }
+        // The room has exactly this (on a reconnect too): anything newer here, changed while
+        // offline or sent into a connection that was already dying, goes out again. What the room
+        // has that's newer (a teammate's edit, or deletion) wins in the merge, so isn't resent.
+        setRoomElements(knownVersions.current, elements);
+        applyRemote(elements);
+        setIsLoaded(true);
+        scheduleFlush();
         return;
       }
       case "elements":
@@ -282,10 +299,11 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
   const flush = () => {
     flushTimer.current = null;
     const current = apiRef.current;
-    if (!current) return;
-    const elements = current.getSceneElementsIncludingDeleted();
-    const changed = elements.filter(
-      element => element.version > (knownVersions.current.get(element.id) ?? -1)
+    // Nothing to send until the editor has loaded the board (it flushes when it changes).
+    if (!current || pendingRemote.current) return;
+    const changed = unsentElements(
+      current.getSceneElementsIncludingDeleted(),
+      knownVersions.current
     );
     if (changed.length === 0) return;
     uploadNewFiles(changed, current.getFiles());
@@ -294,7 +312,9 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
       element => element.type !== "image" || !pendingUploads.current.has(element.fileId ?? "")
     );
     if (ready.length === 0) return;
-    remember(ready);
+    // Not acknowledged: if the connection dies before these reach the room, the next connect's
+    // snapshot shows the room without them, and they're sent again (see setRoomElements).
+    rememberElements(knownVersions.current, ready);
     let batch: Element[] = [];
     let chars = 0;
     for (const element of ready) {
@@ -325,14 +345,13 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
 
   // The socket keeps retrying on its own; if the first load is slow, say so (and offer a reload).
   const [isSlow, setIsSlow] = useState(false);
-  const isLoaded = initialElements !== null;
   useEffect(() => {
     if (isLoaded) return undefined;
     const timer = setTimeout(() => setIsSlow(true), SLOW_LOAD_MS);
     return () => clearTimeout(timer);
   }, [isLoaded]);
 
-  if (initialElements === null) {
+  if (!isLoaded) {
     return (
       <div className="text-muted flex flex-1 flex-col items-center justify-center gap-3 text-sm">
         {isSlow ? (
@@ -356,8 +375,10 @@ export default function WhiteboardCanvas({puzzleId}: {puzzleId: string}) {
     // `wow-whiteboard`: themes Excalidraw in the app's accent (see styles.css).
     <div className="wow-whiteboard relative flex-1 [&_.default-sidebar-trigger]:hidden!">
       <Excalidraw
-        excalidrawAPI={setApi}
-        initialData={{elements: initialElements, scrollToContent: true}}
+        excalidrawAPI={editor => {
+          apiRef.current = editor;
+        }}
+        initialData={loadInitialElements}
         theme={theme}
         langCode={EXCALIDRAW_LANG[getLocale()] ?? "en"}
         viewModeEnabled={isArchived}

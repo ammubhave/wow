@@ -4,6 +4,8 @@ import {v7 as uuidv7} from "uuid";
 import {z} from "zod";
 
 import {chunks} from "@/lib/chunks";
+import {HEARTBEAT_PING, HEARTBEAT_PONG} from "@/lib/socket-heartbeat";
+import {isNewerElement, mergeNewest} from "@/lib/whiteboard-elements";
 import {authMiddleware} from "@/server/auth";
 import {type HonoEnv} from "@/server/context";
 import {closeRemoved, openSockets} from "@/server/do/sockets";
@@ -63,13 +65,6 @@ const ELEMENT_PREFIX = "el:";
 
 const STORAGE_BATCH = 128;
 
-/** Whether `incoming` should replace `current` (Excalidraw's reconciliation rule). */
-function isNewer(incoming: StoredElement, current: StoredElement | undefined) {
-  if (!current) return true;
-  if (incoming.version !== current.version) return incoming.version > current.version;
-  return incoming.versionNonce < current.versionNonce;
-}
-
 // Cost notes: sockets use the hibernation API (no duration billed while nobody's drawing);
 // clients batch element updates and only send cursors when someone else is present.
 export class WhiteboardRoom extends DurableObject {
@@ -77,6 +72,8 @@ export class WhiteboardRoom extends DurableObject {
 
   constructor(ctx: DurableObjectState<{}>, env: Env) {
     super(ctx, env);
+    // Clients ping to keep their socket alive (see HEARTBEAT_PING): answered without waking.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
     this.storage = ctx.storage;
   }
 
@@ -131,15 +128,17 @@ export class WhiteboardRoom extends DurableObject {
     if (sender.readOnly) return;
 
     // Keep only the elements that are newer than what's stored, then share just those. Storage
-    // reads and writes take at most 128 keys at a time.
+    // reads and writes take at most 128 keys at a time. One copy of each element first: two of the
+    // same id would each be compared with what's stored, and the later written over the newer.
+    const incoming = [...mergeNewest(m.elements).values()];
     const accepted = (
       await Promise.all(
-        chunks(m.elements, STORAGE_BATCH).map(async batch => {
+        chunks(incoming, STORAGE_BATCH).map(async batch => {
           const current = await this.storage.get<StoredElement>(
             batch.map(element => ELEMENT_PREFIX + element.id)
           );
           const newer = batch.filter(element =>
-            isNewer(element, current.get(ELEMENT_PREFIX + element.id))
+            isNewerElement(element, current.get(ELEMENT_PREFIX + element.id))
           );
           if (newer.length > 0) {
             await this.storage.put(
