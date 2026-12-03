@@ -355,6 +355,13 @@ export type WorkspaceRoomWireState = Awaited<ReturnType<typeof getWorkspace>>;
 /// The expanded state clients work with.
 export type {WorkspaceRoomState} from "@/lib/workspace-state";
 
+/// How long `invalidateWorkspace` waits before calling the room again when a call fails.
+const INVALIDATE_RETRY_MS = 1000;
+/// How long the room waits before reloading again when a reload fails (see `#reload`).
+const RELOAD_RETRY_MS = 5000;
+/// Storage key for the workspace a retry alarm reloads (see `#reload`).
+const RELOAD_RETRY_KEY = "reloadRetry";
+
 /// Fetches the Durable Object stub for the given workspace ID.
 export function getWorkspaceRoom(workspaceId: string) {
   return env.WORKSPACE_ROOMS.getByName(workspaceId);
@@ -367,13 +374,23 @@ export function getWorkspaceRoom(workspaceId: string) {
 /// committed, so the reload sees it (reloads requested during one run once more afterwards). The
 /// editor's own browser keeps showing its change until the broadcast arrives (see
 /// workspace-mutations.ts), so nothing flickers.
+///
+/// A call that fails (the room restarting, say) is tried once more after a moment, since nothing
+/// else would tell the room about this edit. A failed reload in the room retries on its own (see
+/// `#reload`), and a second refresh is harmless (one with nothing new sends nothing).
 export async function invalidateWorkspace(workspaceId: string) {
   waitUntil(
-    getWorkspaceRoom(workspaceId)
-      .invalidate(workspaceId)
-      .catch((error: unknown) => {
-        console.error("Couldn't refresh the workspace room", error);
-      })
+    (async () => {
+      try {
+        await getWorkspaceRoom(workspaceId).invalidate(workspaceId);
+      } catch (error) {
+        console.warn("Couldn't refresh the workspace room, trying again", error);
+        await new Promise(resolve => setTimeout(resolve, INVALIDATE_RETRY_MS));
+        await getWorkspaceRoom(workspaceId).invalidate(workspaceId);
+      }
+    })().catch((error: unknown) => {
+      console.error("Couldn't refresh the workspace room", error);
+    })
   );
 }
 
@@ -485,11 +502,31 @@ export class WorkspaceRoom extends DurableObject<Env> {
       this.#queued = queued;
       return queued;
     }
-    const running = this.#load(workspaceId).finally(() => {
-      this.#running = undefined;
-    });
+    const running = this.#load(workspaceId)
+      .catch(async (error: unknown) => {
+        // D1 failed (most likely for a moment), after an edit was committed: the board here is
+        // now older than D1's. Forget it, so the next connection or render reads D1 again rather
+        // than being handed the old one, and reload again shortly, so the browsers already
+        // connected get the edit too (as the full state: with nothing to diff against, a reload
+        // sends everyone that).
+        this.#dropCache();
+        await this.ctx.storage.put(RELOAD_RETRY_KEY, workspaceId);
+        await this.ctx.storage.setAlarm(Date.now() + RELOAD_RETRY_MS);
+        throw error;
+      })
+      .finally(() => {
+        this.#running = undefined;
+      });
     this.#running = running;
     return running;
+  }
+
+  /// Forgets the board, so the next connection or render reads it from D1 (see `initialize`).
+  #dropCache() {
+    this.workspace = undefined;
+    this.#message = undefined;
+    this.#parsed = undefined;
+    this.#stateId = undefined;
   }
 
   /// Tells the workspace's rooms whether it's archived, as D1 has it now (see `setRoomsReadOnly`).
@@ -542,10 +579,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
     if (openSockets(this.ctx).length === 0 && !this.#running) {
       // Nobody to broadcast to: drop the cache instead of re-reading D1; the next connection
       // (`initialize`) reloads it.
-      this.workspace = undefined;
-      this.#message = undefined;
-      this.#parsed = undefined;
-      this.#stateId = undefined;
+      this.#dropCache();
       return;
     }
     await this.#reload(workspaceId);
@@ -701,8 +735,20 @@ export class WorkspaceRoom extends DurableObject<Env> {
     if (dropped) this.#broadcastVoice();
   }
 
-  /// An alarm set by an earlier version of this room: nothing to do, and none is set again.
-  async alarm() {}
+  /// Reloads again after a reload failed (see `#reload`), which sets the alarm again if this one
+  /// fails too. An alarm set by an earlier version of this room has no workspace stored: nothing
+  /// to do.
+  async alarm() {
+    const workspaceId = await this.ctx.storage.get<string>(RELOAD_RETRY_KEY);
+    if (workspaceId === undefined) return;
+    await this.ctx.storage.delete(RELOAD_RETRY_KEY);
+    try {
+      // With nobody connected, this only makes sure the board is dropped.
+      await this.invalidate(workspaceId);
+    } catch (error) {
+      console.error("Couldn't reload the workspace room", error);
+    }
+  }
 
   /// Voice: whether `userId` may create another SFU session now (and counts it if so).
   async allowVoiceSession(userId: string) {
