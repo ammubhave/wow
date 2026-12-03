@@ -720,6 +720,12 @@ type DeferredSelectProps = {
  * - keyboard focus mounts it focused;
  * - a click, tap, or screen-reader activation mounts it focused, then opens it.
  * Once mounted it stays mounted.
+ *
+ * A mouse click can still beat the hover's swap (a click right as the pointer arrives, or with it
+ * already resting there as the board scrolls or loads): React finishes the swap as the press
+ * starts, so the stand-in never hears it, and the real trigger hears only the release. Nothing
+ * opened, and the first click did nothing. Such a press is seen on a wrapper that outlives the
+ * swap, which opens the Select when the release lands on the real trigger.
  */
 function DeferredSelect({
   "aria-label": ariaLabel,
@@ -742,6 +748,40 @@ function DeferredSelect({
   const [activation, setActivation] = useState<{autoFocus: boolean} | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const slots = selectVariants();
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return undefined;
+    // Whether the press under way started in here, and on the real trigger.
+    let pressed: {onRealTrigger: boolean} | null = null;
+    const isRealTrigger = (target: EventTarget | null) =>
+      target instanceof Element &&
+      target.isConnected &&
+      wrapper.contains(target) &&
+      target.closest("[data-slot=select-trigger]:not([data-stand-in])") !== null;
+    const onPointerDown = (event: PointerEvent) => {
+      pressed = event.button === 0 ? {onRealTrigger: isRealTrigger(event.target)} : null;
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      if (
+        pressed &&
+        !pressed.onRealTrigger &&
+        event.pointerType === "mouse" &&
+        isRealTrigger(event.target)
+      ) {
+        setIsOpen(true);
+      }
+      pressed = null;
+    };
+    wrapper.addEventListener("pointerdown", onPointerDown);
+    wrapper.addEventListener("pointerup", onPointerUp);
+    return () => {
+      wrapper.removeEventListener("pointerdown", onPointerDown);
+      wrapper.removeEventListener("pointerup", onPointerUp);
+    };
+    // The wrapper is only there when it isn't read-only.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [isReadOnly]);
   if (isReadOnly) {
     // Just the value, looking as it does in the Select, with nothing to press.
     return (
@@ -760,7 +800,11 @@ function DeferredSelect({
     );
   }
   if (activation) {
-    return children({autoFocus: activation.autoFocus, isOpen, onOpenChange: setIsOpen});
+    return (
+      <div ref={wrapperRef} className="contents">
+        {children({autoFocus: activation.autoFocus, isOpen, onOpenChange: setIsOpen})}
+      </div>
+    );
   }
   const activateAndOpen = () => {
     setActivation({autoFocus: true});
@@ -769,32 +813,31 @@ function DeferredSelect({
     requestAnimationFrame(() => setIsOpen(true));
   };
   return (
-    <div data-slot="select" className={slots.base()}>
-      <button
-        type="button"
-        data-slot="select-trigger"
-        aria-label={valueText ? `${valueText} ${ariaLabel}` : ariaLabel}
-        aria-haspopup="listbox"
-        aria-expanded={false}
-        className={cn(slots.trigger(), triggerClassName)}
-        onPointerEnter={e => {
-          if (e.pointerType === "mouse") setActivation({autoFocus: false});
-        }}
-        onPointerDown={e => {
-          // Only reached if the click beat the hover-triggered swap.
-          if (e.pointerType === "mouse") activateAndOpen();
-        }}
-        onFocus={e => {
-          if (e.currentTarget.matches(":focus-visible")) setActivation({autoFocus: true});
-        }}
-        onClick={activateAndOpen}>
-        <span data-slot="select-value" className={slots.value()}>
-          {value}
-        </span>
-        {showIndicator && (
-          <IconChevronDown data-slot="select-default-indicator" className={slots.indicator()} />
-        )}
-      </button>
+    <div ref={wrapperRef} className="contents">
+      <div data-slot="select" className={slots.base()}>
+        <button
+          type="button"
+          data-slot="select-trigger"
+          data-stand-in
+          aria-label={valueText ? `${valueText} ${ariaLabel}` : ariaLabel}
+          aria-haspopup="listbox"
+          aria-expanded={false}
+          className={cn(slots.trigger(), triggerClassName)}
+          onPointerEnter={e => {
+            if (e.pointerType === "mouse") setActivation({autoFocus: false});
+          }}
+          onFocus={e => {
+            if (e.currentTarget.matches(":focus-visible")) setActivation({autoFocus: true});
+          }}
+          onClick={activateAndOpen}>
+          <span data-slot="select-value" className={slots.value()}>
+            {value}
+          </span>
+          {showIndicator && (
+            <IconChevronDown data-slot="select-default-indicator" className={slots.indicator()} />
+          )}
+        </button>
+      </div>
     </div>
   );
 }
