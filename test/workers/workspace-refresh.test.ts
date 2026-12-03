@@ -41,8 +41,9 @@ async function workspaceRoom() {
 }
 
 /** Makes the room's next read of the board from D1 fail. */
+// (Its rounds and puzzles are read in one batch: see getWorkspaceRounds.)
 const failNextLoad = () =>
-  vi.spyOn(db.query.round, "findMany").mockRejectedValueOnce(new Error("D1 is having a moment"));
+  vi.spyOn(db, "batch").mockRejectedValueOnce(new Error("D1 is having a moment"));
 
 /** What a call failed with. */
 const failure = (call: Promise<unknown>) =>
