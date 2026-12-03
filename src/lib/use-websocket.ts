@@ -91,10 +91,12 @@ export function useWebSocket<T = unknown>(
     return watchShared(
       () => sharedWebSockets[sharedUrl],
       () => readyStateRef.current,
-      stuck => {
-        if (cutOffRef.current) return;
-        if (stuck && sharedWebSockets[sharedUrl] === stuck) delete sharedWebSockets[sharedUrl];
-        setRestarting(true);
+      {
+        isCutOff: () => cutOffRef.current,
+        forget: stuck => {
+          if (sharedWebSockets[sharedUrl] === stuck) delete sharedWebSockets[sharedUrl];
+        },
+        restart: () => setRestarting(true),
       }
     );
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- whether it reconnects, not the function.
@@ -188,8 +190,7 @@ export const NO_SOCKET_MS = 60_000;
 const WATCH_EVERY_MS = 5000;
 
 /**
- * Watches a shared socket for states the library never recovers from on its own, and calls
- * `restart` (which has the hook drop the socket and join or open it again):
+ * Watches a shared socket for states the library never recovers from on its own:
  *
  * - The socket is open, but the hook never heard (the page says "Connecting…" forever, as seen
  *   once in production after switching workspaces).
@@ -197,16 +198,30 @@ const WATCH_EVERY_MS = 5000;
  *   `WebSocket`, and some browser extensions replace `window.WebSocket` with a wrapper): it stays
  *   in the library's map, every hook joins it, and nothing reconnects.
  * - The socket has been connecting for too long.
- * - There's no socket and the hook isn't open (opening one threw, so no reconnect was planned).
+ * - There's no socket while the hook is open (dropped where the library never heard), or while it
+ *   isn't (opening one threw, so no reconnect was planned).
  *
- * A socket that isn't open is first detached (so nothing late from it lands on its replacement's
- * hooks) and closed, then passed to `restart` to be forgotten. Times are per socket, so hooks sharing
- * one, each watching, don't replace the one another just opened.
+ * A socket is dropped (see `dropSocket`), so every hook on it reconnects and starts over: never
+ * just this hook leaving and rejoining, which would miss whatever arrived meanwhile, and a board
+ * patch missed is a board out of step. Where the library never attached its close handler, this
+ * hook forgets the socket and opens another. With no socket at all, it opens one. Times are per
+ * socket, so hooks sharing one, each watching, don't replace the one another just opened.
  */
 export function watchShared(
   current: () => {readyState?: number} | undefined,
   hookState: () => number,
-  restart: (stuck: {readyState?: number} | undefined) => void,
+  {
+    isCutOff,
+    forget,
+    restart,
+  }: {
+    /** Closed by the room for good (see REMOVED_CLOSE_CODE): left alone. */
+    isCutOff: () => boolean;
+    /** Takes a dead socket out of the library's map. */
+    forget: (stuck: object) => void;
+    /** Has the hook leave and open (or join) a socket again. */
+    restart: () => void;
+  },
   every = WATCH_EVERY_MS,
   stuckMs = STUCK_MS,
   noSocketMs = NO_SOCKET_MS
@@ -219,37 +234,60 @@ export function watchShared(
       watched = raw;
       wrongSince = undefined;
     }
-    const rawState = raw?.readyState;
-    if (rawState === OPEN && hookState() === OPEN) {
-      wrongSince = undefined;
-      return;
-    }
-    // No socket while the hook is open: it'll hear the close, or keepAlive will.
-    if (raw === undefined && hookState() === OPEN) {
+    if ((raw?.readyState === OPEN && hookState() === OPEN) || isCutOff()) {
       wrongSince = undefined;
       return;
     }
     const now = Date.now();
     wrongSince ??= now;
+    // With no socket, the library may be waiting to reconnect; and a close it heard sets the hook
+    // closed at once, so an open hook with no socket for long is one it never heard.
     if (now - wrongSince < (raw === undefined ? noSocketMs : stuckMs)) return;
     wrongSince = undefined;
-    let stuck: {readyState?: number} | undefined;
-    if (raw !== undefined && rawState !== OPEN) {
-      stuck = raw;
-      const socket = raw as Partial<KeepAliveSocket>;
-      // The library's own handlers, which it sets this way.
-      // oxlint-disable-next-line unicorn/prefer-add-event-listener
-      socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
-      try {
-        socket.close?.();
-      } catch {
-        // Already closed.
-      }
+    if (raw !== undefined) {
+      if (dropSocket(raw, "Stuck")) return;
+      forget(raw);
     }
-    restart(stuck);
+    restart();
   };
   const timer = setInterval(check, every);
   return () => clearInterval(timer);
+}
+
+/** Close code for a socket the client drops itself (see `dropSocket`). */
+const DROPPED_CLOSE_CODE = 4000;
+
+/**
+ * Drops `ws` as if the connection had died, without waiting for the close handshake (which never
+ * completes on a dead connection): the library's handlers are detached, so nothing late from it
+ * lands on its replacement, and its close handler is called right away, so every hook on it hears
+ * the close and reconnects, to a room that starts them over (the board room sends its full
+ * state). Returns whether the library's close handler was there to tell them.
+ */
+export function dropSocket(ws: Partial<KeepAliveSocket>, reason: string): boolean {
+  const onclose = ws.onclose;
+  // The library's own handlers, which it sets this way.
+  // oxlint-disable-next-line unicorn/prefer-add-event-listener
+  ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+  try {
+    ws.close?.(DROPPED_CLOSE_CODE, reason);
+  } catch {
+    // Already closing.
+  }
+  if (typeof onclose !== "function") return false;
+  onclose({code: DROPPED_CLOSE_CODE, reason, wasClean: false});
+  return true;
+}
+
+/**
+ * Drops the shared socket on `url` (see `dropSocket`), for a hook that can't go on with it (a
+ * board patch that doesn't apply to the state it holds). Where the library never attached its
+ * close handler, it's forgotten instead, and the hooks' watchdog opens another (see `watchShared`).
+ */
+export function dropSharedSocket(url: string, reason: string) {
+  const ws = sharedWebSockets[url];
+  if (!ws) return;
+  if (!dropSocket(ws as unknown as Partial<KeepAliveSocket>, reason)) delete sharedWebSockets[url];
 }
 
 /** Sockets being kept alive, so hooks sharing one don't each ping it. */
@@ -294,16 +332,7 @@ export function keepAlive(
     if (stopped || ws.readyState !== OPEN) return;
     if (!waiting() || Date.now() - pingedAt! < timeout) return;
     stop();
-    const onclose = ws.onclose;
-    // The library's own handlers, which it sets this way.
-    // oxlint-disable-next-line unicorn/prefer-add-event-listener
-    ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
-    try {
-      ws.close(4000, "Heartbeat timed out");
-    } catch {
-      // Already closing.
-    }
-    onclose?.({code: 4000, reason: "Heartbeat timed out", wasClean: false});
+    dropSocket(ws, "Heartbeat timed out");
   };
   const ping = () => {
     if (stopped || ws.readyState !== OPEN) return;

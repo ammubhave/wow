@@ -9,11 +9,15 @@ import {ConnectionBanner} from "@/components/connection-banner";
 import {WorkspaceSkeleton} from "@/components/page-skeletons";
 import {orpc} from "@/lib/orpc";
 import {REMOVED_CLOSE_CODE} from "@/lib/socket-close";
-import {applyPatch, type Json} from "@/lib/state-patch";
-import {useWebSocket} from "@/lib/use-websocket";
+import {dropSharedSocket, useWebSocket} from "@/lib/use-websocket";
 import {workspaceMembershipChanged} from "@/lib/workspace-membership";
 import {applyOptimistic, workspaceQueryOptions} from "@/lib/workspace-mutations";
-import {socketStates, workspaceSocketUrl} from "@/lib/workspace-socket";
+import {
+  nextBoardState,
+  socketStateIds,
+  socketStates,
+  workspaceSocketUrl,
+} from "@/lib/workspace-socket";
 import {expandWorkspaceState, type WorkspaceRoomState} from "@/lib/workspace-state";
 import {m} from "@/paraglide/messages";
 import type {
@@ -57,7 +61,10 @@ export function WorkspaceProvider({
   useEffect(
     // The socket closes with this provider (VoiceProvider, its other user, is inside it), and a
     // new provider's socket starts with the full state.
-    () => () => void socketStates.delete(workspaceSlug),
+    () => () => {
+      socketStates.delete(workspaceSlug);
+      socketStateIds.delete(workspaceSlug);
+    },
     [workspaceSlug]
   );
   const {readyState} = useWebSocket(workspaceSocketUrl(workspaceSlug), {
@@ -97,19 +104,25 @@ export function WorkspaceProvider({
     // unchanged rounds/puzzles keep their identity.
     onMessage: event => {
       const message: WorkspaceSocketMessage = JSON.parse(event.data);
-      let state: WorkspaceRoomWireState;
-      if (!("type" in message) || typeof message.type !== "string") state = message;
-      else if (message.type === "workspace") state = message.state;
-      else if (message.type === "workspacePatch") {
-        // The previous message on this socket set it.
-        const current = socketStates.get(workspaceSlug)!;
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- parsed JSON, in the room's shape.
-        state = applyPatch(current as unknown as Json, message.patch) as unknown as typeof current;
-      } else {
+      if ("type" in message && message.type !== "workspace" && message.type !== "workspacePatch") {
         handleVoice(message);
         return;
       }
+      const next = nextBoardState(
+        {state: socketStates.get(workspaceSlug), id: socketStateIds.get(workspaceSlug)},
+        message
+      );
+      if (!next) {
+        // A patch for a state this socket doesn't hold (a message was missed): start over on a new
+        // connection, which begins with the full state, rather than apply it to the wrong board.
+        socketStates.delete(workspaceSlug);
+        socketStateIds.delete(workspaceSlug);
+        dropSharedSocket(workspaceSocketUrl(workspaceSlug), "Out of step");
+        return;
+      }
+      const state = next.state;
       socketStates.set(workspaceSlug, state);
+      socketStateIds.set(workspaceSlug, next.id);
       queryClient.setQueryData(queryKey, state);
     },
   });

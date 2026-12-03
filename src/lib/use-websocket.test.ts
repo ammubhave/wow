@@ -245,88 +245,110 @@ describe("watchShared", () => {
 
   /** A shared socket and a hook's view of it, both set by hand; and what the watchdog did. */
   function watch() {
-    const state = {raw: undefined as FakeSocket | undefined, hook: 0};
-    const restarts: (object | undefined)[] = [];
+    const state = {raw: undefined as FakeSocket | undefined, hook: 0, cutOff: false};
+    const done: string[] = [];
     const stop = watchShared(
       () => state.raw,
       () => state.hook,
-      stuck => restarts.push(stuck)
+      {
+        isCutOff: () => state.cutOff,
+        forget: stuck => done.push(stuck === state.raw ? "forget" : "forget other"),
+        restart: () => done.push("restart"),
+      }
     );
-    return {state, restarts, stop};
+    return {state, done, stop};
+  }
+  /** A socket with the library's close handler on it, which records the close it's told of. */
+  function libSocket(readyState: number) {
+    const raw = Object.assign(new FakeSocket("u"), {readyState});
+    const heard: number[] = [];
+    raw.onclose = (event: object) => heard.push((event as {code: number}).code);
+    raw.onmessage = () => {};
+    return {raw, heard};
   }
 
   it("leaves an open socket alone", () => {
-    const {state, restarts, stop} = watch();
-    state.raw = Object.assign(new FakeSocket("u"), {readyState: 1});
+    const {state, done, stop} = watch();
+    state.raw = libSocket(1).raw;
     state.hook = 1;
     vi.advanceTimersByTime(10 * STUCK_MS);
-    expect(restarts).toEqual([]);
+    expect(done).toEqual([]);
     stop();
   });
 
-  it("rejoins an open socket the hook never heard open, keeping the socket", () => {
-    const {state, restarts, stop} = watch();
-    const raw = Object.assign(new FakeSocket("u"), {readyState: 1});
+  it("drops an open socket the hook never heard open, so every hook starts over", () => {
+    const {state, done, stop} = watch();
+    const {raw, heard} = libSocket(1);
     state.raw = raw;
     // Noticed at the first check; fixed once it's lasted STUCK_MS.
     vi.advanceTimersByTime(STUCK_MS);
-    expect(restarts).toEqual([]);
+    expect(heard).toEqual([]);
     vi.advanceTimersByTime(5000);
-    expect(restarts).toEqual([undefined]);
-    expect(raw.readyState).toBe(1);
-    stop();
-  });
-
-  it("replaces a closed socket the library never heard close, detached first", () => {
-    const {state, restarts, stop} = watch();
-    const raw = Object.assign(new FakeSocket("u"), {readyState: 3});
-    raw.onmessage = () => {};
-    raw.onclose = () => {};
-    state.raw = raw;
-    state.hook = 1; // The hooks still think it's open.
-    vi.advanceTimersByTime(STUCK_MS + 5000);
-    expect(restarts).toEqual([raw]);
+    expect(heard).toEqual([4000]);
     expect(raw.onmessage).toBeNull();
-    expect(raw.onclose).toBeNull();
+    expect(done).toEqual([]);
     stop();
   });
 
-  it("replaces a socket stuck connecting", () => {
-    const {state, restarts, stop} = watch();
-    const raw = new FakeSocket("u");
+  it("drops a socket stuck connecting", () => {
+    const {state, stop} = watch();
+    const {raw, heard} = libSocket(0);
     state.raw = raw;
     vi.advanceTimersByTime(STUCK_MS + 5000);
-    expect(restarts).toEqual([raw]);
+    expect(heard).toEqual([4000]);
     expect(raw.readyState).toBe(3);
     stop();
   });
 
+  it("forgets and replaces a closed socket the library never attached a close handler to", () => {
+    const {state, done, stop} = watch();
+    const raw = Object.assign(new FakeSocket("u"), {readyState: 3});
+    raw.onmessage = () => {};
+    state.raw = raw;
+    state.hook = 1; // The hooks still think it's open.
+    vi.advanceTimersByTime(STUCK_MS + 5000);
+    expect(done).toEqual(["forget", "restart"]);
+    expect(raw.onmessage).toBeNull();
+    stop();
+  });
+
   it("gives a socket that's just replaced the old one its own time", () => {
-    const {state, restarts, stop} = watch();
-    state.raw = new FakeSocket("u");
+    const {state, done, stop} = watch();
+    state.raw = libSocket(0).raw;
     vi.advanceTimersByTime(STUCK_MS - 5000);
     // Another hook on it replaced it a moment ago.
-    state.raw = new FakeSocket("u");
+    const fresh = libSocket(0);
+    state.raw = fresh.raw;
     vi.advanceTimersByTime(STUCK_MS - 5000);
-    expect(restarts).toEqual([]);
+    expect(fresh.heard).toEqual([]);
+    expect(done).toEqual([]);
     stop();
   });
 
-  it("waits out the library's reconnect before making a socket itself", () => {
-    const {state, restarts, stop} = watch();
+  it("waits out the library's reconnect before opening a socket itself", () => {
+    const {state, done, stop} = watch();
     state.hook = 3;
     vi.advanceTimersByTime(NO_SOCKET_MS);
-    expect(restarts).toEqual([]);
+    expect(done).toEqual([]);
     vi.advanceTimersByTime(5000);
-    expect(restarts).toEqual([undefined]);
+    expect(done).toEqual(["restart"]);
     stop();
   });
 
-  it("doesn't count a hook that's open with no socket (it hears the close)", () => {
-    const {state, restarts, stop} = watch();
+  it("reopens for a hook left open with no socket (a close it never heard)", () => {
+    const {state, done, stop} = watch();
     state.hook = 1;
+    vi.advanceTimersByTime(NO_SOCKET_MS + 5000);
+    expect(done).toEqual(["restart"]);
+    stop();
+  });
+
+  it("leaves alone a hook the room cut off for good", () => {
+    const {state, done, stop} = watch();
+    state.hook = 3;
+    state.cutOff = true;
     vi.advanceTimersByTime(10 * NO_SOCKET_MS);
-    expect(restarts).toEqual([]);
+    expect(done).toEqual([]);
     stop();
   });
 });

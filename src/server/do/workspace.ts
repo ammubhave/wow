@@ -59,9 +59,22 @@ export const WORKSPACE_PATCHES_PARAM = "diffs";
 
 /// The full state, for clients that take patches: on connect, when the room has no previous state
 /// to diff against, and when a patch would be bigger.
-export type WorkspaceFullMessage = {type: "workspace"; state: WorkspaceRoomWireState};
-/// What changed since the previous message on this socket.
-export type WorkspacePatchMessage = {type: "workspacePatch"; patch: Patch};
+/// `id` names this state, for the patch that follows it (see WorkspacePatchMessage).
+export type WorkspaceFullMessage = {
+  type: "workspace";
+  id?: string | null;
+  state: WorkspaceRoomWireState;
+};
+/// What changed since the previous message on this socket: the state named `from`, which becomes
+/// the one named `id`. A client holding any other state (it missed a message) can't apply it, and
+/// starts over on a new connection rather than corrupt its board. (Optional: a room still running
+/// the previous version, mid-deploy, sends neither.)
+export type WorkspacePatchMessage = {
+  type: "workspacePatch";
+  from?: string;
+  id?: string;
+  patch: Patch;
+};
 
 /// Header the API route uses to tell the room who is connecting (set server-side only).
 export const WORKSPACE_USER_HEADER = "x-wow-user";
@@ -385,6 +398,8 @@ export class WorkspaceRoom extends DurableObject<Env> {
   /// The same, parsed back: exactly what every connected client holds, to diff the next reload
   /// against.
   #parsed: Json | undefined;
+  /// Names `#parsed`, for clients to check a patch applies to the state they hold.
+  #stateId: string | undefined;
   /// Who has been in each call room since when, for voice metering (also in storage, so a long call
   /// is still counted when the room hibernates mid-call).
   #voiceUsage: VoiceUsageSample | undefined;
@@ -421,29 +436,38 @@ export class WorkspaceRoom extends DurableObject<Env> {
     this.activityLog = workspace.activityLogEntries;
     // Nothing changed (say, a no-op edit): everyone already has this state.
     if (previous !== undefined && patch === undefined) return;
+    const from = this.#stateId;
     this.#message = message;
     this.#parsed = parsed;
+    this.#stateId = crypto.randomUUID();
 
     const full = this.#fullMessage();
     let patchMessage: string | undefined;
     if (patch) {
       patchMessage = JSON.stringify({
         type: "workspacePatch",
+        from,
+        id: this.#stateId,
         patch,
       } satisfies WorkspacePatchMessage);
       // A patch only helps when it's smaller (a bulk change can touch nearly everything).
       if (patchMessage.length >= full.length) patchMessage = undefined;
     }
     for (const ws of openSockets(this.ctx)) {
-      if (this.#attachment(ws)?.patches) ws.send(patchMessage ?? full);
-      else ws.send(message);
+      // One socket failing (closing just now) mustn't keep the update from the rest.
+      try {
+        if (this.#attachment(ws)?.patches) ws.send(patchMessage ?? full);
+        else ws.send(message);
+      } catch (error) {
+        console.warn("Couldn't send the board to a socket", error);
+      }
     }
   }
 
   /// The current state for a client that takes patches.
   #fullMessage() {
     // `#message` is already serialized: splice it in rather than serializing the state again.
-    return `{"type":"workspace","state":${this.#message}}`;
+    return `{"type":"workspace","id":${JSON.stringify(this.#stateId ?? null)},"state":${this.#message}}`;
   }
 
   /// Coalesces reloads: a reload requested while one is in flight waits for it and then runs once
@@ -521,6 +545,7 @@ export class WorkspaceRoom extends DurableObject<Env> {
       this.workspace = undefined;
       this.#message = undefined;
       this.#parsed = undefined;
+      this.#stateId = undefined;
       return;
     }
     await this.#reload(workspaceId);
