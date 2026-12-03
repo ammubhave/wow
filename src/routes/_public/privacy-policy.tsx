@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_public/privacy-policy")({
 
 function RouteComponent() {
   return (
-    <LegalPage title={m.pub_legal_privacy_policy()} effectiveDate="September 5, 2024">
+    <LegalPage title={m.pub_legal_privacy_policy()} effectiveDate="December 3, 2026">
       <p>
         Welcome to Wafflehaüs Organized Workspaces ("WOW"). Your privacy is of utmost importance to
         us. This Privacy Policy outlines how we collect, use, and protect your information when you
@@ -88,13 +88,48 @@ function RouteComponent() {
         functionality of our website.
       </p>
 
-      <h2 id="changes-to-this-privacy-policy">7. Changes to this Privacy Policy</h2>
+      <h2 id="chrome-extension">7. The WOW Chrome Extension</h2>
+      <div>
+        The WOW for puzzle hunts extension for Google Chrome shows your WOW puzzle beside a hunt's
+        own puzzle page. It handles your information as follows:
+        <ul>
+          <li>
+            <strong>Pages you visit:</strong> to tell whether a page is one of your team's puzzles,
+            the extension compares its address with your workspace's puzzle links on your own
+            computer. It does not send the addresses of the pages you visit to WOW or anyone else.
+            WOW only receives a page's address and title when you choose to add it as a puzzle.
+          </li>
+          <li>
+            <strong>Your account:</strong> when you sign in, the extension receives your name, email
+            address and profile picture from your WOW account, and keeps sign-in tokens in your
+            browser's extension storage until you sign out. Signing out deletes them and revokes
+            them at WOW.
+          </li>
+          <li>
+            <strong>Your settings:</strong> the workspace you chose, the round you last added a
+            puzzle to and similar preferences are kept in Chrome's storage, synced across your
+            Chrome profiles if you use Chrome sync.
+          </li>
+          <li>
+            <strong>What you do in the sidebar</strong> (changing a puzzle, chat messages, calls) is
+            sent to WOW exactly as when you use the website, and handled as described above.
+          </li>
+          <li>
+            <strong>Notifications:</strong> the extension stays connected to WOW to receive
+            notifications when a teammate @mentions you. You can turn them off in the extension.
+          </li>
+        </ul>
+        The extension does not sell your data, use it for advertising, or use it for any purpose
+        unrelated to WOW.
+      </div>
+
+      <h2 id="changes-to-this-privacy-policy">8. Changes to this Privacy Policy</h2>
       <p>
         We may update this Privacy Policy from time to time. We will notify you of any changes by
         posting the updated policy on our website and updating the effective date.
       </p>
 
-      <h2 id="contact-us">8. Contact Us</h2>
+      <h2 id="contact-us">9. Contact Us</h2>
       <p>
         If you have any questions about this Privacy Policy or our data practices, please contact us
         at:

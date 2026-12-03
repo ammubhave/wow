@@ -38,7 +38,11 @@ export default defineConfig({
     version: "0.1.0",
     description: "__MSG_description__",
     default_locale: "en",
-    key: readFileSync(resolve(import.meta.dirname, ".pubkey"), "utf8").trim(),
+    // Not in the Chrome Web Store's package (`pnpm ext:zip`), which the store refuses with a key:
+    // the store's copy gets its ID from the store.
+    ...(process.env.WOW_STORE_PACKAGE
+      ? {}
+      : {key: readFileSync(resolve(import.meta.dirname, ".pubkey"), "utf8").trim()}),
     permissions: [
       "identity",
       "storage",

@@ -5,10 +5,10 @@
  */
 
 /**
- * The extension's ID. It's fixed by the public key in its manifest (extension/wxt.config.ts), so
- * it's the same unpacked in development and in the Chrome Web Store.
+ * The extension's ID: the one the Chrome Web Store gave it. Development builds get the same one
+ * from the store's public key in their manifest (extension/wxt.config.ts, extension/.pubkey).
  */
-export const EXTENSION_ID = "cjlnmohemgdbijeapkgofjndnhphmebd";
+export const EXTENSION_ID = "nimgpjcklefjcmbfjhminmkhhjdkicck";
 
 /** Its OAuth client, registered by a migration (public: no secret, PKCE). */
 export const EXTENSION_CLIENT_ID = "wow-chrome-extension";

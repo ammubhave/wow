@@ -12,7 +12,7 @@
     "deploy": "wrangler deploy --env production",
     "ext:dev": "pnpm --silent i18n:locked && wxt extension",
     "ext:build": "pnpm --silent i18n:locked && wxt build extension",
-    "ext:zip": "pnpm --silent i18n:locked && wxt zip extension",
+    "ext:zip": "pnpm --silent i18n:locked && WOW_STORE_PACKAGE=1 wxt zip extension",
     "ext:check": "pnpm --silent i18n:locked && wxt prepare extension && tsc -p extension --noEmit",
     "format": "vp fmt",
     "lint": "pnpm --silent i18n:locked && pnpm --silent i18n:check && vp lint --type-check --type-aware",
