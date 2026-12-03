@@ -286,6 +286,55 @@ export function getActivityLogEntries(
 }
 type ActivityLogEntries = Awaited<ReturnType<typeof getActivityLogEntries>>;
 
+/**
+ * The workspace's rounds, each with its puzzles and who helped solve each. Flat: each puzzle is
+ * sent once; clients derive children/metas (see expandWorkspaceState).
+ *
+ * Three plain reads put together here, not one relational query: that would have D1 build each
+ * round's puzzles (comments and all) into one JSON string, and D1 refuses any string over 2 MB, so
+ * a round of long notes would stop the whole board loading. Read in one batch, so all three see
+ * the board at the same moment, in the order the relational query had (rows as stored; a puzzle's
+ * contributors by user id, as the primary key keeps them), with the same keys in the same order:
+ * clients diff each reload against the last (state-patch), so a reordering would be a change.
+ */
+export async function getWorkspaceRounds(workspaceId: string) {
+  const [rounds, puzzles, contributors] = await db.batch([
+    db
+      .select()
+      .from(schema.round)
+      .where(eq(schema.round.workspaceId, workspaceId))
+      .orderBy(sqlExpression`${schema.round}.rowid`),
+    db
+      .select({puzzle: schema.puzzle})
+      .from(schema.puzzle)
+      .innerJoin(schema.round, eq(schema.round.id, schema.puzzle.roundId))
+      .where(eq(schema.round.workspaceId, workspaceId))
+      .orderBy(sqlExpression`${schema.puzzle}.rowid`),
+    db
+      .select({
+        puzzleId: schema.puzzleContributor.puzzleId,
+        userId: schema.puzzleContributor.userId,
+      })
+      .from(schema.puzzleContributor)
+      .innerJoin(schema.puzzle, eq(schema.puzzle.id, schema.puzzleContributor.puzzleId))
+      .innerJoin(schema.round, eq(schema.round.id, schema.puzzle.roundId))
+      .where(eq(schema.round.workspaceId, workspaceId))
+      .orderBy(schema.puzzleContributor.puzzleId, schema.puzzleContributor.userId),
+  ]);
+  const contributorIds = Map.groupBy(contributors, c => c.puzzleId);
+  const puzzlesByRound = Map.groupBy(
+    // oxlint-disable-next-line oxc/no-map-spread -- a new shape (with who helped).
+    puzzles.map(({puzzle}) => ({
+      ...puzzle,
+      /** Who says they helped solve it. */
+      contributorIds: (contributorIds.get(puzzle.id) ?? []).map(c => c.userId),
+    })),
+    puzzle => puzzle.roundId
+  );
+  // oxlint-disable-next-line oxc/no-map-spread -- a new shape (with its puzzles).
+  return rounds.map(round => ({...round, puzzles: puzzlesByRound.get(round.id) ?? []}));
+}
+
 /// Fetches the workspace data along with its rounds and puzzles. When `previousActivityLog` is
 /// given, only newer activity log entries are read and merged into it.
 async function getWorkspace(workspaceId: string, previousActivityLog?: ActivityLogEntries) {
@@ -293,10 +342,7 @@ async function getWorkspace(workspaceId: string, previousActivityLog?: ActivityL
   const since = newest ? new Date(newest.getTime() - ACTIVITY_LOG_OVERLAP_MS) : undefined;
   const [workspace, rounds, newActivityLogEntries, guesses] = await Promise.all([
     db.select().from(schema.organization).where(eq(schema.organization.id, workspaceId)).get(),
-    db.query.round.findMany({
-      where: {workspaceId},
-      with: {puzzles: {with: {contributors: {columns: {userId: true}}}}},
-    }),
+    getWorkspaceRounds(workspaceId),
     // Cold: just the newest entries. Warm: only what's new since the newest cached one.
     getActivityLogEntries(workspaceId, since ? {since} : {limit: RECENT_ACTIVITY_LOG_ENTRIES}),
     getWorkspaceGuesses(workspaceId),
@@ -326,17 +372,7 @@ async function getWorkspace(workspaceId: string, previousActivityLog?: ActivityL
     googleConnected: googleAccessToken !== null && publicWorkspace.sheetsTool === "google",
     activityLogEntries,
     guesses,
-    // Flat: each puzzle is sent once; clients derive children/metas (see expandWorkspaceState).
-    // oxlint-disable-next-line oxc/no-map-spread -- a new shape (contributors → contributorIds).
-    rounds: rounds.map(round => ({
-      ...round,
-      // oxlint-disable-next-line oxc/no-map-spread -- as above.
-      puzzles: round.puzzles.map(({contributors, ...puzzle}) => ({
-        ...puzzle,
-        /** Who says they helped solve it. */
-        contributorIds: contributors.map(c => c.userId),
-      })),
-    })),
+    rounds,
     // JSON columns (typed `unknown`): validate rather than cast.
     tags: z
       .array(z.string())
