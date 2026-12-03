@@ -3,6 +3,7 @@ import {env} from "cloudflare:workers";
 import {v7 as uuidv7} from "uuid";
 import {beforeAll, describe, expect, it} from "vite-plus/test";
 
+import {CHAT_NONCE_KEPT_MS, CHAT_OUTBOX_MAX_AGE_MS} from "@/lib/chat-text";
 import type {ChatMessage, ChatRoom, ChatRoomReceivedMessage} from "@/server/do/chat";
 import {READ_ONLY_HEADER} from "@/server/workspace-access";
 
@@ -165,6 +166,54 @@ describe("chat messages", () => {
     const snapshot = await later.next<Snapshot>(m => m.type === "snapshot");
     expect(texts(snapshot.messages)).toEqual(["once"]);
     later.close();
+  });
+
+  it("recognizes a message sent again however many messages came since", async () => {
+    const {stub, url} = await roomWith(0);
+    const socket = await openSocket(stub, url);
+    await socket.next<Snapshot>(m => m.type === "snapshot");
+    socket.send({type: "send", text: "once", nonce: "n1"});
+    const first = await socket.next<{message: ChatMessage}>(m => m.type === "message" && m.isNew);
+    socket.close();
+
+    // A busy chat: hundreds of messages since, before the sender's browser reconnects.
+    await runInDurableObject(stub, (room: ChatRoom) => {
+      for (let i = 1; i <= 250; i++) {
+        room.save({
+          id: uuidv7(),
+          name: "Bo",
+          userId: "bo",
+          text: `later #${i}`,
+          timestamp: Date.now(),
+          reactions: {},
+        });
+      }
+    });
+
+    const again = await openSocket(stub, url);
+    await again.next<Snapshot>(m => m.type === "snapshot");
+    again.send({type: "send", text: "once", nonce: "n1"});
+    const confirmed = await again.next<{message: ChatMessage; isNew?: boolean}>(
+      m => m.type === "message"
+    );
+    expect(confirmed.isNew).toBeUndefined();
+    expect(confirmed.message.id).toBe(first.message.id);
+    again.close();
+  });
+
+  it("forgets nonces once no browser would send their message again", async () => {
+    const {stub} = await roomWith(0);
+    await runInDurableObject(stub, (room: ChatRoom) => {
+      const now = Date.now();
+      room.rememberNonce("ada", "old", "m1", now - CHAT_NONCE_KEPT_MS - 1);
+      room.rememberNonce("ada", "recent", "m2", now - CHAT_OUTBOX_MAX_AGE_MS);
+      room.rememberNonce("ada", "new", "m3", now);
+      const kept = room.sql
+        .exec<{nonce: string}>("SELECT nonce FROM sent_nonce ORDER BY nonce")
+        .toArray()
+        .map(row => row.nonce);
+      expect(kept).toEqual(["new", "recent"]);
+    });
   });
 
   it("quotes the message a reply answers, and ignores a reply to an unknown message", async () => {

@@ -393,6 +393,13 @@
   "ca_account_delete_body": "我们会让你退出登录，并将你从所有工作区中移除。此操作无法撤销。",
   "ca_account_type_delete_label": "输入“delete”以确认",
   "ca_chat_scroll_newest": "滚动到最新",
+  "ca_chat_new_messages": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {"countPlural=other": "{count} 条新消息"}
+    }
+  ],
   "ca_chat_typing_one": "{name}正在输入",
   "ca_chat_typing_few": "{names}和{last}正在输入",
   "ca_chat_typing_many": "{names}和其他 {count} 人正在输入",

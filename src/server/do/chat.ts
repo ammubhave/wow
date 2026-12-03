@@ -4,7 +4,7 @@ import {Hono} from "hono";
 import {v7 as uuidv7} from "uuid";
 import {z} from "zod";
 
-import {CHAT_TEXT_MAX_LENGTH, mentionsHere} from "@/lib/chat-text";
+import {CHAT_NONCE_KEPT_MS, CHAT_TEXT_MAX_LENGTH, mentionsHere} from "@/lib/chat-text";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {HEARTBEAT_PING, HEARTBEAT_PONG} from "@/lib/socket-heartbeat";
@@ -135,6 +135,14 @@ const SCHEMA = `
     pinned_at INTEGER
   );
   CREATE INDEX IF NOT EXISTS message_pinned ON message (pinned_at) WHERE pinned_at IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS sent_nonce (
+    user_id TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    sent_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, nonce)
+  );
+  CREATE INDEX IF NOT EXISTS sent_nonce_sent_at ON sent_nonce (sent_at);
 `;
 
 function send(ws: WebSocket, message: ChatRoomReceivedMessage) {
@@ -215,9 +223,21 @@ export class ChatRoom extends DurableObject<Env> {
     };
   }
 
-  /** This person's recent message with this nonce, if it's here already. */
+  /**
+   * This person's message with this nonce, if it's here already. Their browser sends a message
+   * again for up to CHAT_OUTBOX_MAX_AGE_MS, which `sent_nonce` covers (see rememberNonce),
+   * however many messages came since.
+   */
   sentWithNonce(attachment: Attachment, nonce: string): ChatMessage | undefined {
-    // Resends follow a reconnect within moments: only the newest messages need checking.
+    const sent = this.sql
+      .exec<{message_id: string}>(
+        "SELECT message_id FROM sent_nonce WHERE user_id = ? AND nonce = ?",
+        attachment.userId,
+        nonce
+      )
+      .toArray()[0];
+    if (sent) return this.message(sent.message_id);
+    // Sent before nonces were remembered apart: among the newest messages, if it's recent.
     return (
       this.sql
         .exec<{data: string}>(
@@ -229,6 +249,21 @@ export class ChatRoom extends DurableObject<Env> {
         .toArray()
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- written by save().
         .map(row => JSON.parse(row.data) as ChatMessage)[0]
+    );
+  }
+
+  /**
+   * Remembers who sent a nonce, for CHAT_NONCE_KEPT_MS (beyond the longest a browser sends a
+   * message again), and forgets ones older than that.
+   */
+  rememberNonce(userId: string, nonce: string, messageId: string, now: number) {
+    this.sql.exec("DELETE FROM sent_nonce WHERE sent_at < ?", now - CHAT_NONCE_KEPT_MS);
+    this.sql.exec(
+      "INSERT OR REPLACE INTO sent_nonce (user_id, nonce, message_id, sent_at) VALUES (?, ?, ?, ?)",
+      userId,
+      nonce,
+      messageId,
+      now
     );
   }
 
@@ -383,6 +418,9 @@ export class ChatRoom extends DurableObject<Env> {
       };
       // Saved before it's shared, so nobody sees a message that could still be lost.
       this.save(data);
+      if (m.nonce !== undefined) {
+        this.rememberNonce(attachment.userId, m.nonce, key, data.timestamp);
+      }
       this.broadcast({type: "message", message: data, isNew: true});
       if (command) {
         const botKey = uuidv7();

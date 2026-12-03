@@ -33,7 +33,7 @@ import {describeChatMessage, track} from "@/lib/analytics";
 import {apiSocketUrl, apiUrl} from "@/lib/api-endpoint";
 import {ARRIVE_FROM_BOTTOM, useMountedAt} from "@/lib/arrivals";
 import {authClient} from "@/lib/auth-client";
-import {loadOutbox, type Outgoing, outboxKey, saveOutbox} from "@/lib/chat-outbox";
+import {isExpired, loadOutbox, type Outgoing, outboxKey, saveOutbox} from "@/lib/chat-outbox";
 import {CHAT_TEXT_MAX_LENGTH} from "@/lib/chat-text";
 import {intlLocale} from "@/lib/direction";
 import {orpc} from "@/lib/orpc";
@@ -96,7 +96,7 @@ function ScrollToNewest({messages, me}: {messages: ChatMessageData[]; me: string
         size="sm"
         className="chat-conversation__scroll-button animate-in fade-in zoom-in-95 rounded-full duration-150 motion-reduce:animate-none"
         onPress={() => scrollToBottom()}>
-        {unseen} new {unseen === 1 ? "message" : "messages"}
+        {m.ca_chat_new_messages({count: unseen})}
         <ArrowDownIcon />
       </Button>
     </div>
@@ -338,10 +338,12 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
     typeof window === "undefined" || storageKey === null ? [] : loadOutbox(storageKey)
   );
   const outboxRef = useRef(outbox);
+  // Saved as a change (another tab on this chat saves its own outbox alongside: see mergeOutbox).
   const setOutbox = (update: (current: Outgoing[]) => Outgoing[]) => {
-    const next = update(outboxRef.current);
+    const previous = outboxRef.current;
+    const next = update(previous);
     outboxRef.current = next;
-    if (storageKey !== null) saveOutbox(storageKey, next);
+    if (storageKey !== null) saveOutbox(storageKey, previous, next);
     setOutboxState(next);
   };
 
@@ -370,7 +372,7 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
 
   // Reconnects when the workspace is archived or unarchived: the room decides on connecting
   // whether this connection may post.
-  const {sendJsonMessage, readyState} = useWebSocket<ChatRoomReceivedMessage>(
+  const {sendJsonMessage, readyState, getWebSocket} = useWebSocket<ChatRoomReceivedMessage>(
     apiSocketUrl(isArchived ? `${chatPath}?archived` : chatPath),
     {
       share: false,
@@ -412,9 +414,10 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
         }
         if (message.type === "snapshot") {
           const newest = message.messages;
-          // (Re)connected: what's in the snapshot made it; the rest is sent (again).
+          // (Re)connected: what's in the snapshot made it; the rest is sent (again), unless it's
+          // too old to be sure the room would know it posted already (see isExpired).
           const arrived = new Set(newest.flatMap(msg => (msg.nonce ? [msg.nonce] : [])));
-          setOutbox(current => current.filter(o => !arrived.has(o.nonce)));
+          setOutbox(current => current.filter(o => !arrived.has(o.nonce) && !isExpired(o)));
           for (const outgoing of outboxRef.current) if (!outgoing.refused) transmit(outgoing);
           setPinned(message.pinned ?? []);
           requestingOlder.current = false;
@@ -514,17 +517,22 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
     loadOutboxFor(storageKey);
   }, [storageKey]);
 
-  /** A new message: kept in the outbox until the room confirms it. */
-  const post = (text: string, imageIds?: string[]) => {
+  /**
+   * A new message: kept in the outbox until the room confirms it. `replyTo` is the reply target
+   * as it was when Send was pressed. Posting can come after an upload, from the render that
+   * started it, so whether the socket is open is asked of the socket itself: a reconnect during
+   * the upload resent the outbox without this message, and only sending it now gets it there.
+   */
+  const post = (text: string, imageIds: string[] | undefined, replyTo: ReplyQuote | null) => {
     const outgoing: Outgoing = {
       nonce: crypto.randomUUID(),
       text,
       images: imageIds,
-      ...(replyingTo && {replyTo: replyingTo}),
+      sentAt: Date.now(),
+      ...(replyTo && {replyTo}),
     };
-    setReplyingTo(null);
     setOutbox(current => [...current, outgoing]);
-    if (readyState === ReadyState.OPEN) transmit(outgoing);
+    if (getWebSocket()?.readyState === ReadyState.OPEN) transmit(outgoing);
     trackChat({type: "send", text, images: imageIds}, puzzleId ? "puzzle" : "team");
     // The next thing you type gets announced right away.
     lastTypingPingRef.current = 0;
@@ -574,8 +582,11 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
   const handleSend = async () => {
     if (isUploading || isTooLong || (!input.trim() && images.length === 0)) return;
     const text = outgoingText();
+    // What it replies to is settled now; a reply chosen while its images upload is the next one's.
+    const replyTo = replyingTo;
+    setReplyingTo(null);
     if (images.length === 0) {
-      post(text);
+      post(text, undefined, replyTo);
       clearInput();
       return;
     }
@@ -590,10 +601,12 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
       const ids = await Promise.all(
         sending.map(image => uploadImage(image.file, imageUrl, IMAGE_LIMITS))
       );
-      post(text, ids);
+      post(text, ids, replyTo);
       sending.forEach(image => URL.revokeObjectURL(image.src));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : m.ca_chat_upload_error());
+      // Back to replying to what it replied to, unless another reply was chosen meanwhile.
+      setReplyingTo(current => current ?? replyTo);
       // Put the unsent message back, ahead of whatever was added since, so nothing is lost.
       setImages(current => {
         const next = [...sending, ...current];

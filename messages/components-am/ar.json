@@ -428,6 +428,20 @@
   "ca_account_delete_body": "سنسجّل خروجك ونزيلك من جميع مساحات العمل. لا يمكنك التراجع عن هذا.",
   "ca_account_type_delete_label": "اكتب \"delete\" للتأكيد",
   "ca_chat_scroll_newest": "الانتقال إلى الأحدث",
+  "ca_chat_new_messages": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=zero": "{count} رسائل جديدة",
+        "countPlural=one": "رسالة جديدة واحدة",
+        "countPlural=two": "رسالتان جديدتان",
+        "countPlural=few": "{count} رسائل جديدة",
+        "countPlural=many": "{count} رسالة جديدة",
+        "countPlural=other": "{count} رسالة جديدة"
+      }
+    }
+  ],
   "ca_chat_typing_one": "{name} يكتب",
   "ca_chat_typing_few": "{names} و{last} يكتبون",
   "ca_chat_typing_many": "{names} و{count} آخرون يكتبون",
