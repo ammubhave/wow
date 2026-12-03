@@ -279,14 +279,27 @@ export function NotificationsWebSocket({
     return count;
   };
 
+  /**
+   * Opening one from its pop-up (the toast's button, or the desktop notification) reads it, as
+   * opening it from the bell does. The read state is looked up now, not when it popped up.
+   */
+  const markRead = (id: string) => {
+    const key = readStateQueryKey(workspaceSlug);
+    const {seenAt, readIds} = queryClient.getQueryData<ReadState>(key) ?? NOTHING_READ;
+    if (readIds.includes(id)) return;
+    queryClient.setQueryData<ReadState>(key, {seenAt, readIds: [...readIds, id]});
+    sendJsonMessage({type: "read", ids: [id]} satisfies NotificationClientMessage);
+  };
+
   const open = (notification: WorkspaceNotification) => {
     if (notification.type === "announcement") return;
     track("notification_clicked", {type: notification.type, from: "popup"});
+    markRead(notification.id);
     goTo(navigate, workspaceSlug, notification);
   };
 
-  useWebSocket(`/api/notification/${workspaceSlug}`, {
-    // Shared with the bell, which sends read updates on it.
+  const {sendJsonMessage} = useWebSocket(`/api/notification/${workspaceSlug}`, {
+    // Shared with the bell; both send read updates on it.
     share: true,
     shouldReconnect: () => true,
     // Notices a dead connection (a laptop that slept) and reconnects (the room answers pings).
@@ -889,7 +902,14 @@ export function AwaySummary({workspaceSlug}: {workspaceSlug: string}) {
   });
 
   useEffect(() => {
-    const read = () => Number(localStorage.getItem(AWAY_KEY(workspaceSlug)) ?? 0);
+    const read = () => {
+      try {
+        return Number(localStorage.getItem(AWAY_KEY(workspaceSlug)) ?? 0);
+      } catch {
+        // Storage unavailable (blocked site data): as if never away, so no summary.
+        return 0;
+      }
+    };
     const touch = () => {
       try {
         localStorage.setItem(AWAY_KEY(workspaceSlug), String(Date.now()));
