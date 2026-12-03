@@ -215,6 +215,9 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
     `/api/sheet/${puzzleId}${isArchived ? "?archived" : ""}`,
     {
       shouldReconnect: () => true,
+      // Notices a dead connection (a laptop that slept, a changed network), so it reconnects and
+      // catches up rather than seeming connected while teammates' edits stop arriving.
+      keepAlive: true,
       // Nothing reads `lastMessage`; don't keep every message in React state.
       filter: () => false,
       onMessage: event => onServerMessage(JSON.parse(event.data)),
