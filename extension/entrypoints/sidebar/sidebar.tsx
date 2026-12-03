@@ -268,7 +268,14 @@ function SolveOffer({
   const adding = puzzle.answerCount > 1 && missing;
   const replacing = !adding && answers.length > 0;
   const accept = () => {
-    const answer = joinAnswers(adding ? [...answers, found] : [found]);
+    // A correct guess: the server adds it to the answers as they are then (replacing a single
+    // one), so an answer a teammate entered since this one showed isn't wiped out.
+    if (adding || puzzle.answerCount <= 1) {
+      mutate({workspaceSlug, id: puzzle.id, addAnswer: found});
+      return;
+    }
+    // All of several answers are in, and the hunt says this one: it's the answer, in their place.
+    const answer = joinAnswers([found]);
     mutate({workspaceSlug, id: puzzle.id, answer: answer ?? "", ...solvedByAnswer(answer, puzzle)});
   };
   const dismiss = () => {

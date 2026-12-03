@@ -25,6 +25,7 @@
   "core_server_puzzle_own_parent": "A puzzle cannot be its own parent.",
   "core_server_puzzle_feed_meta_only": "Puzzles can only feed a meta.",
   "core_server_puzzle_meta_cycle": "A meta cannot feed a puzzle that feeds it.",
+  "core_server_puzzle_answer_changed": "Someone else changed the answer just now. Check it and try again.",
   "core_server_puzzle_round_or_parent_not_found": "Round or parent puzzle not found.",
   "core_server_puzzle_solved": "Puzzle {name} was solved!",
   "core_server_puzzle_meta_not_found": "Meta not found.",

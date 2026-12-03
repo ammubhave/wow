@@ -25,6 +25,7 @@
   "core_server_puzzle_own_parent": "لا يمكن أن يكون اللغز أصلًا لنفسه.",
   "core_server_puzzle_feed_meta_only": "يمكن للألغاز أن تغذي لغز ميتا فقط.",
   "core_server_puzzle_meta_cycle": "لا يمكن للغز الميتا أن يغذي لغزًا يغذيه.",
+  "core_server_puzzle_answer_changed": "غيّر شخص آخر الإجابة للتو. تحقق منها وحاول مرة أخرى.",
   "core_server_puzzle_round_or_parent_not_found": "لم يتم العثور على الجولة أو اللغز الأصلي.",
   "core_server_puzzle_solved": "تم حل اللغز {name}!",
   "core_server_puzzle_meta_not_found": "لم يتم العثور على لغز الميتا.",

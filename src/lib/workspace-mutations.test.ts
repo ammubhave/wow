@@ -112,3 +112,14 @@ describe("a correct guess", () => {
     expect(updatePuzzle(added, input)).toEqual(added);
   });
 });
+
+describe("a typed answer", () => {
+  it("is kept as the server keeps it: trimmed, and nothing but spaces is no answer", () => {
+    const one = board([["p", "r1", null, false]]);
+    const typed = (answer: string) =>
+      updatePuzzle(one, {workspaceSlug: "w", id: "p", answer}).rounds[0]!.puzzles[0]!.answer;
+    expect(typed("  beacon ")).toBe("BEACON");
+    expect(typed(" lamp \n beacon")).toBe("LAMP\nBEACON");
+    expect(typed("   ")).toBeNull();
+  });
+});

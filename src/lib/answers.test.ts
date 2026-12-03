@@ -7,8 +7,10 @@ import {
   solvedByAnswer,
   parseTypedAnswers,
   splitAnswers,
+  typedAnswerChange,
   withAddedAnswer,
   withAnswerEdits,
+  withTypedAnswers,
 } from "./answers";
 
 describe("answers", () => {
@@ -66,5 +68,51 @@ describe("solvedByAnswer", () => {
     // Untouched boxes change nothing.
     expect(withAnswerEdits("A", ["A", ""], {0: "a"})).toBe("A");
     expect(withAnswerEdits(null, ["", ""], {})).toBeNull();
+  });
+});
+
+describe("withTypedAnswers", () => {
+  it("applies only the answers someone added or took out to the latest answers", () => {
+    // You added one while a teammate's guess came in: both stay.
+    expect(withTypedAnswers("A\nMATE", "A", "a; mine")).toBe("A\nMATE\nMINE");
+    // Taking one out removes just that one.
+    expect(withTypedAnswers("A\nB\nMATE", "A\nB", "B")).toBe("B\nMATE");
+    // Changing one changes it where it is.
+    expect(withTypedAnswers("A\nB\nMATE", "A\nB", "A; C")).toBe("A\nC\nMATE");
+    // A teammate entered the same one: it isn't doubled.
+    expect(withTypedAnswers("A\nC", "A", "A; C")).toBe("A\nC");
+    // Clearing the box takes out what it showed, not what a teammate added since.
+    expect(withTypedAnswers("A\nMATE", "A", "  ")).toBe("MATE");
+    expect(withTypedAnswers("A", "A", "")).toBeNull();
+  });
+
+  it("is the latest answers, as they are, when nothing was added or taken out", () => {
+    expect(withTypedAnswers("A\nMATE", "A", " a ")).toBe("A\nMATE");
+    // Reordering isn't a change (answers are kept in the order they came).
+    expect(withTypedAnswers("A\nB", "A\nB", "B; A")).toBe("A\nB");
+    expect(withTypedAnswers(null, null, "")).toBeNull();
+  });
+});
+
+describe("typedAnswerChange", () => {
+  it("replaces a single answer with what was typed, trimmed", () => {
+    expect(typedAnswerChange(null, null, "  beacon ", 1)).toBe("BEACON");
+    expect(typedAnswerChange("OLD", "OLD", "   ", 1)).toBe("");
+    // A teammate's answer came in meanwhile: yours replaces it.
+    expect(typedAnswerChange("MATE", null, "mine", 1)).toBe("MINE");
+  });
+
+  it("changes nothing when what was typed is what was there", () => {
+    // Typed back what it was when you started: a teammate's answer since stays.
+    expect(typedAnswerChange("MATE", "OLD", "old ", 1)).toBeUndefined();
+    expect(typedAnswerChange("SAME", null, "same", 1)).toBeUndefined();
+    expect(typedAnswerChange(null, null, " ", 1)).toBeUndefined();
+    expect(typedAnswerChange("A\nMATE", "A", "a", 2)).toBeUndefined();
+  });
+
+  it("keeps a teammate's answer to a puzzle with several", () => {
+    expect(typedAnswerChange("A\nMATE", "A", "A; mine", 3)).toBe("A\nMATE\nMINE");
+    expect(typedAnswerChange("A\nMATE", "A", "", 2)).toBe("MATE");
+    expect(typedAnswerChange("A", "A", "", 2)).toBe("");
   });
 });

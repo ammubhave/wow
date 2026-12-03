@@ -35,6 +35,9 @@ type TourApi = {
 
 const TourApiContext = createContext<TourApi | null>(null);
 
+/** The mutation scope "Do it for me" makes its examples in (see `doItForMe`). */
+const EXAMPLES_SCOPE = "tour-examples";
+
 /** The tour's controls, or null outside a workspace (e.g. the public docs). */
 export const useTour = () => useContext(TourApiContext);
 
@@ -196,8 +199,16 @@ export function TourProvider({
   }, [isActive, step?.id, isDone]);
 
   // "Do it for me": example rounds and puzzles, made like the dialogs make them.
-  const {mutate: createRound} = useMutation(workspaceMutations.rounds.create());
-  const {mutate: createPuzzle} = useMutation(workspaceMutations.puzzles.create());
+  // One after another, in the order made (a shared scope): a meta needs its round to exist, and
+  // its feeders the meta, before the server can add them. They show on the board at once anyway.
+  const {mutate: createRound} = useMutation({
+    ...workspaceMutations.rounds.create(),
+    scope: {id: EXAMPLES_SCOPE},
+  });
+  const {mutate: createPuzzle} = useMutation({
+    ...workspaceMutations.puzzles.create(),
+    scope: {id: EXAMPLES_SCOPE},
+  });
   const doItForMe = () => {
     if (!state || !ctx || !step?.task) return;
     track("tour_did_it_for_me", {kind: state.kind, step: step.id});
