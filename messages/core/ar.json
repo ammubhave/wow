@@ -17,6 +17,8 @@
   "core_server_ws_remove_self": "لإزالة نفسك، غادر مساحة العمل بدلًا من ذلك.",
   "core_server_ws_needs_owner": "تحتاج مساحة العمل إلى مالك واحد على الأقل. اجعل عضوًا آخر مالكًا أولًا.",
   "core_server_ws_announcement_heading": "**إعلان من {name}**",
+  "core_server_discord_channels_unavailable": "لم يعرض Discord قنوات الخادم الآن. حاول مرة أخرى بعد قليل.",
+  "core_server_discord_channels_no_access": "لا يستطيع بوت WOW رؤية قنوات خادم Discord. ربما أُزيل من الخادم: أعد ربط Discord من الإعدادات.",
   "core_server_something_went_wrong": "حدث خطأ ما.",
   "core_server_puzzle_round_not_found": "لم يتم العثور على الجولة.",
   "core_server_puzzle_id_in_use": "معرّف اللغز هذا مستخدم. حاول مرة أخرى.",

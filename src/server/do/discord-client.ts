@@ -30,12 +30,22 @@ const MAX_ATTEMPTS = 5;
 const MAX_RETRY_WAIT_SECONDS = 60;
 
 /**
+ * The most a request someone is waiting on (an announcement, the channel list) sits out Discord's
+ * rate limits, all told: past that, it gets the 429 and says Discord is busy, rather than hanging
+ * for minutes.
+ */
+export const REQUEST_MAX_WAIT_SECONDS = 3;
+
+/**
  * A Discord API request. Rate-limited requests (429) are retried after the wait Discord asks for,
- * up to MAX_ATTEMPTS; after that, or for a longer wait, the 429 response is returned.
+ * up to MAX_ATTEMPTS; after that, or once the waits would add up to more than `maxWaitSeconds`
+ * (in the background, a single wait of up to MAX_RETRY_WAIT_SECONDS), the 429 response is
+ * returned.
  */
 export async function fetchDiscord(
   url: string,
-  init?: Omit<RequestInit<RequestInitCfProperties>, "body"> & {body?: any}
+  init?: Omit<RequestInit<RequestInitCfProperties>, "body"> & {body?: any},
+  {maxWaitSeconds = Infinity}: {maxWaitSeconds?: number} = {}
 ) {
   const headers = new Headers(init?.headers);
   if (init?.body && !(init.body instanceof FormData)) {
@@ -47,6 +57,7 @@ export async function fetchDiscord(
       ? init.body
       : JSON.stringify(init.body)
     : undefined;
+  let waited = 0;
   for (let attempt = 1; ; attempt++) {
     // Retries are sequential by nature.
     // oxlint-disable-next-line no-await-in-loop
@@ -58,7 +69,8 @@ export async function fetchDiscord(
       .json()
       .catch(() => undefined);
     const seconds = retryAfterSeconds(json, response.headers.get("retry-after"));
-    if (seconds > MAX_RETRY_WAIT_SECONDS) return response;
+    if (seconds > MAX_RETRY_WAIT_SECONDS || waited + seconds > maxWaitSeconds) return response;
+    waited += seconds;
     // oxlint-disable-next-line no-await-in-loop
     await new Promise(resolve => setTimeout(resolve, seconds * 1000 + 100));
   }
@@ -73,17 +85,25 @@ export const DISCORD_MESSAGE_MAX = 2000;
  * `allowed_mentions`, an "@everyone" in an email's subject would ping the whole server. Text past
  * Discord's limit is cut off rather than having the whole post refused.
  */
-export function postDiscordMessage(channelId: string, content: string) {
-  return fetchDiscord(`/channels/${channelId}/messages`, {
-    method: "POST",
-    body: {
-      content:
-        content.length > DISCORD_MESSAGE_MAX
-          ? `${content.slice(0, DISCORD_MESSAGE_MAX - 1)}…`
-          : content,
-      allowed_mentions: {parse: []},
+export function postDiscordMessage(
+  channelId: string,
+  content: string,
+  options?: Parameters<typeof fetchDiscord>[2]
+) {
+  return fetchDiscord(
+    `/channels/${channelId}/messages`,
+    {
+      method: "POST",
+      body: {
+        content:
+          content.length > DISCORD_MESSAGE_MAX
+            ? `${content.slice(0, DISCORD_MESSAGE_MAX - 1)}…`
+            : content,
+        allowed_mentions: {parse: []},
+      },
     },
-  });
+    options
+  );
 }
 
 const discordErrorSchema = z.object({

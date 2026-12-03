@@ -17,6 +17,8 @@
   "core_server_ws_remove_self": "To remove yourself, leave the workspace instead.",
   "core_server_ws_needs_owner": "A workspace needs at least one owner. Make another member an owner first.",
   "core_server_ws_announcement_heading": "**Announcement from {name}**",
+  "core_server_discord_channels_unavailable": "Discord didn't list the server's channels just now. Try again in a moment.",
+  "core_server_discord_channels_no_access": "WOW's bot can't see the Discord server's channels. It may have been removed from the server: connect Discord again in Settings.",
   "core_server_something_went_wrong": "Something went wrong.",
   "core_server_puzzle_round_not_found": "Round not found.",
   "core_server_puzzle_id_in_use": "That puzzle ID is in use. Try again.",

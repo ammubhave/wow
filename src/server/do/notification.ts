@@ -28,7 +28,14 @@ CREATE TABLE IF NOT EXISTS read_state (
   seen_at INTEGER NOT NULL,
   read_ids TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS broadcast_key (
+  key TEXT PRIMARY KEY,
+  at INTEGER NOT NULL
+);
 `;
+
+/** How long a broadcast's key keeps a retry of it from going out again. */
+const KEY_TTL_MS = 24 * 60 * 60 * 1000;
 /** Only the notifications this person may see (`?` is their user id). */
 const FOR_USER = `(to_user_ids IS NULL OR EXISTS (SELECT 1 FROM json_each(to_user_ids) WHERE value = ?))`;
 
@@ -87,8 +94,21 @@ export class NotificationRoom extends DurableObject<Env> {
   /**
    * A new notification: kept, sent to the sockets of everyone it's for, and pushed to their
    * devices (Web Push, for when WOW isn't open). `workspaceId` is this room's name.
+   *
+   * With a `key` (an announcement's request id, say), a retry of the same request doesn't notify
+   * everyone again: false when that key was already sent.
    */
-  async broadcast(workspaceId: string, data: NewNotification) {
+  async broadcast(workspaceId: string, data: NewNotification, {key}: {key?: string} = {}) {
+    if (key !== undefined) {
+      const now = Date.now();
+      const inserted = this.sql.exec(
+        `INSERT INTO broadcast_key (key, at) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
+        key,
+        now
+      ).rowsWritten;
+      if (inserted === 0) return false;
+      this.sql.exec(`DELETE FROM broadcast_key WHERE at < ?`, now - KEY_TTL_MS);
+    }
     const notification: WorkspaceNotification = {...data, id: uuidv7(), timestamp: Date.now()};
     this.save(notification);
     const payload = JSON.stringify(notification satisfies NotificationMessage);
@@ -111,6 +131,7 @@ export class NotificationRoom extends DurableObject<Env> {
         KEEP - 1
       );
     }
+    return true;
   }
 
   /** Marking read (some notifications, or everything so far), or asking for older ones. */

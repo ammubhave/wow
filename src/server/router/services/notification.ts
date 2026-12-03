@@ -6,11 +6,15 @@ import * as schema from "@/lib/db/schema";
 import type {FavoriteNotification, NewNotification} from "@/server/notifications";
 
 export class NotificationService {
-  /** Pushes a notification to the workspace's members (and keeps it for the bell). */
-  async broadcast(workspaceId: string, data: NewNotification) {
-    await env.NOTIFICATION_ROOMS.getByName(workspaceId, {locationHint: "enam"}).broadcast(
+  /**
+   * Pushes a notification to the workspace's members (and keeps it for the bell). With a `key`,
+   * only once per key: false when it was already sent.
+   */
+  async broadcast(workspaceId: string, data: NewNotification, options?: {key?: string}) {
+    return await env.NOTIFICATION_ROOMS.getByName(workspaceId, {locationHint: "enam"}).broadcast(
       workspaceId,
-      data
+      data,
+      options
     );
   }
 

@@ -27,7 +27,7 @@ import {newTourState, tourStateSchema} from "@/lib/tour-state";
 import {parseTheme, workspaceThemeSchema} from "@/lib/workspace-theme";
 import {m} from "@/paraglide/messages";
 
-import {fetchDiscord, postDiscordMessage} from "../do/discord-client";
+import {fetchDiscord, postDiscordMessage, REQUEST_MAX_WAIT_SECONDS} from "../do/discord-client";
 import {
   getActivityLogEntries,
   getWorkspaceRoom,
@@ -1230,6 +1230,9 @@ export const workspacesRouter = {
         workspaceSlug: z.string(),
         message: z.string().min(1).max(4000),
         channelId: z.string().max(32).nullable(),
+        // The same for every try of one announcement, so a retry (after a dropped connection,
+        // say) doesn't notify everyone again. Optional for apps open from before.
+        requestId: z.string().uuid().optional(),
       })
     )
     .use(preauthorize)
@@ -1241,10 +1244,13 @@ export const workspacesRouter = {
           : null;
       // Check the channel before telling anyone: an error after the broadcast would invite a retry
       // that notifies everyone again. A channel of another server (or one that's gone) is refused;
-      // if Discord can't answer now, the announcement still goes out, just not to Discord.
+      // if Discord can't answer now (rate-limited past a short wait, say), the announcement still
+      // goes out, just not to Discord.
       let channelOk = false;
       if (channelId) {
-        const response = await fetchDiscord(`/channels/${channelId}`).catch(() => undefined);
+        const response = await fetchDiscord(`/channels/${channelId}`, undefined, {
+          maxWaitSeconds: REQUEST_MAX_WAIT_SECONDS,
+        }).catch(() => undefined);
         if (response?.status === 404) throw new ORPCError("NOT_FOUND");
         if (response?.ok) {
           const channel = z
@@ -1256,17 +1262,23 @@ export const workspacesRouter = {
           channelOk = channel.success;
         }
       }
-      await context.notification.broadcast(context.workspace.id, {
-        type: "announcement",
-        message: input.message,
-        from: context.session.user.name,
-      });
+      const sent = await context.notification.broadcast(
+        context.workspace.id,
+        {type: "announcement", message: input.message, from: context.session.user.name},
+        input.requestId
+          ? {key: `announce:${context.session.user.id}:${input.requestId}`}
+          : undefined
+      );
+      // A retry of an announcement that already went out (and was posted to Discord then, or
+      // failed to be): nothing more is sent.
+      if (!sent) return {discord: "none"};
       if (!channelId) return {discord: "none"};
       if (!channelOk) return {discord: "failed"};
       // Everyone was notified: from here on, report a Discord failure rather than throw.
       const posted = await postDiscordMessage(
         channelId,
-        `${m.core_server_ws_announcement_heading({name: context.session.user.name})}\n${input.message}`
+        `${m.core_server_ws_announcement_heading({name: context.session.user.name})}\n${input.message}`,
+        {maxWaitSeconds: REQUEST_MAX_WAIT_SECONDS}
       ).catch(() => undefined);
       return {discord: posted?.ok ? "sent" : "failed"};
     }),
@@ -1287,10 +1299,30 @@ export const workspacesRouter = {
       .use(preauthorize)
       .handler(async ({context}) => {
         if (!process.env.DISCORD_BOT_TOKEN || !context.workspace.discordGuildId) return null;
-        const data: {id: string; type: number; name?: string}[] = await (
-          await fetchDiscord(`/guilds/${context.workspace.discordGuildId}/channels`)
-        ).json();
-        return data.filter(c => c.type === 0);
+        const response = await fetchDiscord(
+          `/guilds/${context.workspace.discordGuildId}/channels`,
+          undefined,
+          {maxWaitSeconds: REQUEST_MAX_WAIT_SECONDS}
+        ).catch(() => undefined);
+        if (!response?.ok) {
+          console.warn(`Discord didn't list the channels (${response?.status ?? "no answer"})`);
+          throw new ORPCError("SERVICE_UNAVAILABLE", {
+            // The bot removed from the server, or lacking access to it.
+            message:
+              response?.status === 403 || response?.status === 404
+                ? m.core_server_discord_channels_no_access()
+                : m.core_server_discord_channels_unavailable(),
+          });
+        }
+        const channels = z
+          .array(z.object({id: z.string(), type: z.number(), name: z.string().optional()}))
+          .safeParse(await response.json().catch(() => undefined));
+        if (!channels.success) {
+          throw new ORPCError("SERVICE_UNAVAILABLE", {
+            message: m.core_server_discord_channels_unavailable(),
+          });
+        }
+        return channels.data.filter(c => c.type === 0);
       }),
     disconnect: procedure
       .input(z.object({workspaceSlug: z.string()}))

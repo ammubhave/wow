@@ -17,6 +17,8 @@
   "core_server_ws_remove_self": "要移除自己，请改为离开工作区。",
   "core_server_ws_needs_owner": "工作区至少需要一位所有者。请先将另一位成员设为所有者。",
   "core_server_ws_announcement_heading": "**来自 {name} 的公告**",
+  "core_server_discord_channels_unavailable": "Discord 暂时没有列出该服务器的频道。请稍后重试。",
+  "core_server_discord_channels_no_access": "WOW 的机器人无法查看该 Discord 服务器的频道。它可能已被移出服务器：请在设置中重新连接 Discord。",
   "core_server_something_went_wrong": "出了点问题。",
   "core_server_puzzle_round_not_found": "找不到轮次。",
   "core_server_puzzle_id_in_use": "该谜题 ID 已被使用。请重试。",

@@ -1,6 +1,6 @@
 import {ListBox, Modal} from "@heroui/react";
 import {useMutation, useQuery} from "@tanstack/react-query";
-import {useState} from "react";
+import {useRef, useState} from "react";
 import {toast} from "sonner";
 import {z} from "zod";
 
@@ -36,8 +36,16 @@ export function MakeAccouncementDialog({
     })
   );
   const mutation = useMutation(orpc.workspaces.announce.mutationOptions());
+  // One id per announcement, kept across tries: sending again after an error (the request may have
+  // gone through anyway) doesn't notify everyone twice. A new one once it's sent, or edited.
+  const requestId = useRef(crypto.randomUUID());
   const form = useAppForm({
     defaultValues: {message: "", channelId: ""},
+    listeners: {
+      onChange: () => {
+        if (!mutation.isPending) requestId.current = crypto.randomUUID();
+      },
+    },
     onSubmit: ({value}) =>
       mutation
         .mutateAsync(
@@ -45,9 +53,11 @@ export function MakeAccouncementDialog({
             workspaceSlug,
             message: value.message,
             channelId: value.channelId.length > 0 ? value.channelId : null,
+            requestId: requestId.current,
           },
           {
             onSuccess: ({discord}) => {
+              requestId.current = crypto.randomUUID();
               form.reset();
               setOpen(false);
               // Everyone was notified; only the Discord post didn't go through (don't resend).
@@ -89,6 +99,9 @@ export function MakeAccouncementDialog({
                     />
                   )}
                 />
+                {usesDiscord && discordTextChannels.isError && (
+                  <p className="text-danger text-sm">{discordTextChannels.error.message}</p>
+                )}
                 {usesDiscord && discordTextChannels.data && (
                   <form.AppField
                     name="channelId"
