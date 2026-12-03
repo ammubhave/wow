@@ -182,11 +182,13 @@
   "ca_drive_share_error": "无法共享该文件夹。请重试。",
   "ca_drive_share_everyone": "与所有人共享",
   "ca_drive_open_file": "打开文件",
-  "ca_drive_shared_with": [
+  "ca_drive_share_started": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
-      "match": {"countPlural=other": "已与 {count} 名成员共享。"}
+      "match": {
+        "countPlural=other": "正在与 {count} 名成员共享该文件夹。如果无法与某人共享，你会收到通知。"
+      }
     }
   ],
   "ca_look_title": "外观",

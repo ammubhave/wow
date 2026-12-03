@@ -35,7 +35,7 @@ import {
   invalidateWorkspace,
   type WorkspaceRoomWireState,
 } from "../do/workspace";
-import {startDriveAccess} from "../drive-access";
+import {createDriveAccessWorkflows, startDriveAccess} from "../drive-access";
 import {driveDisconnectedDetail, shareDriveFolder} from "../drive-share";
 import {trackServerEvent} from "../posthog";
 import {disconnectFromWorkspace} from "../removed-member";
@@ -501,6 +501,12 @@ export const workspacesRouter = {
   /// Shares the Drive folder with every member again: for people who joined while sharing
   /// failed (a file added to the folder outside WOW, or an expired Google connection), or before
   /// the folder was chosen. Sharing with someone who already has access changes nothing.
+  ///
+  /// Each member's share runs in the background (DriveAccessWorkflow, which checks they're still
+  /// a member and retries Google's rate limits), so a big team doesn't keep the owner waiting;
+  /// any that fail for good reach the owners as notifications. A folder blocked by a file added
+  /// outside WOW fails for everyone, though: that's checked here first, with one member, and
+  /// reported straight away instead of as a notification per member.
   shareGoogleDriveFolderWithMembers: procedure
     .input(z.object({workspaceSlug: z.string()}))
     .use(preauthorize)
@@ -519,31 +525,20 @@ export const workspacesRouter = {
         .from(schema.member)
         .innerJoin(schema.user, eq(schema.user.id, schema.member.userId))
         .where(eq(schema.member.organizationId, workspace.id));
-      let shared = 0;
-      const failed: {name: string; email: string; detail: string}[] = [];
-      const room = getWorkspaceRoom(workspace.id);
-      // One at a time: a blocked folder fails for everyone, so the first failure can end it.
-      for (const {userId, ...member} of members) {
-        // oxlint-disable-next-line no-await-in-loop -- see above.
-        const result = await shareDriveFolder(
-          googleAccessToken,
-          workspace.googleFolderId,
-          member.email
-        );
-        if (result.ok) {
-          // Noted, so it's taken away again even if they change their email (drive-access.ts).
-          // oxlint-disable-next-line no-await-in-loop -- see above.
-          await room.recordDriveShare(workspace.googleFolderId, userId, member.email);
-          shared++;
-          continue;
-        }
-        // A file added outside WOW blocks the folder for everyone: no use trying the rest.
-        if (result.blocked) {
-          return {shared, failed, blocked: result};
-        }
-        failed.push({...member, detail: result.detail});
-      }
-      return {shared, failed, blocked: null};
+      const [first] = members;
+      if (!first) return {started: 0, blocked: null};
+      const probe = await shareDriveFolder(
+        googleAccessToken,
+        workspace.googleFolderId,
+        first.email
+      );
+      if (!probe.ok && probe.blocked) return {started: 0, blocked: probe};
+      // Everyone, the first member too: the workflow notes the share (so it's taken away again
+      // if they leave, even under a changed email) and retries if the probe failed in passing.
+      await createDriveAccessWorkflows(
+        members.map(member => ({workspaceId: workspace.id, ...member}))
+      );
+      return {started: members.length, blocked: null};
     }),
 
   /// The live workspace room state (also pushed over the websocket), for the initial render.

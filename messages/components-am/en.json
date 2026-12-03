@@ -185,13 +185,13 @@
   "ca_drive_share_error": "Could not share the folder. Try again.",
   "ca_drive_share_everyone": "Share with everyone",
   "ca_drive_open_file": "Open the file",
-  "ca_drive_shared_with": [
+  "ca_drive_share_started": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "Shared with {count} member.",
-        "countPlural=other": "Shared with {count} members."
+        "countPlural=one": "Sharing the folder with {count} member. If it can't be shared with someone, you'll get a notification.",
+        "countPlural=other": "Sharing the folder with {count} members. If it can't be shared with someone, you'll get a notification."
       }
     }
   ],
