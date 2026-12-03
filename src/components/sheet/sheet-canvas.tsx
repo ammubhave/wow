@@ -543,6 +543,7 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
       presenceTimer.current = null;
       for (const timer of timers) clearTimeout(timer);
       for (const d of disposables) d.dispose();
+      sync.dispose();
       parent.removeEventListener("wheel", stopFollowing, {capture: true});
       parent.removeEventListener("pointerdown", stopFollowing, {capture: true});
       resize.disconnect();
