@@ -23,6 +23,7 @@ import {apiUrl, liveApiAuthHeaders} from "@/lib/api-endpoint";
 import type {VoiceTrack} from "@/server/voice";
 
 import {type CallFailure, callFailure$, sendWhile$} from "./connection";
+import {serializeSenderParameters} from "./sender-parameters";
 import {
   CAMERA_PRESETS,
   type CameraQuality,
@@ -35,6 +36,9 @@ import {
   saveScreenQuality,
 } from "./video-quality";
 import {micProcessing, readVoiceSettings} from "./voice-settings";
+
+// partytracks changes a sender's parameters without waiting for its last change: see the module.
+serializeSenderParameters();
 
 /**
  * Keeps a captured video track at the chosen quality: what's captured (applyConstraints) and what

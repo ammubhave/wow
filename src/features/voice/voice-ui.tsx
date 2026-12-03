@@ -27,6 +27,7 @@ import {m} from "@/paraglide/messages";
 import {VOICE_LOBBY, type VoiceParticipant, type VoiceUser} from "@/server/voice";
 
 import {ConnectionIndicator} from "./connection-indicator";
+import type {VoiceEngine} from "./engine";
 import {AUTO_FOCUS, type FocusChoice, focusedTile, settleFocus} from "./focus";
 import {RemoteAudio} from "./media";
 import {OnContextMenu, ParticipantVolume} from "./participant-volume";
@@ -108,7 +109,7 @@ function CallControls({room}: {room: string}) {
     );
   }
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
+    <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-0.5">
       {voice.engine && <ConnectionIndicator engine={voice.engine} />}
       <IconButton
         label={voice.muted ? m.core_voice_unmute() : m.core_voice_mute()}
@@ -244,8 +245,10 @@ export function PuzzleVoiceStrip({room, viewers}: {room: string; viewers: VoiceU
   const canAdjust = (call: VoiceParticipant | undefined) =>
     voice.room === room && call !== undefined && call.user.id !== myUserId;
   return (
-    <div data-tour="voice-strip" className="flex items-start gap-2 px-2 py-2">
-      <div className="flex max-h-25 min-w-0 flex-1 flex-row flex-wrap gap-0.5 overflow-y-auto">
+    // The controls move to their own line rather than squeeze the people out (in a call there are
+    // eight of them, wider than a narrow chat panel leaves).
+    <div data-tour="voice-strip" className="flex flex-wrap items-start justify-end gap-2 px-2 py-2">
+      <div className="flex max-h-25 min-w-40 flex-1 flex-row flex-wrap gap-0.5 overflow-y-auto">
         {viewers.map(user => {
           const call = callByUser.get(user.id);
           return (
@@ -396,6 +399,8 @@ export function CallBar() {
   });
   const popOut = usePopOut();
   const panelRef = useRef<HTMLDivElement>(null);
+  // The call (connection and room) the room has listed you in, at least once.
+  const [listedIn, setListedIn] = useState<{engine: VoiceEngine; room: string} | null>(null);
   const sessionUserId = authClient.useSession().data?.user.id;
 
   // Leaving the call closes its pop-out.
@@ -419,8 +424,15 @@ export function CallBar() {
   // You, in this call from another tab or device too: never played here, or you'd hear yourself.
   const myUserId = sessionUserId ?? participants.find(p => p.connectionId === me)?.user.id;
   // Pulled only once the room lists you here: it refuses pulls from anyone it hasn't seen join
-  // (partytracks would retry, after a growing wait).
-  const isListed = participants.some(p => p.connectionId === me);
+  // (partytracks would retry, after a growing wait). Once listed, you stay so for this call: when
+  // the workspace socket reconnects (a deploy, a network blip) you're a new connection the room
+  // lists only once your state arrives, a moment later, and everyone would go quiet meanwhile
+  // (their pulls closed and made again). The pulls you have stay valid all along.
+  const isListedNow = participants.some(p => p.connectionId === me);
+  if (isListedNow && (listedIn?.engine !== engine || listedIn.room !== room)) {
+    setListedIn({engine, room});
+  }
+  const isListed = isListedNow || (listedIn?.engine === engine && listedIn.room === room);
   const othersToHear = isListed ? others.filter(p => p.user.id !== myUserId) : [];
   const tiles: VideoTileData[] = (isListed ? others : []).flatMap(p => [
     ...(p.screen && p.tracks.screenVideo
@@ -496,12 +508,12 @@ export function CallBar() {
           </div>
         )}
         {voice.talkingWhileMuted && (
-          <output className="bg-overlay text-warning pointer-events-auto rounded-full px-3 py-1 text-xs shadow-md">
+          <output className="bg-overlay text-warning pointer-events-auto px-3 py-1 text-xs shadow-md">
             {m.core_voice_you_are_muted()}
           </output>
         )}
         {(showControls || hasMedia || popOut.window) && (
-          <div className="bg-overlay pointer-events-auto flex max-w-full items-center gap-2 rounded-full py-1 ps-3 pe-1 shadow-lg">
+          <div className="bg-overlay pointer-events-auto flex max-w-full items-center gap-2 py-1 ps-3 pe-1 shadow-lg">
             <HeadphonesIcon className="text-success size-4 shrink-0" />
             <span className="max-w-40 min-w-0 truncate text-sm font-medium" title={label}>
               {label}

@@ -4,7 +4,14 @@ import type {Options, WebSocketLike} from "react-use-websocket/dist/lib/types";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vite-plus/test";
 
 import {HEARTBEAT_PING} from "./socket-heartbeat";
-import {keepAlive, type KeepAliveSocket, sharedSender} from "./use-websocket";
+import {
+  keepAlive,
+  type KeepAliveSocket,
+  NO_SOCKET_MS,
+  sharedSender,
+  STUCK_MS,
+  watchShared,
+} from "./use-websocket";
 
 /** A socket the test opens and drops by hand. */
 class FakeSocket {
@@ -229,5 +236,97 @@ describe("keepAlive", () => {
     vi.setSystemTime(Date.now() + 60_000);
     vi.advanceTimersByTime(20_000);
     expect(socket.closed).toBe(true);
+  });
+});
+
+describe("watchShared", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** A shared socket and a hook's view of it, both set by hand; and what the watchdog did. */
+  function watch() {
+    const state = {raw: undefined as FakeSocket | undefined, hook: 0};
+    const restarts: (object | undefined)[] = [];
+    const stop = watchShared(
+      () => state.raw,
+      () => state.hook,
+      stuck => restarts.push(stuck)
+    );
+    return {state, restarts, stop};
+  }
+
+  it("leaves an open socket alone", () => {
+    const {state, restarts, stop} = watch();
+    state.raw = Object.assign(new FakeSocket("u"), {readyState: 1});
+    state.hook = 1;
+    vi.advanceTimersByTime(10 * STUCK_MS);
+    expect(restarts).toEqual([]);
+    stop();
+  });
+
+  it("rejoins an open socket the hook never heard open, keeping the socket", () => {
+    const {state, restarts, stop} = watch();
+    const raw = Object.assign(new FakeSocket("u"), {readyState: 1});
+    state.raw = raw;
+    // Noticed at the first check; fixed once it's lasted STUCK_MS.
+    vi.advanceTimersByTime(STUCK_MS);
+    expect(restarts).toEqual([]);
+    vi.advanceTimersByTime(5000);
+    expect(restarts).toEqual([undefined]);
+    expect(raw.readyState).toBe(1);
+    stop();
+  });
+
+  it("replaces a closed socket the library never heard close, detached first", () => {
+    const {state, restarts, stop} = watch();
+    const raw = Object.assign(new FakeSocket("u"), {readyState: 3});
+    raw.onmessage = () => {};
+    raw.onclose = () => {};
+    state.raw = raw;
+    state.hook = 1; // The hooks still think it's open.
+    vi.advanceTimersByTime(STUCK_MS + 5000);
+    expect(restarts).toEqual([raw]);
+    expect(raw.onmessage).toBeNull();
+    expect(raw.onclose).toBeNull();
+    stop();
+  });
+
+  it("replaces a socket stuck connecting", () => {
+    const {state, restarts, stop} = watch();
+    const raw = new FakeSocket("u");
+    state.raw = raw;
+    vi.advanceTimersByTime(STUCK_MS + 5000);
+    expect(restarts).toEqual([raw]);
+    expect(raw.readyState).toBe(3);
+    stop();
+  });
+
+  it("gives a socket that's just replaced the old one its own time", () => {
+    const {state, restarts, stop} = watch();
+    state.raw = new FakeSocket("u");
+    vi.advanceTimersByTime(STUCK_MS - 5000);
+    // Another hook on it replaced it a moment ago.
+    state.raw = new FakeSocket("u");
+    vi.advanceTimersByTime(STUCK_MS - 5000);
+    expect(restarts).toEqual([]);
+    stop();
+  });
+
+  it("waits out the library's reconnect before making a socket itself", () => {
+    const {state, restarts, stop} = watch();
+    state.hook = 3;
+    vi.advanceTimersByTime(NO_SOCKET_MS);
+    expect(restarts).toEqual([]);
+    vi.advanceTimersByTime(5000);
+    expect(restarts).toEqual([undefined]);
+    stop();
+  });
+
+  it("doesn't count a hook that's open with no socket (it hears the close)", () => {
+    const {state, restarts, stop} = watch();
+    state.hook = 1;
+    vi.advanceTimersByTime(10 * NO_SOCKET_MS);
+    expect(restarts).toEqual([]);
+    stop();
   });
 });

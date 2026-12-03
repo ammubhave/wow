@@ -1,4 +1,4 @@
-import {useEffect, useMemo} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 // react-use-websocket is CommonJS-only; its named export interops reliably (the default does not).
 import {ReadyState} from "react-use-websocket/dist/lib/constants";
 import {sharedWebSockets} from "react-use-websocket/dist/lib/globals";
@@ -38,6 +38,10 @@ export function useWebSocket<T = unknown>(
   {keepAlive: withKeepAlive = false, ...options}: Options & {keepAlive?: boolean} = {},
   connect = true
 ): WebSocketHook<T> {
+  // Briefly true while the watchdog has this hook drop the socket and join it again.
+  const [restarting, setRestarting] = useState(false);
+  // Whether the room last closed the socket for good (see REMOVED_CLOSE_CODE): not reconnected.
+  const cutOffRef = useRef(false);
   const socket = useWebSocketBase<T>(
     url,
     {
@@ -52,17 +56,49 @@ export function useWebSocket<T = unknown>(
         if (event.data !== HEARTBEAT_PONG) options.onMessage?.(event);
       },
       filter: event => event.data !== HEARTBEAT_PONG && (options.filter?.(event) ?? true),
+      onOpen: event => {
+        cutOffRef.current = false;
+        options.onOpen?.(event);
+      },
+      onClose: event => {
+        cutOffRef.current = event.code === REMOVED_CLOSE_CODE;
+        options.onClose?.(event);
+      },
       // Cut off for no longer being in the workspace: trying again would only be refused.
       shouldReconnect: event =>
         event.code !== REMOVED_CLOSE_CODE && (options.shouldReconnect?.(event) ?? false),
     },
-    connect
+    connect && !restarting
   );
   // The library keys shared sockets by the URL as given (unless it rewrites it, as for these).
   const sharedUrl =
     options.share && typeof url === "string" && !options.queryParams && !options.fromSocketIO
       ? url
       : null;
+  const readyStateRef = useRef(socket.readyState);
+  useEffect(() => {
+    readyStateRef.current = socket.readyState;
+  });
+  // Connects again on the next render: the library's effect has seen `connect` go false (it left
+  // the socket), and now sees it come back.
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the off-then-on is the point.
+    if (restarting) setRestarting(false);
+  }, [restarting]);
+  useEffect(() => {
+    // Only for hooks that reconnect (all shared ones do): the watchdog reconnects too.
+    if (sharedUrl === null || !connect || restarting || !options.shouldReconnect) return undefined;
+    return watchShared(
+      () => sharedWebSockets[sharedUrl],
+      () => readyStateRef.current,
+      stuck => {
+        if (cutOffRef.current) return;
+        if (stuck && sharedWebSockets[sharedUrl] === stuck) delete sharedWebSockets[sharedUrl];
+        setRestarting(true);
+      }
+    );
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- whether it reconnects, not the function.
+  }, [sharedUrl, connect, restarting, Boolean(options.shouldReconnect)]);
   const {getWebSocket} = socket;
   useEffect(() => {
     if (!withKeepAlive || socket.readyState !== ReadyState.OPEN) return;
@@ -141,6 +177,80 @@ export type KeepAliveSocket = {
 
 /** WebSocket.OPEN (the library's ReadyState is an enum of the same numbers). */
 const OPEN = 1;
+
+/** How long a shared socket and a hook on it may disagree, or not be open, before it's fixed. */
+export const STUCK_MS = 15_000;
+/**
+ * With no socket at all, how long before one is made: longer, as the library may be waiting to
+ * reconnect (reconnectInterval: up to 45s).
+ */
+export const NO_SOCKET_MS = 60_000;
+const WATCH_EVERY_MS = 5000;
+
+/**
+ * Watches a shared socket for states the library never recovers from on its own, and calls
+ * `restart` (which has the hook drop the socket and join or open it again):
+ *
+ * - The socket is open, but the hook never heard (the page says "Connecting…" forever, as seen
+ *   once in production after switching workspaces).
+ * - The socket closed, but the library never heard (its close handler is only attached to a real
+ *   `WebSocket`, and some browser extensions replace `window.WebSocket` with a wrapper): it stays
+ *   in the library's map, every hook joins it, and nothing reconnects.
+ * - The socket has been connecting for too long.
+ * - There's no socket and the hook isn't open (opening one threw, so no reconnect was planned).
+ *
+ * A socket that isn't open is first detached (so nothing late from it lands on its replacement's
+ * hooks) and closed, then passed to `restart` to be forgotten. Times are per socket, so hooks sharing
+ * one, each watching, don't replace the one another just opened.
+ */
+export function watchShared(
+  current: () => {readyState?: number} | undefined,
+  hookState: () => number,
+  restart: (stuck: {readyState?: number} | undefined) => void,
+  every = WATCH_EVERY_MS,
+  stuckMs = STUCK_MS,
+  noSocketMs = NO_SOCKET_MS
+) {
+  let watched: {readyState?: number} | undefined;
+  let wrongSince: number | undefined;
+  const check = () => {
+    const raw = current();
+    if (raw !== watched) {
+      watched = raw;
+      wrongSince = undefined;
+    }
+    const rawState = raw?.readyState;
+    if (rawState === OPEN && hookState() === OPEN) {
+      wrongSince = undefined;
+      return;
+    }
+    // No socket while the hook is open: it'll hear the close, or keepAlive will.
+    if (raw === undefined && hookState() === OPEN) {
+      wrongSince = undefined;
+      return;
+    }
+    const now = Date.now();
+    wrongSince ??= now;
+    if (now - wrongSince < (raw === undefined ? noSocketMs : stuckMs)) return;
+    wrongSince = undefined;
+    let stuck: {readyState?: number} | undefined;
+    if (raw !== undefined && rawState !== OPEN) {
+      stuck = raw;
+      const socket = raw as Partial<KeepAliveSocket>;
+      // The library's own handlers, which it sets this way.
+      // oxlint-disable-next-line unicorn/prefer-add-event-listener
+      socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
+      try {
+        socket.close?.();
+      } catch {
+        // Already closed.
+      }
+    }
+    restart(stuck);
+  };
+  const timer = setInterval(check, every);
+  return () => clearInterval(timer);
+}
 
 /** Sockets being kept alive, so hooks sharing one don't each ping it. */
 const keptAlive = new WeakSet<object>();

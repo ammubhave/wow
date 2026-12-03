@@ -69,6 +69,8 @@ function fakeSfu() {
   let sessions = 0;
   let nextChannelId = 1;
   const missing = new Set<string>();
+  /** Sessions the proxy no longer knows as yours. */
+  const refused = new Set<string>();
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input).replace("/api/voice/w", "");
     const method = init?.method ?? "GET";
@@ -76,6 +78,10 @@ function fakeSfu() {
     calls.push({method, path, body});
     const json = (value: unknown) => new Response(JSON.stringify(value));
     if (path === "/sessions/new") return json({sessionId: `s${++sessions}`});
+    const session = /^\/sessions\/([^/]+)\//.exec(path)?.[1];
+    if (session && refused.has(session)) {
+      return new Response(JSON.stringify({errorCode: "forbidden"}), {status: 403});
+    }
     if (path === "/generate-ice-servers") return json({iceServers: []});
     if (path.endsWith("/datachannels/establish")) {
       return json({
@@ -97,7 +103,7 @@ function fakeSfu() {
     }
     return new Response(null, {status: 404});
   });
-  return {calls, fetch, missing};
+  return {calls, fetch, missing, refused};
 }
 
 function setup() {
@@ -157,6 +163,8 @@ describe("TalkLink", () => {
     });
     expect(pcs[0]!.remoteDescription).toEqual({type: "offer", sdp: "offer-sdp"});
     expect(sfu.calls[3]!.body).toEqual({sessionDescription: {type: "answer", sdp: "answer-sdp"}});
+    // The SFU opens its `server-events` channel itself: making it here too is refused by Chrome.
+    expect(pcs[0]!.channel("server-events")).toBeUndefined();
     link.close();
   });
 
@@ -278,6 +286,22 @@ describe("TalkLink", () => {
     expect(pcs).toHaveLength(2);
     expect(published).toEqual(["s1", undefined, "s2"]);
     expect(pcs[1]!.channel("talk:ada")).toBeDefined();
+    link.close();
+  });
+
+  it("starts over on a new session when the proxy no longer knows its session", async () => {
+    const {sfu, pcs, link} = setup();
+    link.update({publish: false, watch: ["ada"]});
+    await settle();
+    expect(pcs[0]!.channel("talk:ada")).toBeDefined();
+    sfu.refused.add("s1");
+    link.update({publish: false, watch: ["ada", "bo"]});
+    await settle();
+    expect(pcs[0]!.closed).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(pcs).toHaveLength(2);
+    expect(pcs[1]!.channel("talk:ada")).toBeDefined();
+    expect(pcs[1]!.channel("talk:bo")).toBeDefined();
     link.close();
   });
 

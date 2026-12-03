@@ -220,11 +220,8 @@ export class TalkLink {
           sessionDescription: {type: "answer", sdp: pc.localDescription?.sdp},
         });
       }
-      // The SFU's own channel, opened as it expects (nothing is sent on it here).
-      const serverEvents = established.dataChannel?.id;
-      if (typeof serverEvents === "number") {
-        pc.createDataChannel("server-events", {negotiated: true, id: serverEvents});
-      }
+      // The SFU opens its own `server-events` channel itself, in band (the browser accepts it on
+      // its own). Creating it here too, on the same id, is refused by the browser.
       await connected(pc, CONNECT_TIMEOUT_MS);
       return {pc, sessionId};
     } catch (error) {
@@ -276,6 +273,12 @@ export class TalkLink {
       done = await this.#sync(connection);
     } catch (error) {
       console.warn("Couldn't update who's talking", error);
+      // The proxy no longer knows the session as yours (its record expired: a tab left open for
+      // days): retrying it would be refused forever, so start over on a new one.
+      if (error instanceof SfuRequestError && error.status === 403) {
+        this.#lost(connection);
+        return;
+      }
     }
     if (done) this.#syncRetryMs = FIRST_SYNC_RETRY_MS;
     else if (this.#connection === connection) this.#syncLater();
@@ -398,9 +401,21 @@ export class TalkLink {
     const json: unknown = await response.json().catch(() => null);
     const parsed: SfuResponse = sfuResponseSchema.catch({}).parse(json);
     if (!response.ok || parsed.errorCode) {
-      throw new Error(`${method} ${path}: ${response.status} ${parsed.errorCode ?? ""}`);
+      throw new SfuRequestError(
+        `${method} ${path}: ${response.status} ${parsed.errorCode ?? ""}`,
+        response.status
+      );
     }
     return parsed;
+  }
+}
+
+/** A request the voice proxy (or the SFU behind it) refused. */
+class SfuRequestError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
   }
 }
 
