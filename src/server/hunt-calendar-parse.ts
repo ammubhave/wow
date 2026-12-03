@@ -81,17 +81,29 @@ function parseDate(params: string, value: string): {date: Date; allDay: boolean}
   return date ? {date, allDay: false} : null;
 }
 
-/** Google Calendar wraps some links in a redirect: unwrap it. */
-function unwrapLink(link: string) {
+/** `link` as a URL, when it is a web (http or https) one: listings link to it. */
+function webUrl(link: string) {
   try {
-    const url = new URL(link.replace(/&amp;/g, "&"));
-    if (url.hostname.endsWith("google.com") && url.pathname === "/url") {
-      return url.searchParams.get("q") ?? link;
-    }
-    return url.toString();
+    const url = new URL(link);
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Google Calendar wraps some links in a redirect: unwrap it. What's inside is only taken when it's
+ * a web link too (a `javascript:` one would run on the listings page when opened).
+ */
+function unwrapLink(link: string) {
+  const url = webUrl(link.replace(/&amp;/g, "&"));
+  if (!url) return null;
+  const isGoogle = url.hostname === "google.com" || url.hostname.endsWith(".google.com");
+  if (isGoogle && url.pathname === "/url") {
+    const target = url.searchParams.get("q");
+    return target === null ? url.toString() : (webUrl(target)?.toString() ?? null);
+  }
+  return url.toString();
 }
 
 const firstLink = (text: string) => {

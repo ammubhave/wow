@@ -233,7 +233,7 @@ function ConnectToGoogleForm({
 /**
  * Shares the folder with every member again. Members get the folder when they join, but that can
  * fail (a file added to the folder outside WOW, or an expired Google connection), and people who
- * joined before the folder was chosen never got it.
+ * joined before the folder was chosen never got it. The sharing itself happens in the background.
  */
 function ShareWithMembers({workspaceSlug}: {workspaceSlug: string}) {
   const share = useMutation(orpc.workspaces.shareGoogleDriveFolderWithMembers.mutationOptions());
@@ -272,16 +272,8 @@ function ShareWithMembers({workspaceSlug}: {workspaceSlug: string}) {
               )}
             </p>
           ) : (
-            <p>{m.ca_drive_shared_with({count: result.shared})}</p>
-          )}
-          {result.failed.length > 0 && (
-            <ul className="text-danger mt-1 flex flex-col gap-1">
-              {result.failed.map(member => (
-                <li key={member.email}>
-                  {member.name} ({member.email}): {member.detail}
-                </li>
-              ))}
-            </ul>
+            // Each member's share runs in the background; the ones that fail come as notifications.
+            <p>{m.ca_drive_share_started({count: result.started})}</p>
           )}
         </output>
       )}

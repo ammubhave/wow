@@ -210,16 +210,18 @@ async function tellOwners(
  * the background. Failing to start is logged, not thrown: the membership change itself is done.
  */
 export async function startDriveAccess(people: DriveAccessParams[]) {
-  if (people.length === 0) return;
   try {
-    // createBatch takes at most 100 at a time; one person at a time is the usual case.
-    for (let i = 0; i < people.length; i += 100) {
-      // oxlint-disable-next-line no-await-in-loop -- batches one after another.
-      await env.DRIVE_ACCESS_WORKFLOW.createBatch(
-        people.slice(i, i + 100).map(params => ({params}))
-      );
-    }
+    await createDriveAccessWorkflows(people);
   } catch (error) {
     console.error("Couldn't start updating Drive folder access", error);
+  }
+}
+
+/** Starts DriveAccessWorkflow for each person; throws if they couldn't all be started. */
+export async function createDriveAccessWorkflows(people: DriveAccessParams[]) {
+  // createBatch takes at most 100 at a time; one person at a time is the usual case.
+  for (let i = 0; i < people.length; i += 100) {
+    // oxlint-disable-next-line no-await-in-loop -- batches one after another.
+    await env.DRIVE_ACCESS_WORKFLOW.createBatch(people.slice(i, i + 100).map(params => ({params})));
   }
 }

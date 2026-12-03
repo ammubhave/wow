@@ -93,4 +93,35 @@ describe("parseHuntCalendar", () => {
     );
     expect(hunt?.url).toBe("https://vitamincsquad.com/");
   });
+
+  it("drops a Google redirect to anything but a web link", () => {
+    const hunts = parseHuntCalendar(
+      feed(
+        [
+          "DTSTART;VALUE=DATE:20261226",
+          "UID:a",
+          "SUMMARY:Location",
+          "LOCATION:https://www.google.com/url?q=javascript:alert(document.cookie)",
+        ].join("\r\n"),
+        [
+          "DTSTART;VALUE=DATE:20261226",
+          "UID:b",
+          "SUMMARY:Description",
+          String.raw`DESCRIPTION:<a href="https://google.com/url?q=data:text/html,hi&amp\;sa=D">x</a>`,
+        ].join("\r\n"),
+        [
+          "DTSTART;VALUE=DATE:20261226",
+          "UID:c",
+          "SUMMARY:Not Google",
+          "LOCATION:https://notgoogle.com/url?q=javascript:alert(1)",
+        ].join("\r\n")
+      )
+    );
+    expect(hunts.map(hunt => [hunt.sourceId, hunt.url])).toEqual([
+      ["a", null],
+      ["b", null],
+      // Not Google's redirect: the link itself, which is a web link.
+      ["c", "https://notgoogle.com/url?q=javascript:alert(1)"],
+    ]);
+  });
 });

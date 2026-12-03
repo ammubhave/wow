@@ -301,7 +301,8 @@ type Rooms = typeof env.NOTIFICATION_ROOMS;
 
 /** Has the chat's first call to the notification room go through `first` instead. */
 function interceptFirstCall(
-  first: (room: ReturnType<Rooms["getByName"]>) => Partial<ReturnType<Rooms["getByName"]>>
+  // Only the call the test stands in for, loosely typed (the stub's own types are RPC-mapped).
+  first: (room: ReturnType<Rooms["getByName"]>) => Record<string, unknown>
 ) {
   const getByName = env.NOTIFICATION_ROOMS.getByName.bind(env.NOTIFICATION_ROOMS);
   const calls = {count: 0};
@@ -310,7 +311,7 @@ function interceptFirstCall(
     const room = getByName(name, options);
     // A stand-in for the one call the test needs.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    return calls.count === 1 ? (first(room) as typeof room) : room;
+    return calls.count === 1 ? (first(room) as unknown as typeof room) : room;
   });
   return calls;
 }

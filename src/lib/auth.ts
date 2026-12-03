@@ -306,10 +306,11 @@ export const auth = betterAuth({
       },
     },
   },
-  // In dev, trust any localhost port so `vp dev --port <n>` works (e.g. for Google sign-in).
+  // In dev, trust any localhost port so `vp dev --port <n>` works (e.g. for Google sign-in). Never in
+  // production: a page served from someone's localhost could otherwise act with their session.
   trustedOrigins: [
     "https://www.wafflehaus.io",
-    ...(import.meta.env?.DEV ? ["http://localhost:*"] : ["http://localhost:3000"]),
+    ...(import.meta.env?.DEV ? ["http://localhost:*"] : []),
     // The Chrome extension, which exchanges and refreshes its OAuth tokens from its own pages.
     `chrome-extension://${EXTENSION_ID}`,
   ],

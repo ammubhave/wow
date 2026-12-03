@@ -1,4 +1,4 @@
-import {Avatar, Button, InputGroup, ScrollShadow, SearchField, Skeleton} from "@heroui/react";
+import {Avatar, Button, Chip, InputGroup, ScrollShadow, SearchField, Skeleton} from "@heroui/react";
 import {keepPreviousData, useInfiniteQuery, useQuery} from "@tanstack/react-query";
 import {createFileRoute, Link, useNavigate} from "@tanstack/react-router";
 import {
@@ -8,6 +8,7 @@ import {
   DownloadIcon,
   InboxIcon,
   PaperclipIcon,
+  ShieldAlertIcon,
   TypeIcon,
   XIcon,
 } from "lucide-react";
@@ -239,6 +240,12 @@ function EmailListItem({
           <div className="flex items-center justify-between gap-2">
             <span className="truncate text-sm leading-tight font-medium">{name}</span>
             <span className="text-muted flex shrink-0 items-center gap-1.5 text-xs leading-tight whitespace-nowrap tabular-nums">
+              {email.senderVerified === false && (
+                <ShieldAlertIcon
+                  className="text-warning size-3.5"
+                  aria-label={m.ws_inbox_unverified_sender()}
+                />
+              )}
               {email.hasAttachments && (
                 <PaperclipIcon
                   className="size-3.5"
@@ -589,6 +596,18 @@ function EmailDetail({
                   {format.dateTime(data.receivedAt, {dateStyle: "medium", timeStyle: "short"})}
                 </span>
               </div>
+              {/* Anyone can send to the address under any From: say when it may be forged. */}
+              {data.senderVerified === false && (
+                <div className="flex flex-col items-start gap-1.5">
+                  <Chip size="sm" variant="soft" color="warning">
+                    <ShieldAlertIcon className="size-3.5" />
+                    {m.ws_inbox_unverified_sender()}
+                  </Chip>
+                  <p className="text-muted text-xs">
+                    {m.ws_inbox_unverified_sender_description({address: data.fromAddress})}
+                  </p>
+                </div>
+              )}
               {data.html && !plain ? (
                 <EmailHtml
                   html={data.html}

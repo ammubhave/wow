@@ -43,7 +43,7 @@ function beforeNextWrite(teammate: () => Promise<unknown>) {
 
 /** The solve notices sent (the notification room itself is notification.test.ts's). */
 const broadcasts = () =>
-  vi.spyOn(NotificationService.prototype, "broadcast").mockResolvedValue(undefined);
+  vi.spyOn(NotificationService.prototype, "broadcast").mockResolvedValue(true);
 
 /** The workspace's puzzle activity log: [subType, field]. */
 async function logEntries(workspaceId: string) {

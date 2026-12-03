@@ -27,7 +27,7 @@ import {newTourState, tourStateSchema} from "@/lib/tour-state";
 import {parseTheme, workspaceThemeSchema} from "@/lib/workspace-theme";
 import {m} from "@/paraglide/messages";
 
-import {fetchDiscord, postDiscordMessage} from "../do/discord-client";
+import {fetchDiscord, postDiscordMessage, REQUEST_MAX_WAIT_SECONDS} from "../do/discord-client";
 import {
   getActivityLogEntries,
   getWorkspaceRoom,
@@ -35,7 +35,7 @@ import {
   invalidateWorkspace,
   type WorkspaceRoomWireState,
 } from "../do/workspace";
-import {startDriveAccess} from "../drive-access";
+import {createDriveAccessWorkflows, startDriveAccess} from "../drive-access";
 import {driveDisconnectedDetail, shareDriveFolder} from "../drive-share";
 import {trackServerEvent} from "../posthog";
 import {disconnectFromWorkspace} from "../removed-member";
@@ -501,6 +501,12 @@ export const workspacesRouter = {
   /// Shares the Drive folder with every member again: for people who joined while sharing
   /// failed (a file added to the folder outside WOW, or an expired Google connection), or before
   /// the folder was chosen. Sharing with someone who already has access changes nothing.
+  ///
+  /// Each member's share runs in the background (DriveAccessWorkflow, which checks they're still
+  /// a member and retries Google's rate limits), so a big team doesn't keep the owner waiting;
+  /// any that fail for good reach the owners as notifications. A folder blocked by a file added
+  /// outside WOW fails for everyone, though: that's checked here first, with one member, and
+  /// reported straight away instead of as a notification per member.
   shareGoogleDriveFolderWithMembers: procedure
     .input(z.object({workspaceSlug: z.string()}))
     .use(preauthorize)
@@ -519,31 +525,20 @@ export const workspacesRouter = {
         .from(schema.member)
         .innerJoin(schema.user, eq(schema.user.id, schema.member.userId))
         .where(eq(schema.member.organizationId, workspace.id));
-      let shared = 0;
-      const failed: {name: string; email: string; detail: string}[] = [];
-      const room = getWorkspaceRoom(workspace.id);
-      // One at a time: a blocked folder fails for everyone, so the first failure can end it.
-      for (const {userId, ...member} of members) {
-        // oxlint-disable-next-line no-await-in-loop -- see above.
-        const result = await shareDriveFolder(
-          googleAccessToken,
-          workspace.googleFolderId,
-          member.email
-        );
-        if (result.ok) {
-          // Noted, so it's taken away again even if they change their email (drive-access.ts).
-          // oxlint-disable-next-line no-await-in-loop -- see above.
-          await room.recordDriveShare(workspace.googleFolderId, userId, member.email);
-          shared++;
-          continue;
-        }
-        // A file added outside WOW blocks the folder for everyone: no use trying the rest.
-        if (result.blocked) {
-          return {shared, failed, blocked: result};
-        }
-        failed.push({...member, detail: result.detail});
-      }
-      return {shared, failed, blocked: null};
+      const [first] = members;
+      if (!first) return {started: 0, blocked: null};
+      const probe = await shareDriveFolder(
+        googleAccessToken,
+        workspace.googleFolderId,
+        first.email
+      );
+      if (!probe.ok && probe.blocked) return {started: 0, blocked: probe};
+      // Everyone, the first member too: the workflow notes the share (so it's taken away again
+      // if they leave, even under a changed email) and retries if the probe failed in passing.
+      await createDriveAccessWorkflows(
+        members.map(member => ({workspaceId: workspace.id, ...member}))
+      );
+      return {started: members.length, blocked: null};
     }),
 
   /// The live workspace room state (also pushed over the websocket), for the initial render.
@@ -607,6 +602,7 @@ export const workspacesRouter = {
             receivedAt: e.receivedAt,
             fromAddress: e.fromAddress,
             fromName: e.fromName,
+            senderVerified: e.senderVerified,
             subject: e.subject,
             preview: sql<string | null>`substr(${e.text}, 1, 300)`,
             hasAttachments: sql<boolean>`json_array_length(${e.attachments}) > 0`.mapWith(Boolean),
@@ -651,6 +647,7 @@ export const workspacesRouter = {
             receivedAt: e.receivedAt,
             fromAddress: e.fromAddress,
             fromName: e.fromName,
+            senderVerified: e.senderVerified,
             subject: e.subject,
             text: e.text,
             html: e.html,
@@ -1233,6 +1230,9 @@ export const workspacesRouter = {
         workspaceSlug: z.string(),
         message: z.string().min(1).max(4000),
         channelId: z.string().max(32).nullable(),
+        // The same for every try of one announcement, so a retry (after a dropped connection,
+        // say) doesn't notify everyone again. Optional for apps open from before.
+        requestId: z.string().uuid().optional(),
       })
     )
     .use(preauthorize)
@@ -1244,10 +1244,13 @@ export const workspacesRouter = {
           : null;
       // Check the channel before telling anyone: an error after the broadcast would invite a retry
       // that notifies everyone again. A channel of another server (or one that's gone) is refused;
-      // if Discord can't answer now, the announcement still goes out, just not to Discord.
+      // if Discord can't answer now (rate-limited past a short wait, say), the announcement still
+      // goes out, just not to Discord.
       let channelOk = false;
       if (channelId) {
-        const response = await fetchDiscord(`/channels/${channelId}`).catch(() => undefined);
+        const response = await fetchDiscord(`/channels/${channelId}`, undefined, {
+          maxWaitSeconds: REQUEST_MAX_WAIT_SECONDS,
+        }).catch(() => undefined);
         if (response?.status === 404) throw new ORPCError("NOT_FOUND");
         if (response?.ok) {
           const channel = z
@@ -1259,17 +1262,23 @@ export const workspacesRouter = {
           channelOk = channel.success;
         }
       }
-      await context.notification.broadcast(context.workspace.id, {
-        type: "announcement",
-        message: input.message,
-        from: context.session.user.name,
-      });
+      const sent = await context.notification.broadcast(
+        context.workspace.id,
+        {type: "announcement", message: input.message, from: context.session.user.name},
+        input.requestId
+          ? {key: `announce:${context.session.user.id}:${input.requestId}`}
+          : undefined
+      );
+      // A retry of an announcement that already went out (and was posted to Discord then, or
+      // failed to be): nothing more is sent.
+      if (!sent) return {discord: "none"};
       if (!channelId) return {discord: "none"};
       if (!channelOk) return {discord: "failed"};
       // Everyone was notified: from here on, report a Discord failure rather than throw.
       const posted = await postDiscordMessage(
         channelId,
-        `${m.core_server_ws_announcement_heading({name: context.session.user.name})}\n${input.message}`
+        `${m.core_server_ws_announcement_heading({name: context.session.user.name})}\n${input.message}`,
+        {maxWaitSeconds: REQUEST_MAX_WAIT_SECONDS}
       ).catch(() => undefined);
       return {discord: posted?.ok ? "sent" : "failed"};
     }),
@@ -1290,10 +1299,30 @@ export const workspacesRouter = {
       .use(preauthorize)
       .handler(async ({context}) => {
         if (!process.env.DISCORD_BOT_TOKEN || !context.workspace.discordGuildId) return null;
-        const data: {id: string; type: number; name?: string}[] = await (
-          await fetchDiscord(`/guilds/${context.workspace.discordGuildId}/channels`)
-        ).json();
-        return data.filter(c => c.type === 0);
+        const response = await fetchDiscord(
+          `/guilds/${context.workspace.discordGuildId}/channels`,
+          undefined,
+          {maxWaitSeconds: REQUEST_MAX_WAIT_SECONDS}
+        ).catch(() => undefined);
+        if (!response?.ok) {
+          console.warn(`Discord didn't list the channels (${response?.status ?? "no answer"})`);
+          throw new ORPCError("SERVICE_UNAVAILABLE", {
+            // The bot removed from the server, or lacking access to it.
+            message:
+              response?.status === 403 || response?.status === 404
+                ? m.core_server_discord_channels_no_access()
+                : m.core_server_discord_channels_unavailable(),
+          });
+        }
+        const channels = z
+          .array(z.object({id: z.string(), type: z.number(), name: z.string().optional()}))
+          .safeParse(await response.json().catch(() => undefined));
+        if (!channels.success) {
+          throw new ORPCError("SERVICE_UNAVAILABLE", {
+            message: m.core_server_discord_channels_unavailable(),
+          });
+        }
+        return channels.data.filter(c => c.type === 0);
       }),
     disconnect: procedure
       .input(z.object({workspaceSlug: z.string()}))

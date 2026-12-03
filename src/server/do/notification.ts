@@ -33,11 +33,9 @@ CREATE TABLE IF NOT EXISTS broadcast_key (
   at INTEGER NOT NULL
 );
 `;
-/**
- * How long a broadcast's key is remembered (see `broadcast`): far longer than a sender keeps
- * trying to get one through.
- */
-const BROADCAST_KEY_MS = 1000 * 60 * 60 * 24;
+
+/** How long a broadcast's key keeps a retry of it from going out again. */
+const KEY_TTL_MS = 24 * 60 * 60 * 1000;
 /** Only the notifications this person may see (`?` is their user id). */
 const FOR_USER = `(to_user_ids IS NULL OR EXISTS (SELECT 1 FROM json_each(to_user_ids) WHERE value = ?))`;
 
@@ -101,17 +99,24 @@ export class NotificationRoom extends DurableObject<Env> {
    * A new notification: kept, sent to the sockets of everyone it's for, and pushed to their
    * devices (Web Push, for when WOW isn't open). `workspaceId` is this room's name.
    *
-   * `key`, from a sender that tries again until it hears back (a chat's mentions), names the
-   * notification: one already taken is ignored, so it shows once even if the first try got here
-   * and only the answer was lost.
+   * With a `key`, from a sender that may try again (an announcement's request id, a chat mention
+   * delivered until it hears back), a repeat is ignored: it shows once even if the first try got
+   * here and only the answer was lost. False when that key was already sent.
    */
-  async broadcast(workspaceId: string, data: NewNotification, key?: string) {
+  async broadcast(
+    workspaceId: string,
+    data: NewNotification,
+    {key}: {key?: string} = {}
+  ): Promise<boolean> {
     if (key !== undefined) {
-      const taken = this.sql
-        .exec("SELECT 1 FROM broadcast_key WHERE key = ?", key)
-        .toArray().length;
-      if (taken) return;
-      this.sql.exec("INSERT INTO broadcast_key (key, at) VALUES (?, ?)", key, Date.now());
+      const now = Date.now();
+      const inserted = this.sql.exec(
+        `INSERT INTO broadcast_key (key, at) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
+        key,
+        now
+      ).rowsWritten;
+      if (inserted === 0) return false;
+      this.sql.exec(`DELETE FROM broadcast_key WHERE at < ?`, now - KEY_TTL_MS);
     }
     const notification: WorkspaceNotification = {...data, id: uuidv7(), timestamp: Date.now()};
     this.save(notification);
@@ -134,8 +139,8 @@ export class NotificationRoom extends DurableObject<Env> {
          )`,
         KEEP - 1
       );
-      this.sql.exec("DELETE FROM broadcast_key WHERE at < ?", Date.now() - BROADCAST_KEY_MS);
     }
+    return true;
   }
 
   /** Marking read (some notifications, or everything so far), or asking for older ones. */

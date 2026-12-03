@@ -399,6 +399,7 @@
   "pub_api_oauth_discord_denied": "Discord 访问被拒绝。请重试并允许访问。",
   "pub_api_oauth_discord_unverified": "无法确认机器人已在该 Discord 服务器中。请重试。",
   "pub_api_oauth_discord_taken": "该 Discord 服务器已连接到另一个工作区。",
+  "pub_api_oauth_discord_not_configured": "本站尚未设置连接 Discord 服务器的功能。请联系本站管理员。",
   "pub_api_oauth_google_expired": "此 Google 链接已过期。请从设置重新开始。",
   "pub_api_oauth_google_denied": "Google 访问被拒绝。请重试并允许访问。",
   "pub_reset_link_expired": "此重置链接已被使用或已过期。{#link}获取新链接{/link}。",

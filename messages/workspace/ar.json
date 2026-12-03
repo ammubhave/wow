@@ -181,6 +181,8 @@
   "ws_inbox_show_older": "عرض الرسائل الأقدم",
   "ws_inbox_copy_address_aria": "نسخ عنوان البريد الإلكتروني",
   "ws_inbox_has_attachments_aria": "تحتوي على مرفقات",
+  "ws_inbox_unverified_sender": "مرسل غير موثَّق",
+  "ws_inbox_unverified_sender_description": "تعذّر على WOW التأكد من أن هذا البريد مُرسل فعلًا من {address}. توخَّ الحذر مع روابطه وطلباته.",
   "ws_inbox_no_subject": "(بلا موضوع)",
   "ws_inbox_nothing_open_title": "لا شيء مفتوح",
   "ws_inbox_nothing_open_description": "اختر رسالة لقراءتها.",

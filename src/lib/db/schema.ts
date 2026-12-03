@@ -346,6 +346,11 @@ export const deletedPuzzle = sqliteTable(
       .notNull(),
     /** When its cleanup finished; null while it's pending. */
     cleanedAt: integer({mode: "timestamp_ms"}),
+    /**
+     * How many times the hourly cron restarted its cleanup, which it does less and less often
+     * and gives up on (see retryPendingPuzzleCleanups in src/server/puzzle-cleanup.ts).
+     */
+    cleanupRestarts: integer().default(0).notNull(),
   },
   t => [index("deleted_puzzle_cleanedAt_idx").on(t.cleanedAt)]
 );
@@ -369,6 +374,12 @@ export const workspaceEmail = sqliteTable(
     receivedAt: integer({mode: "timestamp_ms"}).notNull(),
     fromAddress: text().notNull(),
     fromName: text(),
+    /**
+     * Whether Cloudflare verified the sender (DMARC passed for the From address's domain, see
+     * src/server/email-auth.ts). False: the From may be forged, and the team is told so. Null for
+     * emails saved before this was checked.
+     */
+    senderVerified: integer({mode: "boolean"}),
     subject: text(),
     /** The plain-text body (from the HTML part when there's no text part). */
     text: text(),

@@ -38,6 +38,16 @@ export class PuzzleSheetWorkflow extends WorkflowEntrypoint<Env, PuzzleSheetPara
       made = {failed: encodeSheetFailure({code: "keptFailing", reason})};
     }
     await step.do("save it", () => saveSheetOutcome(puzzleId, made));
+    if (!("fileId" in made)) return;
+    // A try that timed out may still have made a file, which Drive's search (eventually
+    // consistent) didn't show the next try: once it would, any copy besides the saved one goes to
+    // the bin. Not worth failing the workflow over.
+    await step.sleep("let Drive's search catch up", "2 minutes");
+    try {
+      await step.do("bin extra copies", RETRIES, () => binExtraCopies(puzzleId));
+    } catch (error) {
+      console.error(`Couldn't bin extra copies of puzzle ${puzzleId}'s sheet`, error);
+    }
   }
 }
 
@@ -47,6 +57,7 @@ async function load(puzzleId: string) {
     .select({
       name: schema.puzzle.name,
       job: schema.puzzle.googleFileJob,
+      spreadsheetId: schema.puzzle.googleSpreadsheetId,
       workspaceId: schema.organization.id,
       folderId: schema.organization.googleFolderId,
       templateFileId: schema.organization.googleTemplateFileId,
@@ -63,10 +74,27 @@ const fileSchema = z.object({id: z.string()});
 const listSchema = z.object({files: z.array(fileSchema).optional()});
 
 /**
+ * Every file WOW makes for a puzzle carries its id in this app property (visible only to WOW's
+ * Google app), which Drive can search for exactly. Its name also ends in "[<puzzle id>]", but a
+ * name search matches by word prefix, so it's only for files made before the property.
+ */
+const PUZZLE_PROPERTY = "wowPuzzleId";
+
+/** A Drive search for the puzzle's files in the folder (ids are WOW's or Google's: no quotes). */
+const puzzleFilesQuery = (folderId: string, puzzleId: string, {byName}: {byName: boolean}) =>
+  `'${folderId}' in parents and trashed = false and (appProperties has { key='${PUZZLE_PROPERTY}' and value='${puzzleId}' }${byName ? ` or name contains '[${puzzleId}]'` : ""})`;
+
+const listFiles = (token: string, q: string) =>
+  fetch(
+    `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({q, fields: "files(id)", pageSize: "100"}).toString()}`,
+    {headers: {Authorization: `Bearer ${token}`}}
+  );
+
+/**
  * Makes the file, or finds the one an earlier attempt made (Google may have made it just before
  * that attempt failed), so a retry never leaves two. Throws when Google might succeed later.
  */
-async function makeFile(puzzleId: string): Promise<Made> {
+export async function makeFile(puzzleId: string): Promise<Made> {
   const puzzle = await load(puzzleId);
   // Deleted meanwhile, or no longer waiting for a file (made already, or the job was replaced).
   if (!puzzle || puzzle.job?.status !== "creating") return {skip: true};
@@ -79,11 +107,11 @@ async function makeFile(puzzleId: string): Promise<Made> {
   const headers = {Authorization: `Bearer ${token}`, "Content-Type": "application/json"};
   // Its name ends in "[<puzzle id>]", which no other puzzle's file has.
   const name = `${puzzle.name} [${puzzleId}]`;
+  const appProperties = {[PUZZLE_PROPERTY]: puzzleId};
 
-  const query = `'${puzzle.folderId}' in parents and name contains '[${puzzleId}]' and trashed = false`;
-  const existing = await fetch(
-    `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({q: query, fields: "files(id)"}).toString()}`,
-    {headers}
+  const existing = await listFiles(
+    token,
+    puzzleFilesQuery(puzzle.folderId, puzzleId, {byName: true})
   );
   const lookupProblem = await check(existing, "lookupFailed");
   if (lookupProblem) return {failed: lookupProblem};
@@ -94,7 +122,7 @@ async function makeFile(puzzleId: string): Promise<Made> {
     ? await fetch(`https://www.googleapis.com/drive/v3/files/${puzzle.templateFileId}/copy`, {
         method: "POST",
         headers,
-        body: JSON.stringify({name, parents: [puzzle.folderId]}),
+        body: JSON.stringify({name, parents: [puzzle.folderId], appProperties}),
       })
     : await fetch("https://www.googleapis.com/drive/v3/files", {
         method: "POST",
@@ -103,6 +131,7 @@ async function makeFile(puzzleId: string): Promise<Made> {
           name,
           parents: [puzzle.folderId],
           mimeType: "application/vnd.google-apps.spreadsheet",
+          appProperties,
         }),
       });
   const problem = await check(response, "makeFailed");
@@ -190,6 +219,12 @@ export async function saveSheetOutcome(puzzleId: string, made: Made) {
     await invalidateWorkspace(puzzle.workspaceId);
     return;
   }
+  // Another try saved its file first: this one is a copy nobody will open.
+  if (puzzle?.spreadsheetId && puzzle.spreadsheetId !== made.fileId) {
+    const token = await new GoogleService().getAccessToken(puzzle.workspaceId).catch(() => null);
+    if (token) await trashFile(token, made.fileId).catch(logBinFailure);
+    return;
+  }
   // Deleted while its file was being made (its cleanup didn't know about the file): bin it.
   if (!puzzle) {
     const deleted = await db
@@ -199,17 +234,53 @@ export async function saveSheetOutcome(puzzleId: string, made: Made) {
       .get();
     const token =
       deleted && (await new GoogleService().getAccessToken(deleted.workspaceId).catch(() => null));
-    if (token) {
-      // To the bin, not deleted for good, as cleanup does.
-      await fetch(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(made.fileId)}?supportsAllDrives=true`,
-        {
-          method: "PATCH",
-          headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
-          body: JSON.stringify({trashed: true}),
-        }
-      );
+    if (token) await trashFile(token, made.fileId).catch(logBinFailure);
+  }
+}
+
+/** Moves a file to the bin (not deleted for good, as cleanup does). */
+async function trashFile(token: string, fileId: string) {
+  const response = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`,
+    {
+      method: "PATCH",
+      headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
+      body: JSON.stringify({trashed: true}),
     }
+  );
+  // Gone already is as good as binned.
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`Couldn't bin ${fileId} (${response.status}): ${await response.text()}`);
+  }
+}
+
+/** A copy left behind is clutter, not worth failing the save over. */
+const logBinFailure = (error: unknown) => console.error("Couldn't bin a puzzle's file", error);
+
+/**
+ * Bins every file made for the puzzle (found by its app property alone: only WOW sets that) other
+ * than the one it uses. Nothing is binned unless the puzzle has its file, nor while another file
+ * is being made for it (trying again, say: that file isn't saved yet).
+ */
+export async function binExtraCopies(puzzleId: string) {
+  const puzzle = await load(puzzleId);
+  if (!puzzle?.spreadsheetId || !puzzle.folderId || puzzle.job?.status === "creating") return;
+  const token = await new GoogleService().getAccessToken(puzzle.workspaceId);
+  if (!token) return;
+  const response = await listFiles(
+    token,
+    puzzleFilesQuery(puzzle.folderId, puzzleId, {byName: false})
+  );
+  if (!response.ok) {
+    throw new Error(`Drive didn't list the puzzle's files (${response.status})`);
+  }
+  const extra = (listSchema.parse(await response.json()).files ?? []).filter(
+    file => file.id !== puzzle.spreadsheetId
+  );
+  for (const file of extra) {
+    console.warn(`Binning an extra copy of puzzle ${puzzleId}'s sheet: ${file.id}`);
+    // oxlint-disable-next-line no-await-in-loop -- rarely more than one.
+    await trashFile(token, file.id);
   }
 }
 

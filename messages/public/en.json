@@ -399,6 +399,7 @@
   "pub_api_oauth_discord_denied": "Discord access was denied. Try again and allow access.",
   "pub_api_oauth_discord_unverified": "Could not confirm that the bot is on that Discord server. Try again.",
   "pub_api_oauth_discord_taken": "That Discord server is already connected to another workspace.",
+  "pub_api_oauth_discord_not_configured": "Connecting a Discord server isn't set up on this site yet. Ask the site's administrator.",
   "pub_api_oauth_google_expired": "This Google link expired. Start again from settings.",
   "pub_api_oauth_google_denied": "Google access was denied. Try again and allow access.",
   "pub_reset_link_expired": "This reset link was already used or has expired. {#link}Get a new one{/link}.",

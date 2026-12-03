@@ -648,7 +648,7 @@ export class ChatRoom extends DurableObject<Env> {
         puzzleName: puzzle?.name ?? null,
         text,
       },
-      id
+      {key: id}
     );
   }
 
