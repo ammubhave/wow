@@ -27,7 +27,9 @@ describe("guildFromCode", () => {
     );
     const [url, init] = fetch.mock.calls[0]!;
     expect(url).toBe("https://discord.com/api/v10/oauth2/token");
-    expect(Object.fromEntries(new URLSearchParams(String(init.body)))).toEqual({
+    const body = init.body;
+    if (!(body instanceof URLSearchParams)) throw new Error("Not a form body");
+    expect(Object.fromEntries(body)).toEqual({
       client_id: "client",
       client_secret: "secret",
       grant_type: "authorization_code",

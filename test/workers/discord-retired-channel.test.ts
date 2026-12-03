@@ -80,7 +80,9 @@ describe("a retired puzzle channel's state", () => {
     await clearSnapshot();
     const fetch = discord({name: "✅ Lighthouse", sessionStartsLeft: 10});
     await expect(retiredChannelState(guildId(), "c1")).resolves.toBe("unknown");
-    const urls = fetch.mock.calls.map(([input]) => String(input));
+    const urls = fetch.mock.calls.map(([input]) =>
+      String(input instanceof Request ? input.url : input)
+    );
     expect(urls.some(url => url.includes("gateway.discord.gg"))).toBe(false);
   });
 

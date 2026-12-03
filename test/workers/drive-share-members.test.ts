@@ -1,10 +1,10 @@
 import {call} from "@orpc/server";
+import {env} from "cloudflare:workers";
 import {eq} from "drizzle-orm";
 import {beforeAll, beforeEach, describe, expect, it, vi} from "vite-plus/test";
 
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import {createDriveAccessWorkflows} from "@/server/drive-access";
 import {shareDriveFolder} from "@/server/drive-share";
 import {workspacesRouter} from "@/server/router/workspaces";
 
@@ -36,12 +36,20 @@ vi.mock("@/server/drive-share", async importOriginal => ({
   ...(await importOriginal<typeof import("@/server/drive-share")>()),
   shareDriveFolder: vi.fn(),
 }));
-vi.mock("@/server/drive-access", async importOriginal => ({
-  ...(await importOriginal<typeof import("@/server/drive-access")>()),
-  createDriveAccessWorkflows: vi.fn(async () => {}),
-}));
 
-beforeEach(() => vi.clearAllMocks());
+/** The workflows the procedure starts (not run: they'd talk to Google). */
+let createBatch: ReturnType<typeof spyOnCreateBatch>;
+const spyOnCreateBatch = () =>
+  vi
+    .spyOn(env.DRIVE_ACCESS_WORKFLOW, "createBatch")
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the result isn't read.
+    .mockResolvedValue([] as WorkflowInstance[]);
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  createBatch = spyOnCreateBatch();
+});
 
 /** A workspace with a Drive folder, its owner Ada and `members` more people. */
 async function setup(members: number) {
@@ -88,7 +96,7 @@ describe("sharing the Drive folder with every member", () => {
     await expect(share()).resolves.toEqual({started: 4, blocked: null});
     // Only one share inline (the check for a blocked folder); the rest are workflows.
     expect(shareDriveFolder).toHaveBeenCalledTimes(1);
-    const started = vi.mocked(createDriveAccessWorkflows).mock.calls[0]![0];
+    const started = createBatch.mock.calls.flatMap(([batch]) => batch.map(b => b.params!));
     expect(started.map(p => p.userId).toSorted()).toEqual(people.toSorted());
     expect(started.every(p => p.workspaceId === workspaceId)).toBe(true);
   });
@@ -99,10 +107,10 @@ describe("sharing the Drive folder with every member", () => {
       retryable: true,
       detail: "rate limited",
       reason: {code: "refused", status: 429, message: "rate limited"},
-    } as Awaited<ReturnType<typeof shareDriveFolder>>);
+    });
     const {share} = await setup(1);
     await expect(share()).resolves.toEqual({started: 2, blocked: null});
-    expect(createDriveAccessWorkflows).toHaveBeenCalledTimes(1);
+    expect(createBatch).toHaveBeenCalledTimes(1);
   });
 
   it("reports a blocked folder straight away, without starting anything", async () => {
@@ -116,6 +124,6 @@ describe("sharing the Drive folder with every member", () => {
     vi.mocked(shareDriveFolder).mockResolvedValue(blocked);
     const {share} = await setup(2);
     await expect(share()).resolves.toEqual({started: 0, blocked});
-    expect(createDriveAccessWorkflows).not.toHaveBeenCalled();
+    expect(createBatch).not.toHaveBeenCalled();
   });
 });

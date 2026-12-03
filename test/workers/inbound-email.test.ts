@@ -29,6 +29,7 @@ async function emails(
   for (let i = count - 1; i >= 0; i--) {
     const emailId = id();
     ids.push(emailId);
+    // oxlint-disable-next-line no-await-in-loop -- in order, a second apart.
     await db
       .insert(schema.workspaceEmail)
       .values({
@@ -81,6 +82,7 @@ describe("the notification limit for inbound email", () => {
     const workspaceId = await workspace();
     const now = Date.now();
     for (let i = 0; i < UNVERIFIED_NOTIFY_LIMIT; i++) {
+      // oxlint-disable-next-line no-await-in-loop -- as above.
       await emails(workspaceId, 1, {from: `x${i}@spam.test`, verified: false, at: now - 1000 - i});
     }
     const next = {emailId: id(), workspaceId, receivedAt: now};

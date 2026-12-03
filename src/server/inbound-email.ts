@@ -186,8 +186,11 @@ export async function withinNotifyLimit(
   const e = schema.workspaceEmail;
   const earlier = await db
     .select({
-      fromSender: sql<number>`coalesce(sum(lower(${e.fromAddress}) = lower(${fromAddress})), 0)`,
-      unverified: sql<number>`coalesce(sum(${e.senderVerified} = 0), 0)`,
+      fromSender:
+        sql<number>`coalesce(sum(lower(${e.fromAddress}) = lower(${fromAddress})), 0)`.mapWith(
+          Number
+        ),
+      unverified: sql<number>`coalesce(sum(${e.senderVerified} = 0), 0)`.mapWith(Number),
     })
     .from(e)
     .where(
@@ -200,8 +203,8 @@ export async function withinNotifyLimit(
     .get();
   return shouldNotify({
     verified,
-    earlierFromSender: Number(earlier?.fromSender ?? 0),
-    earlierUnverified: Number(earlier?.unverified ?? 0),
+    earlierFromSender: earlier?.fromSender ?? 0,
+    earlierUnverified: earlier?.unverified ?? 0,
   });
 }
 

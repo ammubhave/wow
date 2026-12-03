@@ -56,7 +56,8 @@ describe("restarting pending puzzle cleanups", () => {
 
     await retryPendingPuzzleCleanups(now);
     const started = create.mock.calls.flatMap(([batch]) => batch.map(b => b.params?.puzzleId));
-    expect(started.toSorted()).toEqual([first, third].toSorted());
+    expect(started).toHaveLength(2);
+    expect(new Set(started)).toEqual(new Set([first, third]));
     expect(error).toHaveBeenCalledTimes(1);
     expect(String(error.mock.calls[0]![0])).toContain(last);
     expect(await restarts([fresh, first, waiting, third, last, done])).toEqual({

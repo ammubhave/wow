@@ -182,17 +182,19 @@ describe("Discord sync problems", () => {
   });
 });
 
-describe("retiring a done puzzle's channel", () => {
-  // "Old" is no puzzle's any more: retired (renamed ✅) and scheduled for deletion.
-  const board = (guildId: string) => ({
-    discordGuildId: guildId,
-    rounds: [{name: "R", puzzles: [puzzle("p2", "Other")]}],
-  });
-  const renamed = (fetch: ReturnType<typeof discordWith>) =>
-    fetch.mock.calls.some(
-      ([input, init]) => String(input).endsWith("/channels/v") && init?.method === "PATCH"
-    );
+// "Old" is no puzzle's any more: retired (renamed ✅) and scheduled for deletion.
+const retiringBoard = (guildId: string) => ({
+  discordGuildId: guildId,
+  rounds: [{name: "R", puzzles: [puzzle("p2", "Other")]}],
+});
+const renamed = (fetch: ReturnType<typeof discordWith>) =>
+  fetch.mock.calls.some(
+    ([input, init]) =>
+      String(input instanceof Request ? input.url : input).endsWith("/channels/v") &&
+      init?.method === "PATCH"
+  );
 
+describe("retiring a done puzzle's channel", () => {
   it("schedules the deletion even when Discord puts off the rename", async () => {
     const {guildId, stub} = await connectedWorkspace();
     const fetch = discordWith((method, url) =>
@@ -202,8 +204,9 @@ describe("retiring a done puzzle's channel", () => {
     );
     const create = vi
       .spyOn(env.DELETE_CHANNEL_AFTER_DELAY_WORKFLOW, "create")
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only its id is read.
       .mockResolvedValue({id: "w"} as WorkflowInstance);
-    await stub.sync(board(guildId));
+    await stub.sync(retiringBoard(guildId));
     expect(renamed(fetch)).toBe(true);
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({params: {channelId: "v", workspaceId: guildId}})
@@ -217,7 +220,7 @@ describe("retiring a done puzzle's channel", () => {
     vi.spyOn(env.DELETE_CHANNEL_AFTER_DELAY_WORKFLOW, "create").mockRejectedValue(
       new Error("Workflows is down")
     );
-    await stub.sync(board(guildId));
+    await stub.sync(retiringBoard(guildId));
     // Still a 🧩 channel no puzzle claims: the retry retires it.
     expect(renamed(fetch)).toBe(false);
     expect((await syncState(stub)).retry).toEqual({guildId, attempts: 1});

@@ -21,6 +21,9 @@ const migrations = readdirSync("migrations", {withFileTypes: true})
       .filter(Boolean),
   }));
 
+/** The test files, counted for maxWorkers below. */
+const testFiles = readdirSync("test/workers").filter(name => name.endsWith(".test.ts"));
+
 export default defineConfig({
   resolve: {tsconfigPaths: true},
   plugins: [
@@ -36,5 +39,11 @@ export default defineConfig({
       },
     }),
   ],
-  test: {include: ["test/workers/**/*.test.ts"], provide: {migrations}},
+  test: {
+    include: ["test/workers/**/*.test.ts"],
+    provide: {migrations},
+    // A worker of this pool can't run a second test file (it exits as the second starts), so each
+    // file gets its own: with fewer workers than files, the files past the count all fail.
+    maxWorkers: Math.max(1, testFiles.length),
+  },
 });

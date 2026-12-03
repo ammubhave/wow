@@ -49,7 +49,8 @@ function drive(listed: string[]) {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     const method = init?.method ?? "GET";
-    calls.push({method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined});
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    calls.push({method, url, body});
     if (method === "GET" && url.pathname === "/drive/v3/files") {
       return Response.json({files: listed.map(fileId => ({id: fileId}))});
     }
