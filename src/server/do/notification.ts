@@ -87,9 +87,13 @@ export class NotificationRoom extends DurableObject<Env> {
     const {"0": client, "1": server} = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({userId} satisfies SocketAttachment);
-    const history: NotificationMessage = {type: "history", ...this.page(userId)};
+    // The read state comes with the history, so the page never counts the history as unread
+    // before learning what was read ("(99+)" flashing in the title). And again on its own after
+    // it, as before, for extension builds that hold the history until a read state arrives.
+    const readState = this.readState(userId);
+    const history: NotificationMessage = {type: "history", ...this.page(userId), readState};
     server.send(JSON.stringify(history));
-    server.send(JSON.stringify({type: "readState", ...this.readState(userId)}));
+    server.send(JSON.stringify({type: "readState", ...readState} satisfies NotificationMessage));
     return new Response(null, {status: 101, webSocket: client});
   }
 

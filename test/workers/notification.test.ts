@@ -111,6 +111,31 @@ describe("notifications", () => {
     for (const socket of [tab1, tab2, laptop, bob]) socket.close();
   });
 
+  it("sends the read state with the history, and again right after it", async () => {
+    const {workspaceId, stub, connect} = room();
+    await stub.broadcast(workspaceId, mention(["ada"], "one"));
+    const tab = await connect("ada");
+    const first = await tab.next<History>(m => m.type === "history");
+    tab.send({type: "readAll"});
+    await tab.next<ReadState>(m => m.type === "readState" && m.seenAt > 0);
+    tab.close();
+
+    // The page learns what's read along with the history, so nothing counts as unread meanwhile.
+    const again = await connect("ada");
+    const order: string[] = [];
+    const history = await again.next<History>(m => {
+      order.push(m.type);
+      return m.type === "history";
+    });
+    expect(order).toEqual(["history"]);
+    expect(history.readState).toEqual({seenAt: first.notifications[0]!.timestamp, readIds: []});
+    // Extension builds that hold the history until a read state arrives still get one after it.
+    expect(await again.next<ReadState>(m => m.type === "readState")).toMatchObject(
+      history.readState!
+    );
+    again.close();
+  });
+
   it("marks read only up to what was seen, when that's given", async () => {
     const {workspaceId, stub, connect} = room();
     let now = 1_000_000;

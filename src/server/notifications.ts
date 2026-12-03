@@ -152,12 +152,18 @@ export function compactReadState(
 
 /**
  * What the server sends: a new notification; the recent history when a socket connects (newest
- * first; `hasMore`: older ones exist, ask with "older"); a page of older ones, as asked; your read
- * state (on connect, and whenever it changes on any of your devices).
+ * first; `hasMore`: older ones exist, ask with "older"; `readState`: your read state, missing from
+ * a room that predates it); a page of older ones, as asked; your read state (on connect, right
+ * after the history, and whenever it changes on any of your devices).
  */
 export type NotificationMessage =
   | WorkspaceNotification
-  | {type: "history"; notifications: WorkspaceNotification[]; hasMore: boolean}
+  | {
+      type: "history";
+      notifications: WorkspaceNotification[];
+      hasMore: boolean;
+      readState?: ReadState;
+    }
   | {type: "older"; notifications: WorkspaceNotification[]; hasMore: boolean}
   | ({type: "readState"} & ReadState);
 
