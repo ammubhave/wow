@@ -10,7 +10,7 @@ import {authClient} from "@/lib/auth-client";
 import {m} from "@/paraglide/messages";
 
 /**
- * "Log in as": for whoever runs WOW (the WOW_ADMIN_USER_IDS secret, see admin() in auth.ts), to
+ * "Log in as": for whoever runs WOW (the ADMIN_USER_IDS secret, see admin() in auth.ts), to
  * see the app as someone who reported a problem. The server refuses everyone else; this page only
  * says so.
  */

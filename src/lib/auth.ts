@@ -322,10 +322,10 @@ export const auth = betterAuth({
     // Remembers (in a cookie) how this browser last signed in, so the login page can say so.
     lastLoginMethod(),
     // Support for whoever runs WOW: "log in as" someone (impersonation) to see what they see. Who
-    // may is the WOW_ADMIN_USER_IDS secret (user ids, comma-separated); accounts start with the
+    // may is the ADMIN_USER_IDS secret (user ids, comma-separated); accounts start with the
     // "user" role and only an admin can change one. Without the secret, nobody can.
     admin({
-      adminUserIds: (process.env.WOW_ADMIN_USER_IDS ?? "")
+      adminUserIds: (process.env.ADMIN_USER_IDS ?? "")
         .split(",")
         .map(id => id.trim())
         .filter(Boolean),

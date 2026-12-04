@@ -32,7 +32,7 @@ async function person(userId: string, fields: Partial<typeof schema.user.$inferI
 const isAdmin = (headers: Headers) => call(exchangeRouter.isAdmin, undefined, {context: {headers}});
 
 describe("WOW admins (Better Auth's admin plugin)", () => {
-  it("are the accounts in WOW_ADMIN_USER_IDS", async () => {
+  it("are the accounts in ADMIN_USER_IDS", async () => {
     expect(await isAdmin(await person("test-admin"))).toBe(true);
     expect(await isAdmin(await person(crypto.randomUUID()))).toBe(false);
     expect(await isAdmin(new Headers())).toBe(false);

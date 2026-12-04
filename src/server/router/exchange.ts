@@ -13,7 +13,7 @@ import {getHeadersSession} from "@/server/request-session";
 import {ANSWER_MAX, base, NAME_MAX, procedure, RICH_TEXT_MAX, type Session} from "./base";
 
 /**
- * Exchange admins: WOW's admins, as Better Auth's admin plugin decides them (the WOW_ADMIN_USER_IDS
+ * Exchange admins: WOW's admins, as Better Auth's admin plugin decides them (the ADMIN_USER_IDS
  * secret, or an account an admin gave the admin role; see admin() in auth.ts). By account id, not
  * email address, so registering someone's address gets nobody in. Someone an admin is logged in as
  * (impersonating) is checked as themselves.
