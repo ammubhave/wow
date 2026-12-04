@@ -12,6 +12,7 @@ import {authClient} from "@/lib/auth-client";
 import {clearChatOutboxes} from "@/lib/chat-outbox";
 import {errorMessage} from "@/lib/errors";
 import {orpc} from "@/lib/orpc";
+import {signingOut} from "@/lib/signed-out";
 import {workspaceMembershipChanged} from "@/lib/workspace-membership";
 import {accentHex} from "@/lib/workspace-theme";
 import {m} from "@/paraglide/messages";
@@ -138,7 +139,10 @@ function RouteComponent() {
           fullWidth
           onPress={() =>
             void forgetPushOnSignOut()
-              .then(() => authClient.signOut())
+              .then(() => {
+                signingOut();
+                return authClient.signOut();
+              })
               .then(() =>
                 router.navigate({
                   to: "/login",

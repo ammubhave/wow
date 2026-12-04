@@ -1,4 +1,4 @@
-import {MutationCache, QueryClient} from "@tanstack/react-query";
+import {MutationCache, QueryCache, QueryClient} from "@tanstack/react-query";
 import {createRouter} from "@tanstack/react-router";
 import {setupRouterSsrQueryIntegration} from "@tanstack/react-router-ssr-query";
 import {posthog} from "posthog-js";
@@ -9,6 +9,7 @@ import {NotFoundPage} from "./components/not-found-page";
 import {PageSkeleton} from "./components/page-skeletons";
 import {animatePageChanges} from "./components/page-transition";
 import {isArchivedError} from "./lib/archived";
+import {isSignedOutError, leaveSignedOutPage} from "./lib/signed-out";
 import {fadeInAfterSkeletons} from "./lib/skeleton-fade";
 import {recoverFromStaleChunks} from "./lib/stale-chunks";
 // Import the generated route tree
@@ -31,9 +32,17 @@ export const getRouter = () => {
         if (isArchivedError(error)) {
           toast.error(error.message, {id: "workspace-archived"});
         }
+        if (isSignedOutError(error)) leaveSignedOutPage(onSignedInPage());
+      },
+    }),
+    // A signed-in page whose session has ended goes to the login page (see signed-out.ts).
+    queryCache: new QueryCache({
+      onError: error => {
+        if (isSignedOutError(error)) leaveSignedOutPage(onSignedInPage());
       },
     }),
   });
+  const onSignedInPage = () => router.state.matches.some(match => match.routeId === "/_workspace");
   const router = createRouter({
     routeTree,
     context: {queryClient},

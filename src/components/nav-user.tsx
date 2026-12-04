@@ -29,6 +29,7 @@ import {clearChatOutboxes} from "@/lib/chat-outbox";
 import {useDoNotDisturb} from "@/lib/do-not-disturb";
 import {openHelpChat} from "@/lib/help-chat";
 import {useMyStatus} from "@/lib/my-status";
+import {signingOut} from "@/lib/signed-out";
 import {SUPPORT_URL, trackSupportClick} from "@/lib/support";
 import {m} from "@/paraglide/messages";
 
@@ -243,6 +244,7 @@ export function NavUser({children}: {children?: React.ReactNode}) {
               onAction={async () => {
                 // While still signed in: this device stops getting the account's pushes.
                 await forgetPushOnSignOut();
+                signingOut();
                 await authClient.signOut();
                 await router.navigate({to: "/login"});
                 // Nothing of this account's may show to whoever signs in next on this tab.

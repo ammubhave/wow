@@ -3,6 +3,7 @@ import {createFileRoute, Outlet, redirect} from "@tanstack/react-router";
 import {ChildSkeleton} from "@/components/page-skeletons";
 import {useHideSupportButton} from "@/lib/help-chat";
 import {getSession} from "@/lib/session";
+import {signedIn} from "@/lib/signed-out";
 
 export const Route = createFileRoute("/_workspace")({
   component: RouteComponent,
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/_workspace")({
   loader: async ({location}) => {
     const session = await getSession("signed-in");
     if (!session) throw redirect({to: "/login", search: {redirectTo: location.href}});
+    signedIn();
   },
   // A fresh load waits here first: show the skeleton of the page being opened, in this layout.
   pendingComponent: () => (
