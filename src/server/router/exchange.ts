@@ -1,42 +1,19 @@
-import {ORPCError, os} from "@orpc/server";
+import {ORPCError} from "@orpc/server";
 import {env} from "cloudflare:workers";
 import {eq} from "drizzle-orm";
 import {v7 as uuidv7} from "uuid";
 import {z} from "zod";
 
 import {normalizeAnswer} from "@/lib/answers";
-import {auth} from "@/lib/auth";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import {getHeadersSession} from "@/server/request-session";
+import {adminOnly, isAdminRequest} from "@/server/admin-access";
 
-import {ANSWER_MAX, base, NAME_MAX, procedure, RICH_TEXT_MAX, type Session} from "./base";
+import {ANSWER_MAX, base, NAME_MAX, procedure, RICH_TEXT_MAX} from "./base";
 
-/**
- * Exchange admins: WOW's admins, as Better Auth's admin plugin decides them (the ADMIN_USER_IDS
- * secret, or an account an admin gave the admin role; see admin() in auth.ts). By account id, not
- * email address, so registering someone's address gets nobody in. Someone an admin is logged in as
- * (impersonating) is checked as themselves.
- */
-const isAdminUser = async (user: Session["user"]) =>
-  (
-    await auth.api.userHasPermission({
-      body: {userId: user.id, permissions: {user: ["impersonate"]}},
-    })
-  ).success;
-
-const preauthorize = os.$context<{session: Session}>().middleware(async ({context, next}) => {
-  if (!(await isAdminUser(context.session.user))) {
-    throw new ORPCError("FORBIDDEN");
-  }
-  return next();
-});
-
-const isAdmin = async (headers: Headers) => {
-  const session = await getHeadersSession(headers);
-  if (!session) return false;
-  return await isAdminUser(session.user);
-};
+/** Exchange admins are WOW's admins (see admin-access.ts). */
+const preauthorize = adminOnly;
+const isAdmin = isAdminRequest;
 
 type SubmitAnswerResult =
   | {isCorrect: true}

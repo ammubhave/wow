@@ -1,5 +1,6 @@
 import type {InferRouterInputs, InferRouterOutputs} from "@orpc/server";
 
+import {adminRouter} from "./admin";
 import {exchangeRouter} from "./exchange";
 import {guessesRouter} from "./guesses";
 import {huntListingsRouter} from "./hunt-listings";
@@ -15,6 +16,7 @@ export const router = {
   rounds: roundsRouter,
   workspaces: workspacesRouter,
   exchange: exchangeRouter,
+  admin: adminRouter,
   me: meRouter,
   huntListings: huntListingsRouter,
   push: pushRouter,
