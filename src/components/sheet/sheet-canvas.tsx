@@ -448,13 +448,19 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
     const stopFollowing = () => setFollowing(null);
     parent.addEventListener("wheel", stopFollowing, {capture: true, passive: true});
     parent.addEventListener("pointerdown", stopFollowing, {capture: true});
-    // A finger drags the sheet around rather than selecting (see sheet-touch-scroll.ts).
-    const stopTouchScroll = enableTouchScroll(container, (dx, dy) => {
-      const zoom = univerAPI.getActiveWorkbook()?.getActiveSheet().getZoom() || 1;
-      void univerAPI.executeCommand("sheet.command.set-scroll-relative", {
-        offsetX: dx / zoom,
-        offsetY: dy / zoom,
-      });
+    // Fingers move and zoom the sheet rather than selecting (see sheet-touch-scroll.ts).
+    const activeSheet = () => univerAPI.getActiveWorkbook()?.getActiveSheet();
+    const stopTouchScroll = enableTouchScroll(container, {
+      scrollBy: (dx, dy) => {
+        const zoom = activeSheet()?.getZoom() || 1;
+        void univerAPI.executeCommand("sheet.command.set-scroll-relative", {
+          offsetX: dx / zoom,
+          offsetY: dy / zoom,
+        });
+      },
+      getZoom: () => activeSheet()?.getZoom() || 1,
+      // Zoom is an operation, not a mutation: it's this person's alone, never sent to the room.
+      setZoom: zoom => void activeSheet()?.zoom(zoom),
     });
 
     // Puzzle functions, once the formula engine is up (it starts with the first workbook): it
