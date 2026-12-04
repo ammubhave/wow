@@ -39,10 +39,10 @@ describe("WOW admins (Better Auth's admin plugin)", () => {
   });
 
   it("aren't whoever has an admin's email address", async () => {
-    // The exchange used to go by (verified) email address.
+    // The exchange used to go by (verified) email address; ADMIN_USER_IDS is all that counts now.
     const id = crypto.randomUUID();
     expect(
-      await isAdmin(await person(id, {email: "amol@amolbhave.com", emailVerified: true}))
+      await isAdmin(await person(id, {email: "operator@example.com", emailVerified: true}))
     ).toBe(false);
   });
 
@@ -53,7 +53,7 @@ describe("WOW admins (Better Auth's admin plugin)", () => {
   it("keep everyone else out of the exchange's admin actions", async () => {
     const headers = await person(crypto.randomUUID());
     await expect(
-      call(exchangeRouter.hunts.create, {name: "Nope"} as never, {context: {headers}})
+      call(exchangeRouter.hunts.create, {name: "Nope"}, {context: {headers}})
     ).rejects.toMatchObject({code: "FORBIDDEN"});
   });
 
