@@ -107,8 +107,13 @@ function RouteComponent() {
             </Card.Content>
           ) : (
             <>
-              {/* A link with the password needs nothing but the button. */}
-              {!linkPassword && (
+              {/* A link with the password needs nothing but the button, which still submits the
+                  form (by its id): keep the form in the page, empty, or the button does nothing. */}
+              {linkPassword ? (
+                <form.AppForm>
+                  <form.Form hidden />
+                </form.AppForm>
+              ) : (
                 <Card.Content>
                   <form.AppForm>
                     <form.Form>
