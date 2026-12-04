@@ -1,5 +1,5 @@
 import {ORPCError} from "@orpc/client";
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vite-plus/test";
 
 describe("signed-out pages", () => {
   let assign: ReturnType<typeof vi.fn>;
@@ -30,7 +30,7 @@ describe("signed-out pages", () => {
     leaveSignedOutPage(true);
     leaveSignedOutPage(true);
     expect(assign).toHaveBeenCalledTimes(1);
-    const url = new URL(assign.mock.calls[0][0] as string);
+    const url = new URL(String(assign.mock.calls[0]?.[0]));
     expect(url.pathname).toBe("/login");
     expect(url.searchParams.get("redirectTo")).toBe("/team/puzzles/p1?x=1#chat");
   });
