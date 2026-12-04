@@ -44,7 +44,6 @@
     "BETTER_AUTH_URL": "http://localhost:3000",
     "BETTER_AUTH_SECRET": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "PNPM_VERSION": "12.8.1",
-    "ADMIN_EMAILS": "amol@amolbhave.com,allenpark93@gmail.com",
     "SFU_APP_ID": "f34b8034e0479c66588a2bcc5a3c88da",
     "TURN_SERVER_APP_ID": "4d9169bd6c62a93238fe4406cec48e08",
     // For the usage import (src/server/usage-import.ts, with the CF_ANALYTICS_TOKEN secret): the
@@ -182,7 +181,6 @@
         "VITE_PUBLIC_VAPID_KEY": "BIucW0kh-6IMEclSv2gMr9y4HTdL14ck2ah2AywO_7ChYqbyBKR6m1_VMPzc19zR6146RhwWvmeaIpxCgPOGB6I",
         "BETTER_AUTH_URL": "https://www.wafflehaus.io",
         "PNPM_VERSION": "12.8.1",
-        "ADMIN_EMAILS": "amol@amolbhave.com,allenpark93@gmail.com",
         "SFU_APP_ID": "f34b8034e0479c66588a2bcc5a3c88da",
         "TURN_SERVER_APP_ID": "4d9169bd6c62a93238fe4406cec48e08",
         // For the usage import (src/server/usage-import.ts, with the CF_ANALYTICS_TOKEN secret): the

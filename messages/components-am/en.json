@@ -451,5 +451,15 @@
   "ca_language_label": "Language",
   "ca_language_automatic": "Browser language ({language})",
   "ca_link_hunt_website": "Hunt website",
-  "ca_status_clear_keep": "As set (until {time})"
+  "ca_status_clear_keep": "As set (until {time})",
+  "ca_impersonation_banner": "You are logged in as {name}. Everything you do counts as theirs.",
+  "ca_impersonation_stop": "Back to my account",
+  "ca_admin_head_title": "Log in as",
+  "ca_admin_title": "Log in as someone",
+  "ca_admin_description": "See WOW as one of its users sees it, to help with a problem. It ends after an hour, or when you go back to your account.",
+  "ca_admin_search_label": "Name or email",
+  "ca_admin_log_in_as": "Log in as",
+  "ca_admin_not_allowed": "Only the people who run WOW can use this page.",
+  "ca_admin_no_users": "No one matches.",
+  "ca_admin_failed": "Couldn't log in as them."
 }

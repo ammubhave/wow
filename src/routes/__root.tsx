@@ -18,6 +18,7 @@ import {I18nProvider} from "react-aria-components";
 import {Toaster} from "sonner";
 import {IntlProvider} from "use-intl";
 
+import {ImpersonationBanner} from "@/components/impersonation-banner";
 import {PostHogIdentity} from "@/components/posthog-identity";
 import {ThemeProvider, useTheme} from "@/components/theme-provider";
 import {useServiceWorker} from "@/features/notifications/push";
@@ -135,6 +136,7 @@ function RootDocument({children}: {children: React.ReactNode}) {
                   debug: import.meta.env.MODE === "development",
                 }}>
                 <PostHogIdentity />
+                <ImpersonationBanner />
                 <RouterProvider navigate={(to, options) => router.navigate({...options, to})}>
                   <IntlProvider locale={getLocale()} timeZone={TIME_ZONE}>
                     {children}

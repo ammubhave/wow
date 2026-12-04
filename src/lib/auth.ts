@@ -4,7 +4,7 @@ import {passkey} from "@better-auth/passkey";
 import {APIError, createAuthMiddleware, getSessionFromCtx} from "better-auth/api";
 import {betterAuth} from "better-auth/minimal";
 import {organization} from "better-auth/plugins";
-import {captcha, jwt, lastLoginMethod} from "better-auth/plugins";
+import {admin, captcha, jwt, lastLoginMethod} from "better-auth/plugins";
 import {tanstackStartCookies} from "better-auth/tanstack-start";
 import {env} from "cloudflare:workers";
 import {and, eq, inArray, ne, sql} from "drizzle-orm";
@@ -321,6 +321,18 @@ export const auth = betterAuth({
     passkey({rpID: import.meta.env?.DEV ? "localhost" : "wafflehaus.io", rpName: "WOW"}),
     // Remembers (in a cookie) how this browser last signed in, so the login page can say so.
     lastLoginMethod(),
+    // Support for whoever runs WOW: "log in as" someone (impersonation) to see what they see. Who
+    // may is the WOW_ADMIN_USER_IDS secret (user ids, comma-separated); accounts start with the
+    // "user" role and only an admin can change one. Without the secret, nobody can.
+    admin({
+      adminUserIds: (process.env.WOW_ADMIN_USER_IDS ?? "")
+        .split(",")
+        .map(id => id.trim())
+        .filter(Boolean),
+      // An hour, then back to signed out (stopping sooner returns to your own account).
+      impersonationSessionDuration: 60 * 60,
+      allowImpersonatingAdmins: false,
+    }),
     // Captcha is optional: only enforce it when both the secret and the site key the auth pages
     // render with (same `import.meta.env` value as `src/components/captcha.tsx`) are configured.
     ...(process.env.TURNSTILE_SECRET_KEY && import.meta.env?.VITE_PUBLIC_TURNSTILE_SITE_KEY

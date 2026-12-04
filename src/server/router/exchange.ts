@@ -5,6 +5,7 @@ import {v7 as uuidv7} from "uuid";
 import {z} from "zod";
 
 import {normalizeAnswer} from "@/lib/answers";
+import {auth} from "@/lib/auth";
 import {db} from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {getHeadersSession} from "@/server/request-session";
@@ -12,14 +13,20 @@ import {getHeadersSession} from "@/server/request-session";
 import {ANSWER_MAX, base, NAME_MAX, procedure, RICH_TEXT_MAX, type Session} from "./base";
 
 /**
- * Exchange admins: a verified account with an address in ADMIN_EMAILS. Verified, because sign-up
- * doesn't require it: otherwise anyone could register an unclaimed admin address and get in.
+ * Exchange admins: WOW's admins, as Better Auth's admin plugin decides them (the WOW_ADMIN_USER_IDS
+ * secret, or an account an admin gave the admin role; see admin() in auth.ts). By account id, not
+ * email address, so registering someone's address gets nobody in. Someone an admin is logged in as
+ * (impersonating) is checked as themselves.
  */
-const isAdminUser = (user: Session["user"]) =>
-  user.emailVerified && (process.env.ADMIN_EMAILS?.split(",") || []).includes(user.email);
+const isAdminUser = async (user: Session["user"]) =>
+  (
+    await auth.api.userHasPermission({
+      body: {userId: user.id, permissions: {user: ["impersonate"]}},
+    })
+  ).success;
 
 const preauthorize = os.$context<{session: Session}>().middleware(async ({context, next}) => {
-  if (!isAdminUser(context.session.user)) {
+  if (!(await isAdminUser(context.session.user))) {
     throw new ORPCError("FORBIDDEN");
   }
   return next();
@@ -28,7 +35,7 @@ const preauthorize = os.$context<{session: Session}>().middleware(async ({contex
 const isAdmin = async (headers: Headers) => {
   const session = await getHeadersSession(headers);
   if (!session) return false;
-  return isAdminUser(session.user);
+  return await isAdminUser(session.user);
 };
 
 type SubmitAnswerResult =

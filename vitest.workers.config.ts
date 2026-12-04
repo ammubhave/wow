@@ -35,6 +35,8 @@ export default defineConfig({
         bindings: {
           BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret",
           DISCORD_BOT_TOKEN: "test-bot-token",
+          // WOW's admins (Better Auth's admin plugin, see admin() in auth.ts): test/workers/admin.
+          WOW_ADMIN_USER_IDS: "test-admin",
         },
       },
     }),
