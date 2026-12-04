@@ -121,6 +121,23 @@ const docsMdx = {
   },
 };
 
+// The production build refuses to go out without the browser's public keys. Vite compiles them in,
+// and an empty one (a local .env.production.local blanking it, as on 2026-12-03) ships a site with
+// no PostHog (analytics, replays, error tracking, the help chat) or no captcha, with nothing failing.
+const REQUIRED_PUBLIC_KEYS = ["VITE_PUBLIC_POSTHOG_KEY", "VITE_PUBLIC_TURNSTILE_SITE_KEY"];
+const requirePublicKeys = {
+  name: "wow:require-public-keys",
+  configResolved(resolved: {command: string; env: Record<string, unknown>}) {
+    if (resolved.command !== "build" || process.env.CLOUDFLARE_ENV !== "production") return;
+    const missing = REQUIRED_PUBLIC_KEYS.filter(key => !resolved.env[key]);
+    if (missing.length > 0) {
+      throw new Error(
+        `Production build without ${missing.join(", ")}: set them in .env, and don't blank them in .env.production.local.`
+      );
+    }
+  },
+};
+
 const config = defineConfig({
   staged: {"*": "vp fmt --no-error-on-unmatched-pattern"},
   fmt: {
@@ -277,6 +294,7 @@ const config = defineConfig({
   },
   resolve: {tsconfigPaths: true},
   plugins: [
+    requirePublicKeys,
     // Messages compiled to typed functions in src/paraglide (settings: project.inlang).
     paraglideVitePlugin({project: "./project.inlang"}),
     devtools(),
