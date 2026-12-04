@@ -131,7 +131,18 @@ function RootDocument({children}: {children: React.ReactNode}) {
                   capture_exceptions: import.meta.env.MODE !== "development",
                   // Session replay (on in the PostHog project). Nothing is masked except passwords, which
                   // are always masked. Dev sessions aren't recorded.
-                  session_recording: {maskAllInputs: false},
+                  session_recording: {
+                    maskAllInputs: false,
+                    // The built-in sheet and the whiteboard draw on canvases, which replays otherwise
+                    // show blank. Kept light, as it's encoded on the player's device: a couple of
+                    // frames a second, at reduced quality and resolution.
+                    captureCanvas: {recordCanvas: true, canvasFps: 2, canvasQuality: "0.4"},
+                    canvasCapture: {
+                      resolutionScale: 0.6,
+                      // Decorative canvases (the animated background) aren't recorded at all.
+                      maskRegionsFn: canvas => (canvas.closest("[data-replay-skip]") ? null : []),
+                    },
+                  },
                   disable_session_recording: import.meta.env.MODE === "development",
                   debug: import.meta.env.MODE === "development",
                 }}>
