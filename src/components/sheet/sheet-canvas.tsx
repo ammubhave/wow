@@ -78,6 +78,7 @@ import {PresenceOverlay} from "./sheet-presence";
 import {isForUnit, SheetSync, wireBytes} from "./sheet-sync";
 import {sheetTheme} from "./sheet-theme";
 import {SheetToolsDialog} from "./sheet-tools-dialog";
+import {enableTouchScroll} from "./sheet-touch-scroll";
 
 /**
  * Univer's own text (menus, dialogs, function help) in the app's language, where Univer has it.
@@ -447,6 +448,14 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
     const stopFollowing = () => setFollowing(null);
     parent.addEventListener("wheel", stopFollowing, {capture: true, passive: true});
     parent.addEventListener("pointerdown", stopFollowing, {capture: true});
+    // A finger drags the sheet around rather than selecting (see sheet-touch-scroll.ts).
+    const stopTouchScroll = enableTouchScroll(container, (dx, dy) => {
+      const zoom = univerAPI.getActiveWorkbook()?.getActiveSheet().getZoom() || 1;
+      void univerAPI.executeCommand("sheet.command.set-scroll-relative", {
+        offsetX: dx / zoom,
+        offsetY: dy / zoom,
+      });
+    });
 
     // Puzzle functions, once the formula engine is up (it starts with the first workbook): it
     // recalculates right after a function is registered. univer.dispose() unregisters them.
@@ -546,6 +555,7 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
       sync.dispose();
       parent.removeEventListener("wheel", stopFollowing, {capture: true});
       parent.removeEventListener("pointerdown", stopFollowing, {capture: true});
+      stopTouchScroll();
       resize.disconnect();
       engineRef.current = null;
       setEngine(null);
