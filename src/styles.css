@@ -537,6 +537,12 @@ html[data-hide-support-button] #ph-conversations-widget-container button[aria-la
 .wow-sheet header > .univer-h-10 > div {
   justify-content: flex-start;
 }
+/* The sheet's one-row toolbar ("Start ▾" and the buttons) stops short of the collab bar (puzzle
+   tools, who's here, saved) at its right end. Univer measures the toolbar's room and folds what
+   doesn't fit into "⋯". */
+.wow-sheet header > .univer-h-10 {
+  padding-inline-end: calc(var(--wow-collab-width, 0px) + 1rem);
+}
 
 /* A trackpad swipe left in the sheet or whiteboard pans it, until it's at its left edge: then the
    browser takes the same swipe as "back" and leaves the puzzle. Turn that gesture off while either

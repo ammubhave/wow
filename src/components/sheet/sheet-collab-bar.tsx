@@ -1,4 +1,5 @@
 import {CheckIcon, CloudOffIcon, LoaderIcon, SquareFunctionIcon} from "lucide-react";
+import {useLayoutEffect, useRef} from "react";
 import {cn} from "tailwind-variants";
 
 import {m} from "@/paraglide/messages";
@@ -25,8 +26,10 @@ const STATUS = {
 
 /**
  * Who else has the sheet open (click someone to jump to them and follow along; click again to
- * stop), and whether this person's edits have been saved. Sits in the empty right end of
- * Univer's ribbon.
+ * stop), and whether this person's edits have been saved. Sits at the right end of Univer's
+ * one-row toolbar, and keeps that end free: its width goes on the sheet as --wow-collab-width,
+ * which the toolbar row leaves empty (styles.css), so Univer folds the buttons that would run
+ * under it into its "⋯" menu.
  */
 export function CollabBar({
   peers,
@@ -44,8 +47,23 @@ export function CollabBar({
   const {icon: Icon, label: statusLabel, spin} = STATUS[status];
   const label = statusLabel();
   const followed = following ? peers.get(following) : undefined;
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const sheet = el?.parentElement;
+    if (!el || !sheet) return () => {};
+    const observer = new ResizeObserver(() => {
+      sheet.style.setProperty("--wow-collab-width", `${Math.ceil(el.offsetWidth)}px`);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      sheet.style.removeProperty("--wow-collab-width");
+    };
+  }, []);
   return (
-    <div className="absolute top-1 right-2 z-20 flex h-6 items-center gap-2">
+    // Centered on the 40px toolbar row.
+    <div ref={ref} className="absolute top-2 right-2 z-20 flex h-6 items-center gap-2">
       <button
         type="button"
         onClick={onOpenTools}
