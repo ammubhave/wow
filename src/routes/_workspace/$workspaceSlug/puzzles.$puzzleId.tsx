@@ -2,14 +2,22 @@ import {Resizable} from "@heroui-pro/react/resizable";
 import {Button, buttonVariants, Chip, Spinner, Tabs, Tooltip} from "@heroui/react";
 import {useMutation} from "@tanstack/react-query";
 import {createFileRoute, useNavigate} from "@tanstack/react-router";
-import {ExternalLinkIcon, PresentationIcon, SheetIcon, TimerIcon} from "lucide-react";
-import {useEffect, useState} from "react";
+import {
+  ExternalLinkIcon,
+  Maximize2Icon,
+  Minimize2Icon,
+  PresentationIcon,
+  SheetIcon,
+  TimerIcon,
+} from "lucide-react";
+import {useEffect, useEffectEvent, useState} from "react";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 import {useMediaQuery} from "usehooks-ts";
 import {z} from "zod";
 
 import {Chat} from "@/components/chat";
+import {IconTooltip} from "@/components/icon-button";
 import {NotFoundPage} from "@/components/not-found-page";
 import {Optional} from "@/components/optional";
 import {PuzzlePageSkeleton, SheetSkeleton} from "@/components/page-skeletons";
@@ -24,6 +32,7 @@ import {formatPuzzleTime, usePuzzleTimeTracker} from "@/hooks/use-puzzle-time";
 import {track} from "@/lib/analytics";
 import type {GoogleFileJob} from "@/lib/db/schema";
 import {errorMessage} from "@/lib/errors";
+import {isFocusShortcut, setFocusMode} from "@/lib/focus-mode";
 import {client} from "@/lib/orpc";
 import {choosePuzzleSheet, hasBothSheets} from "@/lib/puzzle-sheet";
 import {sheetFailureText} from "@/lib/sheet-failure-reason";
@@ -68,6 +77,32 @@ function RouteComponent() {
   // A solved puzzle's tab says so: "✓ Tide Tables | WOW".
   const isSolved = puzzle.data?.status === "solved" || puzzle.data?.status === "backsolved";
   useTitlePrefix(isSolved ? "✓ " : "", "page");
+
+  // Focus mode: the sheet or whiteboard alone, without the app's header and footer or this page's
+  // side panel. On desktop; only for this puzzle (another puzzle, or leaving, turns it off).
+  const [focusedPuzzle, setFocusedPuzzle] = useState<string | null>(null);
+  if (focusedPuzzle !== null && focusedPuzzle !== puzzleId) setFocusedPuzzle(null);
+  const focus = isWide && focusedPuzzle === puzzleId;
+  const toggleFocus = (via: "button" | "shortcut") => {
+    track("puzzle_focus_toggled", {on: !focus, via});
+    setFocusedPuzzle(focus ? null : puzzleId);
+  };
+  useEffect(() => setFocusMode(focus), [focus]);
+  useEffect(() => () => setFocusMode(false), []);
+  // Ctrl/⌘+Shift+F, before the sheet or whiteboard sees it (capture). Not Escape: the sheet and
+  // the page's menus use it to cancel things.
+  const onFocusShortcut = useEffectEvent(() => toggleFocus("shortcut"));
+  useEffect(() => {
+    if (!isWide) return () => {};
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isFocusShortcut(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onFocusShortcut();
+    };
+    window.addEventListener("keydown", onKeyDown, {capture: true});
+    return () => window.removeEventListener("keydown", onKeyDown, {capture: true});
+  }, [isWide]);
 
   if (!puzzle.data || !puzzleId) {
     // Unknown or since-deleted puzzle: say so inside the workspace rather than a blank page.
@@ -118,11 +153,18 @@ function RouteComponent() {
               // Below the tab bar (h-10), over the sheet.
               phone &&
                 "[&>#puzzle-side]:absolute [&>#puzzle-side]:inset-x-0 [&>#puzzle-side]:top-10 [&>#puzzle-side]:bottom-0",
-              phone && !sideView && "[&>#puzzle-side]:hidden!"
+              phone && !sideView && "[&>#puzzle-side]:hidden!",
+              // Focus mode: the sheet alone, across the whole width.
+              focus && "[&>#puzzle-side]:hidden! [&>.resizable__handle]:hidden!"
             )}>
             <Resizable.Panel defaultSize={75} className={cn("flex min-h-0 flex-col", phoneTouch)}>
               <Optional area="worksheet" retry>
-                <WorksheetPane puzzle={puzzle.data} phone={phone} />
+                <WorksheetPane
+                  puzzle={puzzle.data}
+                  phone={phone}
+                  focus={focus}
+                  onToggleFocus={() => toggleFocus("button")}
+                />
               </Optional>
             </Resizable.Panel>
             <Resizable.Handle type="drag" className={cn(phone && "hidden!")} />
@@ -197,6 +239,8 @@ function PuzzleTimer({puzzleId}: {puzzleId: string}) {
 function WorksheetPane({
   puzzle,
   phone,
+  focus,
+  onToggleFocus,
 }: {
   puzzle: {
     id: string;
@@ -207,6 +251,9 @@ function WorksheetPane({
   };
   /** On phones, chat and the details panel become tabs here too (shown over this pane). */
   phone: boolean;
+  /** Whether focus mode is on (see RouteComponent), and the button that turns it on and off. */
+  focus: boolean;
+  onToggleFocus: () => void;
 }) {
   const navigate = useNavigate({from: Route.fullPath});
   const isReadOnly = useIsReadOnly();
@@ -283,6 +330,24 @@ function WorksheetPane({
           <Optional area="puzzle timer">
             <PuzzleTimer puzzleId={puzzle.id} />
           </Optional>
+          {!phone && (
+            <Optional area="focus mode button">
+              <IconTooltip
+                label={focus ? m.ws_puzzle_focus_exit_tooltip() : m.ws_puzzle_focus_tooltip()}>
+                <Button
+                  size="sm"
+                  variant={focus ? "secondary" : "ghost"}
+                  isIconOnly={!focus}
+                  aria-label={focus ? m.ws_puzzle_focus_exit() : m.ws_puzzle_focus()}
+                  aria-pressed={focus}
+                  onPress={onToggleFocus}>
+                  {focus ? <Minimize2Icon /> : <Maximize2Icon />}
+                  {/* Spelled out while on, so it's plain how to get back. */}
+                  {focus && m.ws_puzzle_focus_exit()}
+                </Button>
+              </IconTooltip>
+            </Optional>
+          )}
         </span>
       </div>
       <div className={cn("flex min-h-0 flex-1 flex-col", view !== "sheet" && "hidden")}>

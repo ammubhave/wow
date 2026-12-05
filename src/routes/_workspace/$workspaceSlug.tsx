@@ -2,7 +2,7 @@ import {ORPCError} from "@orpc/client";
 import {createFileRoute, notFound, Outlet} from "@tanstack/react-router";
 import {redirect} from "@tanstack/react-router";
 import {posthog} from "posthog-js";
-import {useEffect} from "react";
+import {type ReactNode, useEffect} from "react";
 
 import {ArchivedBanner} from "@/components/archived-banner";
 import {Optional} from "@/components/optional";
@@ -17,6 +17,7 @@ import {TourProvider} from "@/features/tour/tour-provider";
 import {VoiceProvider} from "@/features/voice/voice-provider";
 import {CallBar} from "@/features/voice/voice-ui";
 import {useWorkspace, WorkspaceProvider} from "@/hooks/use-workspace";
+import {useFocusMode} from "@/lib/focus-mode";
 import {orpc} from "@/lib/orpc";
 import {workspaceQueryOptions} from "@/lib/workspace-mutations";
 import {applyAccent} from "@/lib/workspace-theme";
@@ -76,6 +77,11 @@ function WorkspaceAccent() {
   return null;
 }
 
+/** Out of the way in focus mode (a puzzle's sheet on its own); hidden, not unmounted, so it keeps its state. */
+function FocusHidden({children}: {children: ReactNode}) {
+  return <div className={useFocusMode() ? "hidden" : "contents"}>{children}</div>;
+}
+
 function RouteComponent() {
   const {workspaceSlug} = Route.useParams();
   return (
@@ -90,9 +96,11 @@ function RouteComponent() {
                 {/* Around the page itself, each part keeps a failure to itself (see Optional):
                     the page goes on working without it. */}
                 <div className="flex flex-1 flex-col">
-                  <Optional area="workspace header">
-                    <WorkspaceHeader />
-                  </Optional>
+                  <FocusHidden>
+                    <Optional area="workspace header">
+                      <WorkspaceHeader />
+                    </Optional>
+                  </FocusHidden>
                   <Optional area="archived banner">
                     <ArchivedBanner />
                   </Optional>
@@ -103,9 +111,11 @@ function RouteComponent() {
                       <Outlet />
                     </div>
                   </div>
-                  <Optional area="workspace footer">
-                    <WorkspaceFooter />
-                  </Optional>
+                  <FocusHidden>
+                    <Optional area="workspace footer">
+                      <WorkspaceFooter />
+                    </Optional>
+                  </FocusHidden>
                 </div>
                 <Optional area="call bar">
                   <CallBar />
