@@ -54,6 +54,7 @@ import {MessageActions, MessageEditor, PinnedBar} from "./chat-message-tools";
 import {EggoText} from "./eggo";
 import {ImageLightbox} from "./image-lightbox";
 import {LazyMarkdown} from "./lazy-markdown";
+import {Optional} from "./optional";
 import {ReactionPicker, Reactions} from "./reactions";
 import {userAvatarSrc, userInitials} from "./user-hover-card";
 
@@ -681,7 +682,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
 
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col pb-4">
-      <PuzzleVoiceStrip room={puzzleId ?? VOICE_LOBBY} viewers={presences} />
+      <Optional area="voice strip">
+        <PuzzleVoiceStrip room={puzzleId ?? VOICE_LOBBY} viewers={presences} />
+      </Optional>
       <PinnedBar
         pinned={pinned}
         onJump={jumpTo}

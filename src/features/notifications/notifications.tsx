@@ -48,8 +48,9 @@ import type {
 import {usePush, useInstallPrompt} from "./push";
 import {useFaviconDot, useHiddenSince, useTitlePrefix} from "./tab-title";
 
+// Not in every browser (older Safari): without it, a toast dismissed in one tab stays in the others.
 const toastDismissBroadcastChannel =
-  typeof window !== "undefined" ? new BroadcastChannel("sonner-dismiss") : null;
+  typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("sonner-dismiss") : null;
 toastDismissBroadcastChannel?.addEventListener("message", event => toast.dismiss(event.data));
 
 /** Per-person notification settings (this browser). */
@@ -375,11 +376,17 @@ export function NotificationsWebSocket({
       // A desktop notification when the tab isn't in view (if you've turned them on).
       if (prefs.desktop && document.hidden && "Notification" in window) {
         if (Notification.permission === "granted") {
-          const desktop = new Notification(title, {body, tag: message.id});
-          desktop.addEventListener("click", () => {
-            window.focus();
-            open(message);
-          });
+          // Some browsers (Chrome on Android) only show notifications from a service worker, and
+          // refuse to make one here: then there's just the toast.
+          try {
+            const desktop = new Notification(title, {body, tag: message.id});
+            desktop.addEventListener("click", () => {
+              window.focus();
+              open(message);
+            });
+          } catch {
+            // Fall through to the in-page toast.
+          }
         }
       }
       if (message.type === "solved") {

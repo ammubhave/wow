@@ -11,6 +11,7 @@ import {z} from "zod";
 
 import {Chat} from "@/components/chat";
 import {NotFoundPage} from "@/components/not-found-page";
+import {Optional} from "@/components/optional";
 import {PuzzlePageSkeleton, SheetSkeleton} from "@/components/page-skeletons";
 import {PresencesWebSocket} from "@/components/presences-websocket";
 import {PuzzleInfoPanel} from "@/components/puzzle-info-panel";
@@ -76,16 +77,22 @@ function RouteComponent() {
   // Keyed so the form (and chat history) never carry over between puzzles: a touched form stops
   // following its default values, so it would otherwise keep showing, and on the next change
   // submit, the previous puzzle's fields.
+  // Each panel keeps a failure to itself (see Optional), so the others go on working.
   const info = (
-    <PuzzleInfoPanel
-      key={puzzleId}
-      workspaceSlug={workspaceSlug}
-      puzzle={puzzle.data}
-      shareUrl={window.location.href}
-      onDeleted={() => void navigate({to: "/$workspaceSlug", params: {workspaceSlug}})}
-    />
+    <Optional key={puzzleId} area="puzzle details" retry>
+      <PuzzleInfoPanel
+        workspaceSlug={workspaceSlug}
+        puzzle={puzzle.data}
+        shareUrl={window.location.href}
+        onDeleted={() => void navigate({to: "/$workspaceSlug", params: {workspaceSlug}})}
+      />
+    </Optional>
   );
-  const chat = <Chat key={puzzleId} puzzleId={puzzleId} />;
+  const chat = (
+    <Optional key={puzzleId} area="puzzle chat" retry>
+      <Chat puzzleId={puzzleId} />
+    </Optional>
+  );
 
   // The same tree at every width, only styled differently, so crossing the breakpoint (turning a
   // phone, resizing a window) never rebuilds it: rebuilt, the chat would lose what you were typing
@@ -114,7 +121,9 @@ function RouteComponent() {
               phone && !sideView && "[&>#puzzle-side]:hidden!"
             )}>
             <Resizable.Panel defaultSize={75} className={cn("flex min-h-0 flex-col", phoneTouch)}>
-              <WorksheetPane puzzle={puzzle.data} phone={phone} />
+              <Optional area="worksheet" retry>
+                <WorksheetPane puzzle={puzzle.data} phone={phone} />
+              </Optional>
             </Resizable.Panel>
             <Resizable.Handle type="drag" className={cn(phone && "hidden!")} />
             {/* Wide enough for an answer and tags; the info half tall enough, on a laptop, for its
@@ -268,8 +277,12 @@ function WorksheetPane({
         </Tabs>
         {/* Reference tables (Morse, braille, semaphore, elements…), beside the sheet. */}
         <span className="ms-auto flex items-center gap-1">
-          <ReferenceDrawer />
-          <PuzzleTimer puzzleId={puzzle.id} />
+          <Optional area="reference drawer">
+            <ReferenceDrawer />
+          </Optional>
+          <Optional area="puzzle timer">
+            <PuzzleTimer puzzleId={puzzle.id} />
+          </Optional>
         </span>
       </div>
       <div className={cn("flex min-h-0 flex-1 flex-col", view !== "sheet" && "hidden")}>
@@ -323,7 +336,9 @@ function WorksheetPane({
             "flex min-h-0 flex-1 flex-col",
             view !== "whiteboard" && "hidden"
           )}>
-          <PuzzleWhiteboard puzzleId={puzzle.id} />
+          <Optional area="whiteboard" retry>
+            <PuzzleWhiteboard puzzleId={puzzle.id} />
+          </Optional>
         </div>
       )}
     </>

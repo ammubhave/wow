@@ -5,6 +5,7 @@ import {posthog} from "posthog-js";
 import {useEffect} from "react";
 
 import {ArchivedBanner} from "@/components/archived-banner";
+import {Optional} from "@/components/optional";
 import {WorkspaceSkeleton} from "@/components/page-skeletons";
 import {PresencesWebSocket} from "@/components/presences-websocket";
 import {preloadSheet} from "@/components/sheet/sheet";
@@ -86,9 +87,15 @@ function RouteComponent() {
           <VoiceProvider workspaceSlug={workspaceSlug}>
             <AwardsProvider workspaceSlug={workspaceSlug}>
               <TourProvider workspaceSlug={workspaceSlug}>
+                {/* Around the page itself, each part keeps a failure to itself (see Optional):
+                    the page goes on working without it. */}
                 <div className="flex flex-1 flex-col">
-                  <WorkspaceHeader />
-                  <ArchivedBanner />
+                  <Optional area="workspace header">
+                    <WorkspaceHeader />
+                  </Optional>
+                  <Optional area="archived banner">
+                    <ArchivedBanner />
+                  </Optional>
                   <div className="relative flex flex-1">
                     <div
                       className="absolute inset-0 flex overflow-auto"
@@ -96,13 +103,25 @@ function RouteComponent() {
                       <Outlet />
                     </div>
                   </div>
-                  <WorkspaceFooter />
+                  <Optional area="workspace footer">
+                    <WorkspaceFooter />
+                  </Optional>
                 </div>
-                <CallBar />
-                <AwaySummary workspaceSlug={workspaceSlug} />
-                <WorkspaceAccent />
-                <SheetPreloader />
-                <WorkspaceAnalyticsGroup />
+                <Optional area="call bar">
+                  <CallBar />
+                </Optional>
+                <Optional area="away summary">
+                  <AwaySummary workspaceSlug={workspaceSlug} />
+                </Optional>
+                <Optional area="workspace accent">
+                  <WorkspaceAccent />
+                </Optional>
+                <Optional area="sheet preloader">
+                  <SheetPreloader />
+                </Optional>
+                <Optional area="analytics group">
+                  <WorkspaceAnalyticsGroup />
+                </Optional>
               </TourProvider>
             </AwardsProvider>
           </VoiceProvider>

@@ -27,6 +27,7 @@ import {z} from "zod";
 
 import {useAppForm} from "@/components/form";
 import {HuntsComingUp, huntsComingUpQueryOptions} from "@/components/hunts-coming-up";
+import {Optional} from "@/components/optional";
 import {Page} from "@/components/page";
 import {WorkspaceListSkeleton, WorkspacesSkeleton} from "@/components/page-skeletons";
 import {intlLocale} from "@/lib/direction";
@@ -354,7 +355,10 @@ function RouteComponent() {
           </Card.Content>
         </Card>
       </div>
-      <HuntsComingUp />
+      {/* Extra: should it fail, the page is still your workspaces. */}
+      <Optional area="hunts coming up">
+        <HuntsComingUp />
+      </Optional>
     </Page>
   );
 }

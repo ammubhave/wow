@@ -1,6 +1,7 @@
 import {lazy, Suspense} from "react";
 
 import type {GrainientProps} from "./grainient-canvas";
+import {Optional} from "./optional";
 
 // WebGL (ogl) is only needed for this decorative background, so it loads in its own chunk. Until
 // it arrives (or where WebGL isn't available) the month's deepest colour fills in, and the
@@ -11,9 +12,11 @@ export function Grainient({colors, className}: GrainientProps) {
   const deep = colors[2];
   return (
     <div aria-hidden="true" className={className} style={{backgroundColor: deep}}>
-      <Suspense fallback={null}>
-        <GrainientCanvas colors={colors} className="size-full" />
-      </Suspense>
+      <Optional area="grainient">
+        <Suspense fallback={null}>
+          <GrainientCanvas colors={colors} className="size-full" />
+        </Suspense>
+      </Optional>
     </div>
   );
 }

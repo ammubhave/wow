@@ -1,5 +1,7 @@
 import {useEffect, useRef} from "react";
 
+import {Optional} from "./optional";
+
 // Adapted from React Bits' Letter Glitch (https://reactbits.dev/backgrounds/letter-glitch): a field
 // of cipher-like letters that shimmer. Changed to take its colours from the theme (and follow
 // theme switches), keep the page background, fade into it at the edges, and hold still for
@@ -47,7 +49,16 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
 ];
 
 /** A decorative full-bleed background; place it in a `relative` container. */
+/** The glitching letters behind a page; nothing, should they fail (they're decoration). */
 export function LetterGlitch() {
+  return (
+    <Optional area="letter-glitch">
+      <LetterGlitchCanvas />
+    </Optional>
+  );
+}
+
+function LetterGlitchCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {

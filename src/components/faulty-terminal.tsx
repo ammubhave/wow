@@ -1,5 +1,7 @@
 import {useEffect, useRef} from "react";
 
+import {Optional} from "./optional";
+
 // Inspired by React Bits' Faulty Terminal (https://reactbits.dev/backgrounds/faulty-terminal): a
 // flickering CRT of glyphs with glitches. Redone as a light 2D canvas (no WebGL): dim glyphs in the
 // accent colour, a brightness that drifts like a failing screen, now and then a band of rows that
@@ -26,7 +28,16 @@ function accentRgb(element: Element): [number, number, number] {
   return [r, g, b];
 }
 
+/** The flickering terminal behind a page; nothing, should it fail (it's decoration). */
 export function FaultyTerminal({className}: {className?: string}) {
+  return (
+    <Optional area="faulty-terminal">
+      <FaultyTerminalCanvas className={className} />
+    </Optional>
+  );
+}
+
+function FaultyTerminalCanvas({className}: {className?: string}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {

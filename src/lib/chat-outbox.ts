@@ -31,9 +31,10 @@ export const isExpired = (outgoing: Outgoing, now = Date.now()) =>
 
 /** What's saved for this chat (nothing, if what's there is unreadable: it's replaced). */
 function readSaved(key: string): Outgoing[] {
-  const saved = localStorage.getItem(key);
-  if (!saved) return [];
   try {
+    // Storage can be off (some private modes, blocked site data): then nothing's saved.
+    const saved = localStorage.getItem(key);
+    if (!saved) return [];
     const parsed: unknown = JSON.parse(saved);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- written by write().
     return Array.isArray(parsed) ? (parsed as Outgoing[]) : [];
@@ -43,8 +44,12 @@ function readSaved(key: string): Outgoing[] {
 }
 
 function write(key: string, outbox: Outgoing[]) {
-  if (outbox.length === 0) localStorage.removeItem(key);
-  else localStorage.setItem(key, JSON.stringify(outbox));
+  try {
+    if (outbox.length === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(outbox));
+  } catch {
+    // Storage off or full: unsent messages just aren't kept past this page.
+  }
 }
 
 /**

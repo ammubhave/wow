@@ -5,6 +5,7 @@ import * as React from "react";
 import {cn} from "tailwind-variants";
 import {useMediaQuery} from "usehooks-ts";
 
+import {Optional} from "@/components/optional";
 import {useIsReadOnly} from "@/hooks/use-is-read-only";
 import {useWorkspace} from "@/hooks/use-workspace";
 import {roundPuzzlesInBoardOrder} from "@/lib/board-order";
@@ -63,7 +64,9 @@ function TeamChat() {
         <MessagesSquareIcon className="size-3.5" />
         {m.ca_sidebar_team_chat()}
       </h2>
-      <Chat />
+      <Optional area="team chat" retry>
+        <Chat />
+      </Optional>
     </section>
   );
 }
@@ -89,7 +92,9 @@ export function TeamChatDrawerButton() {
               <Drawer.Heading>{m.ca_sidebar_team_chat()}</Drawer.Heading>
             </Drawer.Header>
             <Drawer.Body className="flex min-h-0 flex-col p-0">
-              <Chat />
+              <Optional area="team chat" retry>
+                <Chat />
+              </Optional>
             </Drawer.Body>
           </Drawer.Dialog>
         </Drawer.Content>

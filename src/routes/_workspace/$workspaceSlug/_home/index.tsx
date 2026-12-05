@@ -65,6 +65,7 @@ import {useAppForm} from "@/components/form";
 import {HuntCountdown} from "@/components/hunt-clock";
 import {IconButton, IconTooltip, NativeTooltip} from "@/components/icon-button";
 import {MovePuzzleDialog} from "@/components/move-puzzle-dialog";
+import {Optional} from "@/components/optional";
 import {BoardSkeleton} from "@/components/page-skeletons";
 import {PuzzleName} from "@/components/page-transition";
 import {SavedGlow} from "@/components/saved-flash";
@@ -2077,11 +2078,15 @@ function BlackboardPage() {
                     // A new workspace's owner, setup not finished: the steps (and the hunt's
                     // countdown above them), ending with the first round.
                     <div className="flex min-h-0 flex-1 flex-col items-center gap-10 overflow-y-auto px-4 py-10">
-                      <HuntCountdown />
-                      <SetupChecklist
-                        workspaceSlug={workspaceSlug}
-                        onAddRound={() => openDialog({kind: "add-round"})}
-                      />
+                      <Optional area="hunt countdown">
+                        <HuntCountdown />
+                      </Optional>
+                      <Optional area="setup checklist" retry>
+                        <SetupChecklist
+                          workspaceSlug={workspaceSlug}
+                          onAddRound={() => openDialog({kind: "add-round"})}
+                        />
+                      </Optional>
                     </div>
                   ) : (
                     // Say what goes here, with the first step one click away. In the middle of
@@ -2121,7 +2126,10 @@ function BlackboardPage() {
           </div>
         </div>
       </div>
-      <AppSidebar workspaceSlug={workspaceSlug} rounds={rounds} />
+      {/* The board works without it, should it fail. */}
+      <Optional area="board sidebar">
+        <AppSidebar workspaceSlug={workspaceSlug} rounds={rounds} />
+      </Optional>
     </div>
   );
 }

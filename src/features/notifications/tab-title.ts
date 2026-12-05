@@ -69,7 +69,9 @@ async function dottedIcon() {
   await image.decode();
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 32;
-  const context = canvas.getContext("2d")!;
+  const context = canvas.getContext("2d");
+  // No canvas (blocked by a privacy extension): no dot.
+  if (!context) throw new Error("No 2D canvas");
   context.drawImage(image, 0, 0, 32, 32);
   context.beginPath();
   context.arc(24, 8, 7, 0, Math.PI * 2);

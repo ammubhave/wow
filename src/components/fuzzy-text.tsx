@@ -3,6 +3,8 @@
 
 import React, {useEffect, useRef} from "react";
 
+import {Optional} from "./optional";
+
 interface FuzzyTextProps {
   children: string;
   fontSize?: number | string;
@@ -341,4 +343,25 @@ const FuzzyText: React.FC<FuzzyTextProps> = ({
   return <canvas ref={canvasRef} className={className} />;
 };
 
-export default FuzzyText;
+/** The text, drawn fuzzy; or, should the drawing fail, just the text. */
+function SafeFuzzyText(props: FuzzyTextProps) {
+  return (
+    <Optional
+      area="fuzzy-text"
+      fallback={
+        <span
+          className={props.className}
+          style={{
+            fontSize: props.fontSize ?? "clamp(2rem, 8vw, 8rem)",
+            fontWeight: props.fontWeight ?? 900,
+            lineHeight: 1,
+          }}>
+          {props.children}
+        </span>
+      }>
+      <FuzzyText {...props} />
+    </Optional>
+  );
+}
+
+export default SafeFuzzyText;

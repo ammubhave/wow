@@ -146,12 +146,20 @@ export default function GrainientCanvas({colors, className}: GrainientProps) {
     const container = containerRef.current;
     if (!container) return undefined;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const renderer = new Renderer({
-      webgl: 2,
-      alpha: true,
-      antialias: false,
-      dpr: Math.min(window.devicePixelRatio || 1, 2),
-    });
+    let renderer: Renderer;
+    try {
+      renderer = new Renderer({
+        webgl: 2,
+        alpha: true,
+        antialias: false,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+      });
+    } catch (error) {
+      // No WebGL (disabled, blocklisted GPU, ...): ogl's Renderer throws, and that took the whole
+      // page down. The gradient is decorative, so the colour fill behind it stays instead.
+      console.warn("Grainient: WebGL unavailable", error);
+      return undefined;
+    }
     const gl = renderer.gl;
     const canvas = gl.canvas;
     canvas.style.width = "100%";
