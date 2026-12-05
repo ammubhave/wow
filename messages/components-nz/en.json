@@ -381,6 +381,7 @@
   "cn_sheet_offline_rebased": "WOW applied your offline edits to the latest sheet. Make sure they are in the correct cells.",
   "cn_sheet_too_big_undone": "The edit is too large to share (more than 30 MB). WOW undid it.",
   "cn_sheet_too_big_local": "The edit is too large to share (more than 30 MB). Only you can see it. Reload to remove it.",
+  "cn_sheet_paste_too_many_rows": "That's {rows} rows, more than a sheet can take in one paste ({max}). Paste it in parts, or use the word list functions (like MATCHES and ANAGRAMS) instead of pasting a word list.",
   "cn_sheet_select_cell_first": "Select a cell first.",
   "cn_sheet_status_connecting": "Connecting…",
   "cn_sheet_status_saving": "Saving…",

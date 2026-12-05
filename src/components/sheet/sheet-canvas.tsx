@@ -74,6 +74,7 @@ import {firstVisibleCell, viewportOf} from "./sheet-geometry";
 import {uploadImagesToPuzzleFiles} from "./sheet-images";
 import {insertFormula, registerSheetMenus} from "./sheet-menus";
 import {mapRanges} from "./sheet-ot";
+import {MAX_PASTE_ROWS, pastedRowCount} from "./sheet-paste";
 import {PresenceOverlay} from "./sheet-presence";
 import {isForUnit, SheetSync, wireBytes} from "./sheet-sync";
 import {sheetTheme} from "./sheet-theme";
@@ -481,6 +482,21 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
         if (options?.fromCollab || options?.onlyLocal || options?.fromChangeset) return;
         if (isPersonalMutation(event.id) || !isForUnit(event.params, unitId)) return;
         event.cancel = true;
+      }),
+      // A paste too big for Univer fails partway with nothing pasted (see MAX_PASTE_ROWS): say so
+      // before it starts. (Keyboard paste; the context menu's Paste reads the clipboard later.)
+      univerAPI.addEvent(univerAPI.Event.BeforeClipboardPaste, event => {
+        const rows = pastedRowCount(event.text, event.html);
+        if (rows <= MAX_PASTE_ROWS) return;
+        event.cancel = true;
+        track("sheet_paste_too_big", {rows});
+        toast.error(
+          m.cn_sheet_paste_too_many_rows({
+            rows: rows.toLocaleString(getLocale()),
+            max: MAX_PASTE_ROWS.toLocaleString(getLocale()),
+          }),
+          {id: "sheet-paste-too-big"}
+        );
       }),
       univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, ({stage}) => {
         // Replayed for a stage already reached (the lifecycle is a BehaviorSubject), so it's never missed.

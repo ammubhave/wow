@@ -372,6 +372,7 @@
   "cn_sheet_offline_rebased": "WOW 已将你的离线编辑应用到最新表格。请确认它们在正确的单元格中。",
   "cn_sheet_too_big_undone": "此编辑太大，无法共享（超过 30 MB）。WOW 已撤销它。",
   "cn_sheet_too_big_local": "此编辑太大，无法共享（超过 30 MB）。只有你能看到它。重新加载即可移除。",
+  "cn_sheet_paste_too_many_rows": "共 {rows} 行，超过了单次粘贴的上限（{max} 行）。请分批粘贴，或使用词表函数（如 MATCHES 和 ANAGRAMS），无需粘贴词表。",
   "cn_sheet_select_cell_first": "请先选择一个单元格。",
   "cn_sheet_status_connecting": "正在连接…",
   "cn_sheet_status_saving": "正在保存…",
