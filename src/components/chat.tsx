@@ -677,7 +677,26 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
 
   // Who's here: on this puzzle, or (team chat) on the workspace's other pages, like the board.
   const presences = usePresences(puzzleId ?? workspaceSlug);
-  // Messages only carry the sender's name; show the picture of whoever here goes by that name.
+  // A message keeps its sender's name as it was when sent, so members are shown by their name now
+  // (it may have changed since). Others (former members, Eggö) keep the name they sent with.
+  const memberById = new Map((memberList?.members ?? []).map(({user}) => [user.id, user]));
+  const memberOf = (userId: string | undefined) =>
+    userId === undefined ? undefined : memberById.get(userId);
+  const senderIdById = new Map([...(messages ?? []), ...pinned].map(msg => [msg.id, msg.userId]));
+  const withCurrentNames = (message: ChatMessageData): ChatMessageData => {
+    const name = memberOf(message.userId)?.name ?? message.name;
+    const quoted = message.replyTo && memberOf(senderIdById.get(message.replyTo.id))?.name;
+    return name === message.name && (!quoted || quoted === message.replyTo?.name)
+      ? message
+      : {
+          ...message,
+          name,
+          ...(message.replyTo && quoted ? {replyTo: {...message.replyTo, name: quoted}} : {}),
+        };
+  };
+  const shownMessages = messages?.map(withCurrentNames) ?? null;
+  const shownPinned = pinned.map(withCurrentNames);
+  // Senders who aren't members: the picture of whoever here goes by that name.
   const presenceByName = new Map(presences.map(user => [user.name, user]));
 
   return (
@@ -686,15 +705,15 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
         <PuzzleVoiceStrip room={puzzleId ?? VOICE_LOBBY} viewers={presences} />
       </Optional>
       <PinnedBar
-        pinned={pinned}
+        pinned={shownPinned}
         onJump={jumpTo}
         onUnpin={id => send({type: "pin", messageId: id, pinned: false})}
       />
       <ChatConversation className="flex-1" initial="instant">
         <ChatConversation.Content className="gap-0 px-3 py-3">
-          {messages === null ? (
+          {shownMessages === null ? (
             <ChatLoader.Skeleton label={m.ca_chat_loading_messages()} />
-          ) : messages.length === 0 ? (
+          ) : shownMessages.length === 0 ? (
             <EmptyState size="sm">
               <EmptyState.Header>
                 <EmptyState.Media variant="icon">
@@ -718,9 +737,9 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
               ) : (
                 <p className="text-muted py-2 text-center text-xs">{m.ca_chat_start()}</p>
               )}
-              {messages.map((message, idx) => {
-                const isFirstInGroup = startsGroup(messages, idx);
-                const sender = presenceByName.get(message.name);
+              {shownMessages.map((message, idx) => {
+                const isFirstInGroup = startsGroup(shownMessages, idx);
+                const sender = memberOf(message.userId) ?? presenceByName.get(message.name);
                 return (
                   <ChatMessage.Assistant
                     key={message.id}
