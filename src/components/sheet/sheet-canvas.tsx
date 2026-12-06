@@ -71,6 +71,7 @@ import {CollabBar, type SyncStatus} from "./sheet-collab-bar";
 import {CrosswordOverlay} from "./sheet-crossword-overlay";
 import {isPersonalMutation, restoreFilters, saveFilters, shiftFilters} from "./sheet-filters";
 import {firstVisibleCell, viewportOf} from "./sheet-geometry";
+import {growthFor, growthMutations} from "./sheet-grow";
 import {uploadImagesToPuzzleFiles} from "./sheet-images";
 import {insertFormula, registerSheetMenus} from "./sheet-menus";
 import {mapRanges} from "./sheet-ot";
@@ -534,6 +535,25 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
       }),
       univerAPI.addEvent(univerAPI.Event.SelectionChanged, event => {
         updatePresence({sheetId: event.worksheet.getSheetId(), ranges: toRanges(event.selections)});
+        // Near the last column or row: add more past it (see sheet-grow.ts). After this event,
+        // not during it, so the selection's own update finishes first.
+        if (readOnly.current || !sync.loaded) return;
+        const sheet = event.worksheet;
+        const growth = growthFor(event.selections, {
+          rows: sheet.getMaxRows(),
+          cols: sheet.getMaxColumns(),
+        });
+        if (growth.cols === 0 && growth.rows === 0) return;
+        later(() => {
+          // Measured again: a teammate's insert (or this person's last move) may have got here first.
+          const size = {rows: sheet.getMaxRows(), cols: sheet.getMaxColumns()};
+          const now = growthFor(event.selections, size);
+          const ids = {unitId, subUnitId: sheet.getSheetId()};
+          for (const mutation of growthMutations(now, size, ids)) {
+            void univerAPI.executeCommand(mutation.id, mutation.params);
+          }
+          if (now.cols > 0 || now.rows > 0) track("sheet_grown", {cols: now.cols, rows: now.rows});
+        }, 0);
       }),
       univerAPI.addEvent(univerAPI.Event.SheetEditStarted, event => {
         updatePresence({editing: {row: event.row, col: event.column}});
