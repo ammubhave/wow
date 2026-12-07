@@ -17,6 +17,7 @@ import {sendActionEmail} from "../server/email";
 import {trackServerEvent} from "../server/posthog";
 import {disconnectFromWorkspace} from "../server/removed-member";
 import {authRateLimit} from "./auth-rate-limit";
+import {avatarKeyPrefix} from "./avatar";
 import {db} from "./db";
 import * as schema from "./db/schema";
 import {DELETED_USER_ID} from "./deleted-user";
@@ -293,6 +294,9 @@ export const auth = betterAuth({
         const workspaces = workspacesOfDeletedUsers.get(user.id) ?? [];
         workspacesOfDeletedUsers.delete(user.id);
         await Promise.all(workspaces.map(workspace => disconnectFromWorkspace(workspace, user.id)));
+        // Their uploaded profile pictures go with them.
+        const avatars = await env.R2.list({prefix: avatarKeyPrefix(user.id)});
+        if (avatars.objects.length > 0) await env.R2.delete(avatars.objects.map(o => o.key));
         await startDriveAccess(
           workspaces
             .filter(workspace => workspace.googleFolderId !== null)

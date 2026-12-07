@@ -1,7 +1,7 @@
-import {Avatar, Card, Label, Link} from "@heroui/react";
+import {Avatar, Button, Card, Label, Link} from "@heroui/react";
 import {ParaglideMessage} from "@inlang/paraglide-js-react";
 import {createFileRoute, useNavigate} from "@tanstack/react-router";
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {toast} from "sonner";
 import {cn} from "tailwind-variants";
 import {z} from "zod";
@@ -13,8 +13,10 @@ import {Page, READING_WIDTH} from "@/components/page";
 import {ProfileSkeleton} from "@/components/page-skeletons";
 import {PasskeysCard} from "@/components/passkeys-card";
 import {userAvatarSrc, userInitials} from "@/components/user-hover-card";
+import {track} from "@/lib/analytics";
 import {authClient} from "@/lib/auth-client";
 import {authErrorMessage, profileErrorMessage} from "@/lib/auth-helpers";
+import {uploadAvatar} from "@/lib/avatar-upload";
 import {normalizeUserName, userNameField} from "@/lib/user-name";
 import {m} from "@/paraglide/messages";
 
@@ -136,30 +138,7 @@ function ProfileCard({
                 />
               )}
             </form.AppField>
-            <div className="flex w-full flex-col gap-1">
-              <Label>{m.pub_profile_picture()}</Label>
-              <div className="flex items-center gap-4">
-                <Avatar>
-                  <Avatar.Image src={userAvatarSrc(user)} alt={m.pub_profile_picture()} />
-                  <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
-                </Avatar>
-                <p className="text-muted text-sm">
-                  <ParaglideMessage
-                    message={m.pub_profile_picture_help}
-                    markup={{
-                      link: ({children}) => (
-                        <Link
-                          href="https://gravatar.com/profile"
-                          target="_blank"
-                          rel="noopener noreferrer">
-                          {children}
-                        </Link>
-                      ),
-                    }}
-                  />
-                </p>
-              </div>
-            </div>
+            <ProfilePicture user={user} />
           </form.Form>
         </form.AppForm>
       </Card.Content>
@@ -169,5 +148,94 @@ function ProfileCard({
         </form.AppForm>
       </Card.Footer>
     </Card>
+  );
+}
+
+const gravatarLink = {
+  link: ({children}: {children?: React.ReactNode}) => (
+    <Link href="https://gravatar.com/profile" target="_blank" rel="noopener noreferrer">
+      {children}
+    </Link>
+  ),
+};
+
+type SessionUser = NonNullable<ReturnType<typeof authClient.useSession>["data"]>["user"];
+
+/** Your own picture (uploaded here, or from Google), else your Gravatar. */
+function ProfilePicture({user}: {user: SessionUser}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
+  const upload = async (file: File) => {
+    setBusy("upload");
+    try {
+      await uploadAvatar(user.id, file);
+      track("profile_picture_uploaded");
+      toast.success(m.pub_profile_picture_saved());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : m.pub_profile_save_failed());
+    } finally {
+      setBusy(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+  const remove = async () => {
+    setBusy("remove");
+    const {error} = await authClient.updateUser({image: null});
+    setBusy(null);
+    if (error) {
+      toast.error(authErrorMessage(error, m.pub_profile_save_failed()));
+      return;
+    }
+    track("profile_picture_removed");
+    toast.success(m.pub_profile_picture_removed());
+  };
+  return (
+    <div className="flex w-full flex-col gap-1">
+      <Label>{m.pub_profile_picture()}</Label>
+      <div className="flex flex-wrap items-center gap-4">
+        <Avatar size="lg">
+          <Avatar.Image src={userAvatarSrc(user)} alt={m.pub_profile_picture()} />
+          <Avatar.Fallback>{userInitials(user.name)}</Avatar.Fallback>
+        </Avatar>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            if (file) void upload(file);
+          }}
+        />
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              isPending={busy === "upload"}
+              isDisabled={busy !== null}
+              onPress={() => fileRef.current?.click()}>
+              {m.pub_profile_picture_upload()}
+            </Button>
+            {user.image && (
+              <Button
+                size="sm"
+                variant="tertiary"
+                isPending={busy === "remove"}
+                isDisabled={busy !== null}
+                onPress={() => void remove()}>
+                {m.pub_profile_picture_remove()}
+              </Button>
+            )}
+          </div>
+          <p className="text-muted text-sm">
+            <ParaglideMessage
+              message={user.image ? m.pub_profile_picture_help_own : m.pub_profile_picture_help}
+              markup={gravatarLink}
+            />
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
