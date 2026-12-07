@@ -709,7 +709,10 @@ export function Chat({puzzleId}: {puzzleId?: string}) {
         onJump={jumpTo}
         onUnpin={id => send({type: "pin", messageId: id, pinned: false})}
       />
-      <ChatConversation className="flex-1" initial="instant">
+      {/* Instant, not animated: on every page load the messages arrive (and images and markdown
+          fill in) after the conversation mounts, and a smooth scroll down through them was
+          distracting. The "newest" button still scrolls smoothly. */}
+      <ChatConversation className="flex-1" initial="instant" resize="instant">
         <ChatConversation.Content className="gap-0 px-3 py-3">
           {shownMessages === null ? (
             <ChatLoader.Skeleton label={m.ca_chat_loading_messages()} />
