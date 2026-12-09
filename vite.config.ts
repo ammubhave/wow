@@ -11,7 +11,7 @@ import {tanstackStart} from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
-import {defineConfig} from "vite-plus";
+import {defineConfig, loadEnv} from "vite-plus";
 
 // Production builds (Workers Builds) upload the browser bundle's source maps to PostHog, so error
 // tracking shows real file names and lines, then delete them so they aren't served publicly. Needs
@@ -135,6 +135,19 @@ const requirePublicKeys = {
         `Production build without ${missing.join(", ")}: set them in .env, and don't blank them in .env.production.local.`
       );
     }
+  },
+};
+
+// In development without TURNSTILE_SECRET_KEY (no .env.keys, see scripts/decrypt-if-keys.sh) the
+// server checks no captcha, so the pages don't ask for one either: the site key in .env would show
+// a "Verify you are human" box that's of no use, and that automated browsers can't get past.
+const noCaptchaWithoutSecret = {
+  name: "wow:no-captcha-without-secret",
+  config(_config: unknown, {command, mode}: {command: string; mode: string}) {
+    const off = command === "serve" && !loadEnv(mode, process.cwd(), "").TURNSTILE_SECRET_KEY;
+    return off
+      ? {define: {"import.meta.env.VITE_PUBLIC_TURNSTILE_SITE_KEY": JSON.stringify("")}}
+      : {};
   },
 };
 
@@ -295,6 +308,7 @@ const config = defineConfig({
   resolve: {tsconfigPaths: true},
   plugins: [
     requirePublicKeys,
+    noCaptchaWithoutSecret,
     // Messages compiled to typed functions in src/paraglide (settings: project.inlang).
     paraglideVitePlugin({project: "./project.inlang"}),
     devtools(),

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --silent i18n:locked && pnpm decrypt && vp dev --port 3000",
+    "dev": "pnpm --silent i18n:locked && sh scripts/decrypt-if-keys.sh && vp dev --port 3000",
     "build": "pnpm test:unit && pnpm test:workers && CLOUDFLARE_ENV=production vp build",
     "serve": "vp preview",
     "test": "pnpm --silent i18n:locked && vp test run",

@@ -19,7 +19,9 @@ git clone git@github.com:ammubhave/wow.git
 cd wow
 ```
 
-You will require a `.env.keys` file in the project root that contains the private keys for decrypting the secrets necessary to run the project. Please reach out to the project maintainer to obtain this file. Note that project can still be run locally for development purposes without all the secrets, but certain features will not work as expected.
+You don't need any secrets to run WOW locally: sign up with any email and password, and everything that's part of the site itself works (the board, puzzles, chat, the built-in sheet, whiteboards). Google sign-in, Google Drive and Sheets, the Discord bot, voice calls and push notifications need credentials. For those, make your own development credentials (for example your own Google OAuth client or Discord test bot) and put them in `.env.local`, which git ignores.
+
+The maintainer's `.env.keys` decrypts the project's shared secrets (`.env.local.encrypted`) into `.env.local` on each `pnpm dev`. Without it, `pnpm dev` leaves your `.env.local` alone. Don't share `.env.keys`: it unlocks production credentials.
 
 Next, run the following commands to install dependencies, set up the database, and start the development server:
 
