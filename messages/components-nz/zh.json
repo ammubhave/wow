@@ -152,6 +152,7 @@
   "cn_nav_user_buy_puzzle": "请我一道谜题",
   "cn_nav_user_log_out": "退出登录",
   "cn_command_placeholder": "输入命令或搜索…",
+  "cn_command_trigger": "搜索谜题…",
   "cn_command_no_results": "无结果。",
   "cn_command_group_actions": "操作",
   "cn_command_add_round_search": "添加轮次 新建 add round",

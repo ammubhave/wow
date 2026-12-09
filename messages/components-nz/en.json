@@ -155,6 +155,7 @@
   "cn_nav_user_buy_puzzle": "Buy me a puzzle",
   "cn_nav_user_log_out": "Log out",
   "cn_command_placeholder": "Type a command or search…",
+  "cn_command_trigger": "Search puzzles…",
   "cn_command_no_results": "No results.",
   "cn_command_group_actions": "Actions",
   "cn_command_add_round_search": "Add round new",

@@ -198,6 +198,11 @@ export function WorkspaceHeader() {
         </Tooltip>
         <Navbar.Spacer />
         <Navbar.Content className="min-w-0">
+          {/* Not on the board, which has its own search box in the same spot. */}
+          <WorkspaceCommandDialog
+            workspaceSlug={workspaceSlug}
+            showSearchBox={currentSection !== "/$workspaceSlug/"}
+          />
           {workspace.links.map(link => (
             <Navbar.Item
               key={`${link.name}\n${link.url}`}
@@ -215,7 +220,6 @@ export function WorkspaceHeader() {
           <GuessQueueButton workspaceSlug={workspaceSlug} />
           <NotificationBell workspaceSlug={workspaceSlug} />
           <LobbyButton />
-          <WorkspaceCommandDialog workspaceSlug={workspaceSlug} />
           <Navbar.Separator />
           <NavUser />
         </Navbar.Content>
