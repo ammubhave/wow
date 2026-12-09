@@ -266,8 +266,8 @@ function EventText({workspaceSlug, entry}: {workspaceSlug: string; entry: Entry}
 }
 
 /**
- * A solve, as a team effort: "X solved", with who says they helped, and who marked it solved only
- * as a footnote (marking it is bookkeeping, not solving it alone).
+ * A solve: "Ann solved X: ABC" (the answer that went with it, see mergeActivity), and who says
+ * they helped.
  */
 function SolveText({
   workspaceSlug,
@@ -280,26 +280,20 @@ function SolveText({
 }) {
   const puzzle = entry.puzzle_activity_log_entry!;
   const backsolved = puzzle.field === "backsolved";
+  const name = () => <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />;
   return (
     <>
       {entry.answer ? (
         <ParaglideMessage
-          message={backsolved ? m.ca_feed_solve_backsolved_answer : m.ca_feed_solve_solved_answer}
+          message={backsolved ? m.ca_feed_backsolved_answer : m.ca_feed_solved_answer}
           inputs={{puzzleName: puzzle.puzzleName, answer: formatAnswers(entry.answer)}}
-          markup={{
-            puzzle: () => <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />,
-            chip: ({children}) => (
-              <Chip size="sm" variant="secondary" className="font-mono uppercase">
-                {children}
-              </Chip>
-            ),
-          }}
+          markup={{puzzle: name, chip: AnswerChip}}
         />
       ) : (
         <ParaglideMessage
-          message={backsolved ? m.ca_feed_solve_backsolved : m.ca_feed_solve_solved}
+          message={backsolved ? m.ca_feed_backsolved : m.ca_feed_solved}
           inputs={{puzzleName: puzzle.puzzleName}}
-          markup={{puzzle: () => <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />}}
+          markup={{puzzle: name}}
         />
       )}
       {contributorIds.length > 0 && (
@@ -312,14 +306,16 @@ function SolveText({
           />
         </span>
       )}
-      {entry.user && (
-        <span className="text-xs">
-          {m.ca_feed_solve_marked_by({name: displayUser(entry.user).name})}
-        </span>
-      )}
     </>
   );
 }
+
+/** An answer, as a chip (module-level: a stable component). */
+const AnswerChip = ({children}: {children?: React.ReactNode}) => (
+  <Chip size="sm" variant="secondary" className="font-mono uppercase">
+    {children}
+  </Chip>
+);
 
 /** Who says they helped solve each puzzle (built once per feed render, not per row). */
 type ContributorsByPuzzle = ReadonlyMap<string, readonly string[]>;
@@ -342,8 +338,7 @@ function FeedItem({
   const isSolve =
     entry.puzzle_activity_log_entry?.subType === "updateStatus" &&
     isSolved(entry.puzzle_activity_log_entry.field);
-  // A solve leads with the puzzle, not with whoever marked it.
-  const user = isSolve ? null : displayUser(entry.user);
+  const user = displayUser(entry.user);
   return (
     <Timeline.Item
       align="center"
@@ -359,8 +354,8 @@ function FeedItem({
           {/* Baseline-aligned, so the name, the words and a chip's text (an answer, a status) all
               sit on one line; only the avatar is centered. A div, not a p: it holds avatar groups. */}
           <div className="text-muted m-0 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 text-sm">
-            {/* No one to show (a solve leads with the puzzle): keep the avatar's place, so every
-                row's words start at the same point. */}
+            {/* No one to show: keep the avatar's place, so every row's words start at the same
+                point. */}
             {!user && <span aria-hidden="true" className="size-5 shrink-0 self-center" />}
             {user && (
               <UserHoverCard user={user}>
