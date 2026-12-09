@@ -278,7 +278,7 @@
   "ws_recap_kpi_helped": "参与解出",
   "ws_recap_kpi_time": "解谜用时",
   "ws_recap_kpi_board_updates": "看板更新",
-  "ws_recap_top_puzzles": "你用时最多的谜题",
+  "ws_recap_top_puzzles": "你花时间最多的谜题",
   "ws_recap_live": "实时",
   "ws_recap_save_as_image": "保存为图片",
   "ws_board_drag_aria": "拖动 {name}",

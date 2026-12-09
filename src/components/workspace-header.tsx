@@ -6,7 +6,7 @@ import {
   ExternalLinkIcon,
   HistoryIcon,
   InboxIcon,
-  InfoIcon,
+  CircleQuestionMarkIcon,
   PuzzleIcon,
   SettingsIcon,
   TableIcon,
@@ -58,7 +58,12 @@ const SECTIONS = [
     label: m.cn_header_section_stats,
     Icon: ChartColumnIcon,
   },
-  {routeId: "/$workspaceSlug/help", path: "/help", label: m.cn_header_section_help, Icon: InfoIcon},
+  {
+    routeId: "/$workspaceSlug/help",
+    path: "/help",
+    label: m.cn_header_section_help,
+    Icon: CircleQuestionMarkIcon,
+  },
 ] as const;
 
 // How long the pointer rests on an icon before its name shows (like the app's other tooltips).
