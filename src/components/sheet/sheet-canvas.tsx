@@ -69,6 +69,7 @@ import {registerGoogleFunctions} from "./google-functions";
 import {registerPuzzleFunctions} from "./puzzle-functions";
 import {CollabBar, type SyncStatus} from "./sheet-collab-bar";
 import {CrosswordOverlay} from "./sheet-crossword-overlay";
+import {enableEnterToEdit} from "./sheet-enter-edits";
 import {isPersonalMutation, restoreFilters, saveFilters, shiftFilters} from "./sheet-filters";
 import {firstVisibleCell, viewportOf} from "./sheet-geometry";
 import {growthFor, growthMutations} from "./sheet-grow";
@@ -326,6 +327,10 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
       );
     };
     parent.appendChild(container);
+    // Enter edits the selected cell, as in Google Sheets (see sheet-enter-edits.ts). Before Univer
+    // starts: its keyboard listener is on the window too, and the first one added hears keys first.
+    let api: FUniver | undefined;
+    const stopEnterToEdit = enableEnterToEdit(() => api, container);
     const {univer, univerAPI} = createUniver({
       locale: LocaleType.EN_US,
       locales: {
@@ -380,6 +385,7 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
     );
     // Images go to the puzzle's files (R2), not into the sheet itself.
     // oxlint-disable-next-line no-underscore-dangle -- Univer's dependency injector.
+    api = univerAPI;
     uploadImagesToPuzzleFiles(univer.__getInjector().get(IImageIoService), puzzleId);
     const sync = new SheetSync(univer, univerAPI, unitId, send, {
       onRemoteApplied: mutations => {
@@ -593,6 +599,7 @@ export default function SheetCanvas({puzzleId}: {puzzleId: string}) {
       parent.removeEventListener("wheel", stopFollowing, {capture: true});
       parent.removeEventListener("pointerdown", stopFollowing, {capture: true});
       stopTouchScroll();
+      stopEnterToEdit();
       resize.disconnect();
       engineRef.current = null;
       setEngine(null);
