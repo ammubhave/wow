@@ -6,6 +6,7 @@ import {cn} from "tailwind-variants";
 import {NativeTooltip} from "@/components/icon-button";
 import {PresencesCard} from "@/components/presences-card";
 import {useWorkspace} from "@/hooks/use-workspace";
+import {mergeActivity} from "@/lib/activity-merge";
 import {useMountedAt} from "@/lib/arrivals";
 import {m} from "@/paraglide/messages";
 import {Route} from "@/routes/_workspace/$workspaceSlug";
@@ -16,7 +17,8 @@ import {WorkspaceSwitcher} from "./nav-workspace";
 export function WorkspaceFooter() {
   const {workspaceSlug} = Route.useParams();
   const workspace = useWorkspace();
-  const latest = workspace.activityLogEntries[0];
+  // An answer and its solve read as one line (see mergeActivity).
+  const latest = mergeActivity(workspace.activityLogEntries.slice(0, 20))[0];
   const openedAt = useMountedAt();
   return (
     <footer className="bg-background flex w-full items-center border-t">

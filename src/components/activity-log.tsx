@@ -12,12 +12,12 @@ import {useState} from "react";
 import {cn} from "tailwind-variants";
 import {useFormatter, useNow} from "use-intl";
 
+import type {MergedEntry} from "@/lib/activity-merge";
 import {formatAnswers} from "@/lib/answers";
 import {displayUser} from "@/lib/deleted-user";
 import {getPuzzleImportance} from "@/lib/puzzleImportances";
 import {getPuzzleStatusOptions} from "@/lib/puzzleStatuses";
 import {m} from "@/paraglide/messages";
-import type {WorkspaceRoomState} from "@/server/do/workspace";
 
 import {UserHoverCard} from "./user-hover-card";
 
@@ -36,7 +36,7 @@ export function RelativeTime({date}: {date: Date | string | number}) {
   return format.relativeTime(at, now);
 }
 
-type ActivityLogEntry = WorkspaceRoomState["activityLogEntries"][0];
+type ActivityLogEntry = MergedEntry;
 
 /** The entry's sentence ("Ann updated the status of Foo to Solved"), its names as links and cards. */
 function ActivityLogSentence({
@@ -108,6 +108,23 @@ function ActivityLogSentence({
         />
       );
     }
+    if (activityItem.answer && puzzleEntry.subType === "updateStatus") {
+      return (
+        <ParaglideMessage
+          message={
+            field === "backsolved"
+              ? m.ca_activity_puzzle_backsolved_answer
+              : m.ca_activity_puzzle_solved_answer
+          }
+          inputs={{userName, puzzleName, value: formatAnswers(activityItem.answer)}}
+          markup={{
+            user: userMarkup,
+            puzzle: puzzleMarkup,
+            value: ({children}) => <bdi className="font-mono">{children}</bdi>,
+          }}
+        />
+      );
+    }
     const value =
       puzzleEntry.subType === "updateAnswer"
         ? formatAnswers(field)
@@ -163,7 +180,7 @@ export function ActivityLogItem({
   relativeTime = false,
   truncate = false,
 }: {
-  activityItem: WorkspaceRoomState["activityLogEntries"][0];
+  activityItem: MergedEntry;
   showIcon?: boolean;
   relativeTime?: boolean;
   /** On one line, cut off with "…" when it doesn't fit, and shown in full on hover. */

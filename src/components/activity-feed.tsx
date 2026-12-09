@@ -40,6 +40,7 @@ import {PageTitle, READING_WIDTH} from "@/components/page";
 import {PuzzleContributorAvatars} from "@/components/puzzle-contributors";
 import {gravatarUrl, UserHoverCard} from "@/components/user-hover-card";
 import {useWorkspace} from "@/hooks/use-workspace";
+import {type MergedEntry, mergeActivity} from "@/lib/activity-merge";
 import {formatAnswers} from "@/lib/answers";
 import {ARRIVE_FROM_TOP, useMountedAt} from "@/lib/arrivals";
 import {displayUser} from "@/lib/deleted-user";
@@ -85,7 +86,7 @@ function statusTone(status: string | null): "default" | "success" | "warning" | 
   return "default";
 }
 
-function matchesFilter(entry: Entry, filter: Filter) {
+function matchesFilter(entry: MergedEntry, filter: Filter) {
   const puzzle = entry.puzzle_activity_log_entry;
   switch (filter) {
     case "all":
@@ -95,7 +96,8 @@ function matchesFilter(entry: Entry, filter: Filter) {
     case "status":
       return puzzle?.subType === "updateStatus" || puzzle?.subType === "updateImportance";
     case "answers":
-      return puzzle?.subType === "updateAnswer";
+      // A solve with its answer (see mergeActivity) is an answer too.
+      return puzzle?.subType === "updateAnswer" || Boolean(entry.answer);
     case "board":
       return (
         entry.round_activity_log_entry !== null ||
@@ -273,19 +275,33 @@ function SolveText({
   contributorIds,
 }: {
   workspaceSlug: string;
-  entry: Entry;
+  entry: MergedEntry;
   contributorIds: readonly string[];
 }) {
   const puzzle = entry.puzzle_activity_log_entry!;
+  const backsolved = puzzle.field === "backsolved";
   return (
     <>
-      <ParaglideMessage
-        message={
-          puzzle.field === "backsolved" ? m.ca_feed_solve_backsolved : m.ca_feed_solve_solved
-        }
-        inputs={{puzzleName: puzzle.puzzleName}}
-        markup={{puzzle: () => <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />}}
-      />
+      {entry.answer ? (
+        <ParaglideMessage
+          message={backsolved ? m.ca_feed_solve_backsolved_answer : m.ca_feed_solve_solved_answer}
+          inputs={{puzzleName: puzzle.puzzleName, answer: formatAnswers(entry.answer)}}
+          markup={{
+            puzzle: () => <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />,
+            chip: ({children}) => (
+              <Chip size="sm" variant="secondary" className="font-mono uppercase">
+                {children}
+              </Chip>
+            ),
+          }}
+        />
+      ) : (
+        <ParaglideMessage
+          message={backsolved ? m.ca_feed_solve_backsolved : m.ca_feed_solve_solved}
+          inputs={{puzzleName: puzzle.puzzleName}}
+          markup={{puzzle: () => <PuzzleName workspaceSlug={workspaceSlug} entry={entry} />}}
+        />
+      )}
       {contributorIds.length > 0 && (
         <span className="inline-flex items-center gap-1.5">
           {m.ca_feed_solve_with()}
@@ -316,7 +332,7 @@ function FeedItem({
   contributors,
 }: {
   workspaceSlug: string;
-  entry: Entry;
+  entry: MergedEntry;
   mountedAt: number;
   contributors: ContributorsByPuzzle;
 }) {
@@ -564,15 +580,18 @@ export function ActivityFeed() {
   const seen = new Set<string>();
   const time = (entry: Entry) => new Date(entry.activity_log_entry.createdAt).getTime();
   // Live entries and fetched pages overlap and can interleave: de-duplicate, newest first.
-  const entries = [...recent, ...data.pages.flatMap(page => page.entries)]
-    .filter(entry => {
-      if (seen.has(entry.activity_log_entry.id)) return false;
-      seen.add(entry.activity_log_entry.id);
-      return true;
-    })
-    .toSorted((a, b) => time(b) - time(a));
-  const days: {label: string; entries: Entry[]}[] = [];
-  const isVisible = (entry: Entry) =>
+  // An answer and its solve read as one line (see mergeActivity).
+  const entries = mergeActivity(
+    [...recent, ...data.pages.flatMap(page => page.entries)]
+      .filter(entry => {
+        if (seen.has(entry.activity_log_entry.id)) return false;
+        seen.add(entry.activity_log_entry.id);
+        return true;
+      })
+      .toSorted((a, b) => time(b) - time(a))
+  );
+  const days: {label: string; entries: MergedEntry[]}[] = [];
+  const isVisible = (entry: MergedEntry) =>
     (types.length === 0 || types.some(type => matchesFilter(entry, type))) &&
     (people.length === 0 || (entry.user !== null && people.includes(entry.user.id)));
   // Everyone who appears in the loaded activity, for the People filter.
