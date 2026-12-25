@@ -96,7 +96,7 @@
     "fractional-indexing": "4.0.0",
     "frimousse": "^0.4.0",
     "github-slugger": "^2.0.0",
-    "hono": "^4.13.23",
+    "hono": "^4.13.26",
     "html-to-image": "^1.11.13",
     "jose": "^6.2.18",
     "js-sha256": "^1.1.0",
